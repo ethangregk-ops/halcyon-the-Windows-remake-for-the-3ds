@@ -1,4 +1,4 @@
-# Halcyon 1.0.0
+# Halcyon 1.0.1
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -26,6 +26,7 @@ browser, email, internet radio, maps, Wikipedia, games and more.
 - Stylus, Circle Pad, D-pad and buttons; on-screen keyboard; copy, paste and Undo.
 - Make it yours: wallpapers (or your own picture), colours, title bars, your own icons, sounds, startup and shutdown pictures, screen savers (including animated GIFs) and brightness.
 - Sleep with the lid or POWER, battery warnings, screenshots, and a freeze catcher that names a stuck program.
+- **Updates** from GitHub: System > About > Updates checks for, verifies and installs the newest Halcyon (keeping the old one).
 
 **Internet** (Wi-Fi, WPA2)
 - **Web**: pages with styles, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, a small JavaScript engine, and proxies (Protoweb) for old-web sites.
@@ -53,9 +54,9 @@ Everything is Halcyon's own: the font, icons, artwork, sounds, games and code (s
 
 ## Install
 
-Download the two files from the [`release`](release/) folder:
-- [`halcyon.firm`](release/halcyon.firm): the operating system.
-- [`halcyon-sdcard.zip`](release/halcyon-sdcard.zip): the `halcyon` folder for your SD card (wallpapers, the Gmail setup page, and folders for your own icons, sounds and pictures).
+Download from the [1.0.0 release](../../releases/tag/v1.0.0):
+- `halcyon.firm`: the operating system.
+- `halcyon-sdcard.zip`: the `halcyon` folder for your SD card (wallpapers, the Gmail setup page, and folders for your own icons, sounds and pictures).
 
 1. **Copy the firm.** Put `halcyon.firm` in `SD:/luma/payloads/` (for Luma3DS's chainloader).
 2. **Copy the folder.** Unzip `halcyon-sdcard.zip` so the card has `SD:/halcyon/README.TXT` and `SD:/halcyon/wallpapers/`.
@@ -66,6 +67,8 @@ Download the two files from the [`release`](release/) folder:
 4. **Boot it.** Hold START while powering on to open Luma's chainloader and pick `halcyon.firm`. GodMode9 (*Boot FIRM*) and fastboot3DS boot slots work too.
 
 To go back to your usual system, use Start > Power... > Power off.
+
+**Updating:** from 1.0.1 on, System > About > Updates installs new versions over Wi-Fi. Or copy the new `halcyon.firm` over the old one; your settings stay.
 
 ## First start
 - **Wi-Fi:** open Network Neighborhood (or System > Network), choose your network and type its password. Halcyon saves the network key in `SD:/halcyon/WIFI.CFG` (never the password itself) and joins it by itself next time.
@@ -114,7 +117,9 @@ Layout:
     sim/         the host simulator and its test programs
 
 ## Status
-Halcyon 1.0.0 has been used day to day on a New 3DS XL: Wi-Fi, the web, Gmail, Google Calendar, radio and podcasts, maps, Wikipedia, cameras, games and the rest. Not supported: 3D on the New 3DS (its 3D screen's controller is undocumented), exFAT cards, sending email, and HE-AAC's extra treble (SBR: AAC+ stations play without their top octave).
+Halcyon has been used day to day on a New 3DS XL. The Old 3DS (268 MHz, 128 MB) is checked on paper (memory map, the New-3DS-only parts, and the heaviest work: AAC radio, secure connections, Chess, maps), but not yet on a console: reports are welcome. Video plays more slowly there.
+
+Used there: Wi-Fi, the web, Gmail, Google Calendar, radio and podcasts, maps, Wikipedia, cameras, games and the rest. Not supported: 3D on the New 3DS (its 3D screen's controller is undocumented), exFAT cards, sending email, and HE-AAC's extra treble (SBR: AAC+ stations play without their top octave).
 
 ## Licence and credits
 Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:

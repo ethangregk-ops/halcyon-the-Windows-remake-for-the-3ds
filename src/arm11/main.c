@@ -175,9 +175,11 @@ static void guard_check(void) {
 
 /* ---------------- MMU: flat map, caches on ---------------- */
 static void mmu_init(void) {
+    u32 fcram_end = (REG16(SOCINFO) & 2) ? 0x30000000 : 0x28000000;   /* New 3DS: 256 MB; Old 3DS: 128 MB */
     for (u32 i = 0; i < 4096; i++) {
         u32 base = i << 20, d = base | 0xC02;                     /* strongly ordered, RW */
-        if (base >= 0x20000000 && base < 0x30000000) d = base | 0x1C0E;  /* FCRAM: normal WB   */
+        if (base >= 0x20000000 && base < fcram_end) d = base | 0x1C0E;   /* FCRAM: normal WB   */
+        else if (base >= fcram_end && base < 0x30000000) d = 0;          /* no memory there (Old 3DS): a fault, not a silent miss */
         else if (base == 0x1FF00000) d = base | 0x1C0E;                  /* AXI WRAM: normal WB*/
         else if (base >= 0x18000000 && base < 0x18600000) d = base | 0x1C02; /* VRAM: uncached normal */
         l1_table[i] = d;

@@ -57,6 +57,7 @@ static void sys_draw(int cx, int cy) {                          /* System > Abou
     if (net_cfg.up) { char ip[16]; ip_str(net_cfg.ip, ip); b[0] = 0; cat_(b, "Network:  "); cat_(b, ip); gfx_text(cx + 10, y, b, C_TEXT); }
     gfx_button(cx + 188, cy + 162, 74, 15, crash_armed == 1, crash_armed == 1 ? "Tap again" : "Error test");
     gfx_button(cx + 110, cy + 162, 74, 15, crash_armed == 2, crash_armed == 2 ? "Tap again" : "Freeze test");
+    gfx_button(cx + 10, cy + 162, 96, 15, 0, "Updates...");
 }
 
 /* =============================== Files ================================ */
@@ -3075,7 +3076,7 @@ static void sys_win_press(int x, int y, int btn, int dbl) {
     (void)btn; (void)dbl;
     if (y < 15) { int t = (x - 2) / TAB_W; if (t >= 0 && t < SYS_TABS) { sys_tab = t; sound_play(SND_CLICK); } return; }
     if (sys_tab != TAB_ABOUT) crash_armed = 0;
-    if (sys_tab == TAB_ABOUT) { if (in(x, y, 188, 176, 74, 15)) crash_test(); else if (in(x, y, 110, 176, 74, 15)) freeze_test(); else crash_armed = 0; return; }
+    if (sys_tab == TAB_ABOUT) { if (in(x, y, 10, 176, 96, 15)) { crash_armed = 0; ui_open(APP_UPDATE, 0); return; } if (in(x, y, 188, 176, 74, 15)) crash_test(); else if (in(x, y, 110, 176, 74, 15)) freeze_test(); else crash_armed = 0; return; }
     if (sys_tab == TAB_CLOCK && in(x, y, 196, 176, 70, 16)) { sys_hot = 40; ui_look.clock12 = !ui_look.clock12; ui_look_apply(); look_save(); return; }
     if (sys_tab == TAB_CLOCK && y >= 156 && y < 171) for (int i = 0; i < 5; i++) if (x >= ct_bx[i] && x < ct_bx[i] + ct_bw[i]) { ct_panel = i; sound_play(SND_CLICK); return; }
     if (sys_tab == TAB_CLOCK && ct_panel && ct_press(x, y, 146, 22)) return;
@@ -3286,7 +3287,7 @@ static const char *const icon_names[NAPPS + 2][4] = {
     { "ABACUS", "CALC", "CALCULATOR", 0 }, { "SKETCH", "PAINT", 0, 0 }, { "SWEEPER", "MINES", 0, 0 },
     { "WEB", "INTERNET", "THE INTERNET", "BROWSER" }, { "VIDEO", "MEDIA", 0, 0 },
     { "NETWORK", "NETWORK NEIGHBORHOOD", "NETHOOD", 0 }, { "RECYCLE", "RECYCLE BIN", "RECYCLE_EMPTY", "BIN" },
-    { "MUSIC", "MEDIA PLAYER", "CD PLAYER", 0 }, { "SOLITAIRE", "CARDS", 0, 0 }, { "PINBALL", 0, 0, 0 }, { "RECORDER", "SOUND RECORDER", "SNDREC", 0 }, { "CALENDAR", "DATE", 0, 0 }, { "PICTURES", "PHOTOS", "VIEWER", 0 }, { "HELP", 0, 0, 0 }, { "WELCOME", 0, 0, 0 }, { "WEATHER", 0, 0, 0 }, { "CAMERA", 0, 0, 0 }, { "REVERSI", 0, 0, 0 }, { "NEWS", 0, 0, 0 }, { "RADIO", 0, 0, 0 }, { "PODCASTS", "PODCAST", 0, 0 }, { "CHESS", 0, 0, 0 }, { "WIKIPEDIA", "WIKI", 0, 0 }, { "MAPS", "MAP", 0, 0 },
+    { "MUSIC", "MEDIA PLAYER", "CD PLAYER", 0 }, { "SOLITAIRE", "CARDS", 0, 0 }, { "PINBALL", 0, 0, 0 }, { "RECORDER", "SOUND RECORDER", "SNDREC", 0 }, { "CALENDAR", "DATE", 0, 0 }, { "PICTURES", "PHOTOS", "VIEWER", 0 }, { "HELP", 0, 0, 0 }, { "WELCOME", 0, 0, 0 }, { "WEATHER", 0, 0, 0 }, { "CAMERA", 0, 0, 0 }, { "REVERSI", 0, 0, 0 }, { "NEWS", 0, 0, 0 }, { "RADIO", 0, 0, 0 }, { "PODCASTS", "PODCAST", 0, 0 }, { "CHESS", 0, 0, 0 }, { "WIKIPEDIA", "WIKI", 0, 0 }, { "MAPS", "MAP", 0, 0 }, { "UPDATES", "UPDATE", 0, 0 },
     [NAPPS] = { "RECYCLEF", "RECYCLE_FULL", "RECYCLE BIN FULL", "BINFULL" }, [NAPPS + 1] = { "START", "START BUTTON", "STARTBTN", 0 } };   /* fixed places: a new app needs its own row above */
 const char *const *apps_icon_art(int a) {
     if (a == APP_RECYCLE) return rb_n ? icon_recycle_full : icon_recycle;
@@ -3458,6 +3459,6 @@ static void net_win_draw(int cx, int cy) {
 }
 static void net_win_press(int x, int y, int btn, int dbl) { nl_press(x, y + 16, btn, dbl); }
 static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, 0, nl_release, 0 };
-extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps;
+extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update;
 static const App app_pictures;
-const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps };
+const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update };

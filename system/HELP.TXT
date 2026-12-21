@@ -250,6 +250,13 @@ Start > Power... switches off or restarts. Press POWER to sleep; hold it for 3 s
 
 The battery shows in the taskbar. Halcyon warns you when it gets low.
 
+# Updates
+System > About > Updates looks on GitHub for a newer Halcyon. Check asks; What's new shows the release notes; Install downloads the new halcyon.firm, checks it, and puts it where your Halcyon is (usually /luma/payloads/halcyon.firm). Then tap Restart.
+
+Your old Halcyon is kept next to it as halcyon.firm.bak. To go back, rename it to halcyon.firm on a computer (or in GodMode9). Your settings, notes and other files aren't touched.
+
+A file /halcyon/UPDATE.CFG with a line "repo=owner/name" makes Updates look in another GitHub repository (a fork).
+
 # If something goes wrong
 If a program stops answering for 10 seconds, Halcyon notices and shows which one: press B to wait for it, A to close it, or START to restart Halcyon.
 

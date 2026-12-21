@@ -150,9 +150,21 @@ static void open_title(const char *title, int push) {
     static char url[400]; url[0] = 0; if (src) jstring(src, e, url, sizeof url, 0);
     /* where the links go: the first time each title appears, as a whole word */
     static u32 at[NLINK]; static u16 which[NLINK]; int nat = 0;
+    /* the starts of the words, by first letter (lower case): each title then only looks at those */
+    static u32 wpos[60000]; static u32 wfirst[27], wcount[27]; u32 nw = 0;
+    { static u32 tmp[60000]; u32 n2 = 0;
+      for (u32 j = 0; j < rn && n2 < 60000; j++) if (wordch(raw[j]) && (j == 0 || !wordch(raw[j - 1]))) tmp[n2++] = j;
+      for (int b = 0; b < 27; b++) wcount[b] = 0;
+      for (u32 q = 0; q < n2; q++) { char c = (char)(raw[tmp[q]] | 32); wcount[c >= 'a' && c <= 'z' ? c - 'a' : 26]++; }
+      u32 o = 0; for (int b = 0; b < 27; b++) { wfirst[b] = o; o += wcount[b]; wcount[b] = 0; }
+      for (u32 q = 0; q < n2; q++) { char c = (char)(raw[tmp[q]] | 32); int b = c >= 'a' && c <= 'z' ? c - 'a' : 26; wpos[wfirst[b] + wcount[b]++] = tmp[q]; }
+      nw = n2; }
+    (void)nw;
     for (int i = 0; i < nlink; i++) {
         const char *t = link_t[i]; int tl = strlen_(t); if (tl < 3) continue;
-        for (u32 j = 0; j + (u32)tl <= rn; j++) {
+        char f = (char)(t[0] | 32); int bk = f >= 'a' && f <= 'z' ? f - 'a' : 26;
+        for (u32 q = 0; q < wcount[bk]; q++) {
+            u32 j = wpos[wfirst[bk] + q]; if (j + (u32)tl > rn) continue;
             char c0 = raw[j]; if ((c0 | 32) != (t[0] | 32)) continue;
             if (mem_cmp(raw + j + 1, t + 1, tl - 1)) continue;
             if ((j && wordch(raw[j - 1])) || (j + (u32)tl < rn && wordch(raw[j + (u32)tl]))) continue;
