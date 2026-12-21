@@ -53,9 +53,9 @@ Everything is Halcyon's own: the font, icons, artwork, sounds, games and code (s
 
 ## Install
 
-Download from the [1.0.0 release](../../releases/tag/v1.0.0):
-- `halcyon.firm`: the operating system.
-- `halcyon-sdcard.zip`: the `halcyon` folder for your SD card (wallpapers, the Gmail setup page, and folders for your own icons, sounds and pictures).
+Download the two files from the [`release`](release/) folder:
+- [`halcyon.firm`](release/halcyon.firm): the operating system.
+- [`halcyon-sdcard.zip`](release/halcyon-sdcard.zip): the `halcyon` folder for your SD card (wallpapers, the Gmail setup page, and folders for your own icons, sounds and pictures).
 
 1. **Copy the firm.** Put `halcyon.firm` in `SD:/luma/payloads/` (for Luma3DS's chainloader).
 2. **Copy the folder.** Unzip `halcyon-sdcard.zip` so the card has `SD:/halcyon/README.TXT` and `SD:/halcyon/wallpapers/`.
