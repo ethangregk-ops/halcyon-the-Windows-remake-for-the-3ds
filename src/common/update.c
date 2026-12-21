@@ -52,6 +52,18 @@ static u32 ver_num(const char *v) {
     u32 r = 0; for (int part = 0; part < 3; part++) { u32 n = 0; while (*v >= '0' && *v <= '9') n = n * 10 + (u32)(*v++ - '0'); r = r * 1000 + (n > 999 ? 999 : n); if (*v == '.') v++; }
     return r;
 }
+/* the version in a tag or a title: "v1.0.2", "Halcyon 1.0.2" -> "1.0.2". Digits, a dot, digits: "release#1" has none */
+static int find_ver(const char *t, char *o, int max) {
+    o[0] = 0;
+    for (const char *p = t; *p; p++) {
+        if (*p < '0' || *p > '9' || (p > t && ((p[-1] >= '0' && p[-1] <= '9') || p[-1] == '.'))) continue;
+        const char *q = p; while (*q >= '0' && *q <= '9') q++;
+        if (*q != '.' || q[1] < '0' || q[1] > '9') continue;
+        int k = 0; while (((*p >= '0' && *p <= '9') || (*p == '.' && p[1] >= '0' && p[1] <= '9')) && k < max - 1) o[k++] = *p++;
+        o[k] = 0; return 1;
+    }
+    return 0;
+}
 static u8 *buf(void) { u32 hs; return (u8 *)plat_heap(&hs) + (16u << 20); }
 
 static void check(void) {
@@ -62,10 +74,13 @@ static void check(void) {
     u8 *b = buf(); u32 n = 0;
     int st = http_get("api.github.com", 443, path, b, (2u << 20) - 1, &n, 1, 0); http_close();
     if (st == 404) { say("No release on GitHub yet"); state = 4; return; }
+    if (st == 403 || st == 429) { say("Too many checks from this network: GitHub says try again in an hour"); state = 4; sound_play(SND_ERROR); return; }
     if (st != 200) { char m[64] = "GitHub didn't answer ("; char t[8]; itoa_(st, t); cat_(m, st <= 0 ? "no connection" : t); cat_(m, ")"); say(m); state = 4; sound_play(SND_ERROR); return; }
     b[n] = 0; const char *s = (const char *)b, *e = s + n;
-    const char *t = jkey(s, e, "tag_name"); if (t) jstr(t, e, latest, sizeof latest);
+    static char tag[64]; tag[0] = 0; rel_name[0] = 0;
+    const char *t = jkey(s, e, "tag_name"); if (t) jstr(t, e, tag, sizeof tag);
     const char *nm = jkey(s, e, "name"); if (nm) jstr(nm, e, rel_name, sizeof rel_name);
+    if (!find_ver(tag, latest, sizeof latest)) find_ver(rel_name, latest, sizeof latest);   /* the tag, else the title */
     const char *bd = jkey(s, e, "body"); if (bd) jstr(bd, e, notes, sizeof notes);
     const char *as = jkey(s, e, "assets");
     for (const char *an = as ? jkey(as, e, "name") : 0; an;) {     /* the asset called halcyon.firm */
@@ -79,9 +94,9 @@ static void check(void) {
         }
         an = nx;
     }
-    if (!latest[0]) { say("GitHub's answer made no sense"); state = 4; return; }
+    if (!latest[0]) { say(t ? "The newest release has no version number in its tag or title" : "GitHub's answer made no sense"); state = 4; return; }
     if (ver_num(latest) > ver_num(HALCYON_VER)) {
-        state = 2; char m[80] = "Halcyon "; cat_(m, latest[0] == 'v' ? latest + 1 : latest); cat_(m, firm_url[0] ? " is out: tap Install" : " is out, but has no halcyon.firm"); say(m); sound_play(SND_DING);
+        state = 2; char m[80] = "Halcyon "; cat_(m, latest); cat_(m, firm_url[0] ? " is out: tap Install" : " is out, but has no halcyon.firm"); say(m); sound_play(SND_DING);
     } else { state = 1; say("You have the newest Halcyon"); }
 }
 /* the FIRM: header, section hashes, and Halcyon inside */

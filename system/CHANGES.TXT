@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.0.2
+- Updates reads the version from a release's title (like "Halcyon 1.0.2") when its tag has no version number. 1.0.1 looked at the tag only, so it couldn't tell what a release tagged "Releases" was.
+
 1.0.1
 - Updates: System > About > Updates checks GitHub for a newer Halcyon, shows what's new, and installs it: the download is checked (its size, the FIRM header, every section's checksum, and that it's Halcyon) before it replaces anything, and the old one is kept as halcyon.firm.bak. Restart when it's done.
 - Old 3DS: Halcyon only maps the memory an Old 3DS has (128 MB), so a stray access stops on the blue screen instead of reading nothing; Wikipedia marks the links in long articles much faster (it mattered at 268 MHz).
