@@ -1,0 +1,35 @@
+Welcome to Halcyon 1.0
+
+Halcyon is a small graphical operating environment that runs directly on the Nintendo 3DS hardware. There is no Horizon OS, no homebrew launcher and no emulator underneath it: the ARM11 core drives the LCDs, reads the buttons and talks to the power controller itself.
+
+The two screens form one desktop. Move the pointer off the bottom edge of the upper screen and it continues on the lower screen. Windows can live on either screen.
+
+Getting started
+- Tap the lower screen with the stylus, or move the pointer with the Circle Pad or D-Pad.
+- Press A to click. Press A twice quickly to open a desktop icon.
+- Hold A on a title bar and move to drag a window.
+- The buttons at a window's top right: _ minimise, [] maximise (fill the screen; press again to restore), X close. Double-tapping the title bar also maximises or restores.
+- Drag the ridged corner at the bottom right of Web or Inbox to resize the window.
+- Press START, or click Start, for the launcher.
+
+See KEYS.TXT for every control.
+
+Built-in programs
+- System   about this machine, the look of your desktop, controls, the clock
+- Network Neighborhood   join Wi-Fi
+- Inbox    write notes (saved in /Notes), read documents, and read your email (tap Mail)
+- Help     everything about Halcyon, with Find (Start > Help)
+- Files    browse the HSYS system volume and the SD card: open, delete (to the Recycle Bin), rename, copy and paste, make folders
+- Recycle Bin   restore deleted files, or empty it to free the space
+- Accessories: Abacus (a calculator), Sketch (draw, and save to /Pictures), Sound Recorder, Calendar
+- Entertainment: Music (MP3 and WAV from /Music), Video, Pictures
+- Games: Solitaire, Pinball, Sweeper
+- Web      browse the web (old sites look their age, through Protoweb)
+
+Halcyon has a sound scheme: a startup chime, clicks, window sounds and a goodnight tune. Set volume= or sounds=0 in HALCYON.INI.
+
+Your own icons and sounds: put pictures in /halcyon/icons and WAV files in /halcyon/sounds on the SD card (see the README there).
+
+Press L and R together for a screenshot (saved in /Screenshots).
+
+Use Start > Power... to switch off or restart.

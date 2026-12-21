@@ -1,0 +1,51 @@
+Halcyon
+
+Copyright (c) 2026 the Halcyon authors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the software, subject to the following condition: the above copyright notice and this permission notice shall be included in all copies or substantial portions of the software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+Nintendo 3DS is a trademark of Nintendo. Halcyon is not affiliated with or endorsed by Nintendo.
+
+The built-in list of root certificate authorities (src/common/roots.c) is generated from Mozilla's CA certificate list, as packaged by certifi, under the Mozilla Public License 2.0.
+
+The AAC decoder (src/common/aac.c) is Halcyon's own; its Huffman codebooks, scalefactor band and TNS tables (src/common/aac_tables.h) are the values given in ISO/IEC 14496-3, taken from the tables in FFmpeg's libavcodec/aactab.c (LGPL 2.1 or later, https://ffmpeg.org).
+
+Map data shown by Maps is (c) OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Wikipedia articles shown by Wikipedia are under CC BY-SA 4.0.
+
+Video's MP3 decoding uses minimp3 by lieff (src/common/minimp3.h, https://github.com/lieff/minimp3),
+dedicated to the public domain (CC0 1.0: creativecommons.org/publicdomain/zero/1.0/).
+
+The WebP decoder's VP8 tables (src/common/vp8_tables.h) come from libwebp, under this licence:
+
+Copyright (c) 2010, Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+

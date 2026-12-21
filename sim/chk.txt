@@ -1,0 +1,8 @@
+5
+1 X
+1
+dclick 32 70
+1
+click 160 173
+1
+shot

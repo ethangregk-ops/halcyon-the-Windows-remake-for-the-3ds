@@ -1,0 +1,20 @@
+Wi-Fi firmware
+
+The Wi-Fi chip needs its firmware uploaded every time it powers on. That firmware belongs to Atheros and Nintendo, so Halcyon does not include it. Your console already has a copy inside its Wi-Fi system module (NWM). Halcyon can use a decrypted copy of that module from your SD card. Keep the file private: it is Nintendo's code.
+
+Making the copy with GodMode9
+1. Boot GodMode9 (for example from the Luma chainloader).
+2. Open [1:] SYSNAND CTRNAND.
+3. Go into title, then 00040130, then 00002d02, then content.
+4. Select the .app file there and press A.
+5. Choose the NCCH image options, then the option that decrypts the file to the SD card (output goes to SD:/gm9/out/).
+6. Exit GodMode9 and boot Halcyon.
+
+Halcyon looks for the module in two places:
+- SD:/halcyon/nwm.app
+- any .app file in SD:/gm9/out with the NWM program ID
+
+Loading it
+Open Network and press Firmware. Halcyon checks the file, unpacks it, finds the firmware blocks, uploads them to the chip and starts it. Every step is logged. Press Log to read the whole log.
+
+Dumping only reads your console's storage. The upload only changes the Wi-Fi chip's memory, which is cleared when the chip powers off.

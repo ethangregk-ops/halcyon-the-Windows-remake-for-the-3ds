@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halcyon: sign in to Gmail</title>
+<style>
+  body { margin: 0; background: #1b2a5e; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1d; }
+  .win { max-width: 780px; margin: 28px auto; background: #ece4d2; border: 2px solid #fff; border-right-color: #555; border-bottom-color: #555; }
+  .title { background: linear-gradient(90deg, #14206e, #00898f); color: #fff; padding: 8px 14px; font-weight: 700; letter-spacing: .3px; }
+  .body { padding: 6px 22px 22px; }
+  h2 { font-size: 18px; margin: 22px 0 6px; color: #14206e; }
+  ol { padding-left: 22px; margin: 6px 0; } li { margin: 5px 0; }
+  a { color: #0b4fb3; }
+  code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fffdf3; padding: 1px 4px; border: 1px solid #d6cdb4; }
+  input[type=text], input[type=password], textarea { width: 100%; box-sizing: border-box; font: 14px ui-monospace, Menlo, Consolas, monospace; padding: 7px; border: 2px inset #ccc; background: #fffdf3; }
+  label { display: block; margin: 10px 0 3px; font-weight: 600; }
+  button { font: 600 15px system-ui, sans-serif; padding: 7px 16px; margin: 10px 8px 0 0; background: #ece4d2; border: 2px outset #fff; cursor: pointer; }
+  button:active { border-style: inset; }
+  button:disabled { color: #999; cursor: default; }
+  .note { background: #fff8d8; border: 1px solid #e3cf7a; padding: 8px 12px; margin: 10px 0; }
+  .err { color: #a3150c; font-weight: 600; } .ok { color: #1f6b2a; font-weight: 600; }
+  pre { background: #fffdf3; border: 1px solid #d6cdb4; padding: 10px; white-space: pre-wrap; word-break: break-all; font-size: 13px; }
+  .step { border-top: 1px solid #cbbf9f; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="win">
+<div class="title">Halcyon &mdash; sign in to Gmail without an app password</div>
+<div class="body">
+<p>This page makes a <b>MAIL.CFG</b> file that lets Halcyon's Inbox read your Gmail with a Google sign-in. Do it once, on a computer. The page runs entirely in your browser: it only talks to Google, and nothing is sent anywhere else.</p>
+
+<div class="step">
+<h2>1. Turn on POP in Gmail</h2>
+<ol>
+  <li>Open <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank">Gmail's Forwarding and POP/IMAP settings</a> (on a computer &mdash; this setting isn't in the phone app).</li>
+  <li>Under <b>POP download</b>, choose <b>Enable POP for all mail</b>, then <b>Save Changes</b>.</li>
+</ol>
+</div>
+
+<div class="step">
+<h2>2. Make your own Google sign-in key (about 10 minutes, free)</h2>
+<p>Google only lets programs read Gmail through a "project" in Google Cloud. You make one just for yourself. No payment details are needed.</p>
+<ol>
+  <li><a href="https://console.cloud.google.com/projectcreate" target="_blank">Create a project</a>: name it <code>Halcyon Mail</code> and click <b>Create</b>. Wait a few seconds, then make sure <b>Halcyon Mail</b> is the project selected at the top of the page for all the following steps.</li>
+  <li><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank">Gmail API</a>: click <b>Enable</b>.</li>
+  <li><a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank">Google Calendar API</a>: click <b>Enable</b> (for Halcyon's Calendar; skip it if you don't want that).</li>
+  <li><a href="https://console.cloud.google.com/auth/overview" target="_blank">Google Auth Platform</a>: click <b>Get started</b>.
+    <ul>
+      <li>App name: <code>Halcyon Mail</code>; User support email: your Gmail. <b>Next</b>.</li>
+      <li>Audience: <b>External</b>. <b>Next</b>.</li>
+      <li>Contact information: your Gmail. <b>Next</b>. Tick the agreement, <b>Continue</b>, <b>Create</b>.</li>
+    </ul></li>
+  <li><a href="https://console.cloud.google.com/auth/audience" target="_blank">Audience</a>: under <b>Publishing status</b>, click <b>Publish app</b> and <b>Confirm</b>.
+    <div class="note">This keeps the sign-in working for good. If you leave the app in "Testing", Google ends the sign-in after 7 days and you'd have to do step 3 again every week. (If Google won't let you publish, add your Gmail under <b>Test users</b> on the same page instead.)</div></li>
+  <li><a href="https://console.cloud.google.com/auth/clients" target="_blank">Clients</a>: click <b>Create client</b>. Application type: <b>Desktop app</b>; name: <code>Halcyon</code>. Click <b>Create</b>.</li>
+  <li>Google shows a <b>Client ID</b> and a <b>Client secret</b>. Copy them into the boxes below.</li>
+</ol>
+<label for="cid">Client ID</label>
+<input type="text" id="cid" placeholder="123456789012-abc...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+<label for="csec">Client secret</label>
+<input type="password" id="csec" placeholder="GOCSPX-..." autocomplete="off" spellcheck="false">
+</div>
+
+<div class="step">
+<h2>3. Sign in with Google</h2>
+<label><input type="checkbox" id="cal" checked> Also show my Google Calendar in Halcyon's Calendar (read only)</label>
+<button id="signin">Sign in with Google</button>
+<ol>
+  <li>A Google page opens in a new tab. Choose your Gmail account.</li>
+  <li>Google warns <i>"Google hasn't verified this app"</i>. That's expected: the app is your own project from step 2. Click <b>Advanced</b>, then <b>Go to Halcyon Mail (unsafe)</b>.</li>
+  <li><b>Tick the box</b> next to <i>"Read, compose, send, and permanently delete all your email from Gmail"</i> (or tick <b>Select all</b>), then click <b>Continue</b>. Google describes it that way because it is the only kind of access Google offers for POP. Halcyon only <i>reads</i> mail; it never sends or deletes anything.</li>
+  <li>If you ticked the Calendar box above, also tick <i>"See and download any calendar you can access using your Google Calendar"</i>.</li>
+  <li>You end up on a page saying <i>"This site can't be reached"</i> (or "Unable to connect") at <span class="mono">localhost</span>. <b>That's expected too.</b> Copy the whole address from the browser's address bar &mdash; it starts with <span class="mono">http://localhost/?</span> and contains <span class="mono">code=</span> &mdash; and paste it below.</li>
+</ol>
+<label for="back">The address you were sent to</label>
+<textarea id="back" rows="3" placeholder="http://localhost/?iss=...&amp;code=4/0A...&amp;scope=..." spellcheck="false"></textarea>
+<label><input type="checkbox" id="recent" checked> Always list my last 30 days of mail, even messages Halcyon has already read (recommended)</label>
+<button id="finish">Finish</button>
+<div id="status"></div>
+</div>
+
+<div class="step" id="done" hidden>
+<h2>4. Put MAIL.CFG on the SD card</h2>
+<button id="dl">Download MAIL.CFG</button>
+<ol>
+  <li>Copy <b>MAIL.CFG</b> into the <b>halcyon</b> folder on the 3DS's SD card (replace the old one if there is one).</li>
+  <li>On the 3DS: join Wi-Fi, open <b>Inbox</b>, tap <b>Mail</b>, then <b>Check</b>.</li>
+</ol>
+<div class="note">MAIL.CFG holds your sign-in: anyone with the file can read your Gmail. Keep the SD card private and delete the downloaded copy from this computer once it's on the card. To end the sign-in at any time, remove <b>Halcyon Mail</b> at <a href="https://myaccount.google.com/connections" target="_blank">myaccount.google.com/connections</a>.</div>
+<p>What's in the file:</p>
+<pre id="preview"></pre>
+</div>
+</div>
+</div>
+<script>
+"use strict";
+const REDIRECT = "http://localhost";
+const $ = id => document.getElementById(id);
+let cfgText = "";
+function say(msg, ok) { $("status").innerHTML = ""; const p = document.createElement("p"); p.className = ok ? "ok" : "err"; p.textContent = msg; $("status").appendChild(p); }
+function keys() {
+  const id = $("cid").value.trim(), sec = $("csec").value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(id)) { say("The Client ID should end in .apps.googleusercontent.com - copy it again from step 2.", false); return null; }
+  if (!sec) { say("Paste the Client secret from step 2 too.", false); return null; }
+  return { id, sec };
+}
+$("signin").onclick = () => {
+  const k = keys(); if (!k) return;
+  sessionStorage.setItem("halcyon-cid", k.id);
+  const q = new URLSearchParams({ client_id: k.id, redirect_uri: REDIRECT, response_type: "code",
+    scope: "https://mail.google.com/ openid email" + ($("cal").checked ? " https://www.googleapis.com/auth/calendar.readonly" : ""), access_type: "offline", prompt: "consent" });
+  window.open("https://accounts.google.com/o/oauth2/v2/auth?" + q.toString(), "_blank");
+  say("Sign in on the new tab, then paste the localhost address below.", true);
+};
+function emailFrom(idToken) {
+  try { const p = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(p + "===".slice((p.length + 3) % 4))))).email || ""; }
+  catch (e) { return ""; }
+}
+$("finish").onclick = async () => {
+  const k = keys(); if (!k) return;
+  let text = $("back").value.trim(), code = "";
+  if (!text) { say("Paste the localhost address first.", false); return; }
+  try { const u = new URL(text.startsWith("http") ? text : "http://localhost/?" + text.replace(/^\?/, ""));
+        if (u.searchParams.get("error")) { say("Google said: " + u.searchParams.get("error") + ". Click Sign in with Google and try again.", false); return; }
+        code = u.searchParams.get("code") || ""; } catch (e) {}
+  if (!code && /^4\/[\w\-]+$/.test(text)) code = text;
+  if (!code) { say("That address has no code= in it. Copy the whole address from the address bar of the localhost page.", false); return; }
+  $("finish").disabled = true; say("Asking Google...", true);
+  let r, j;
+  try {
+    r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: k.id, client_secret: k.sec, redirect_uri: REDIRECT, grant_type: "authorization_code" }) });
+    j = await r.json();
+  } catch (e) { $("finish").disabled = false; say("Couldn't reach Google (" + e.message + "). Check the internet connection and try again.", false); return; }
+  $("finish").disabled = false;
+  if (!r.ok || !j.refresh_token) {
+    const e = j.error || ("HTTP " + r.status);
+    if (e === "invalid_grant") say("Google says the code is used up or too old (codes last about 10 minutes and work once). Click Sign in with Google again and paste the new address.", false);
+    else if (e === "invalid_client") say("Google doesn't recognise this Client ID and secret. Copy them again from step 2 (the client must be a Desktop app).", false);
+    else say("Google said: " + e + (j.error_description ? " - " + j.error_description : ""), false);
+    return;
+  }
+  if (j.scope && j.scope.indexOf("https://mail.google.com/") < 0) { say("Gmail access wasn't allowed: the Gmail box on Google's permission page wasn't ticked. Click Sign in with Google again, tick \"Read, compose, send, and permanently delete all your email from Gmail\" (or Select all), then paste the new address.", false); return; }
+  if ($("cal").checked && j.scope && j.scope.indexOf("calendar.readonly") < 0) alert("Note: Calendar access wasn't ticked on Google's page, so Halcyon's Calendar won't show your Google events. Mail will still work. To add it, click Sign in with Google again and tick the Calendar box too.");
+  let email = emailFrom(j.id_token || "");
+  if (!email) email = prompt("Your Gmail address:") || "";
+  if (!email) { say("Halcyon needs your Gmail address. Click Finish again.", false); return; }
+  cfgText = "# Halcyon Inbox: Gmail with Google sign-in (made by GMAIL-SETUP.HTML).\n" +
+    "# Anyone with this file can read your Gmail: keep the SD card private.\n" +
+    "server=pop.gmail.com\nport=995\nuser=" + ($("recent").checked ? "recent:" : "") + email + "\npass=\n" +
+    "client_id=" + k.id + "\nclient_secret=" + k.sec + "\nrefresh=" + j.refresh_token + "\n";
+  $("preview").textContent = cfgText.replace(/(refresh=.{6}).*/, "$1... (hidden here)").replace(/(client_secret=.{6}).*/, "$1...");
+  $("done").hidden = false; say("Signed in as " + email + ". Now download MAIL.CFG.", true);
+  $("done").scrollIntoView({ behavior: "smooth" });
+};
+$("dl").onclick = () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([cfgText], { type: "application/octet-stream" }));
+  a.download = "MAIL.CFG"; document.body.appendChild(a); a.click(); a.remove();
+};
+if (sessionStorage.getItem("halcyon-cid")) $("cid").value = sessionStorage.getItem("halcyon-cid");
+</script>
+</body>
+</html>

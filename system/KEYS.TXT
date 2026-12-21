@@ -1,0 +1,32 @@
+Halcyon controls
+
+Stylus     tap = click, drag = drag
+           (bottom screen)
+Circle Pad move the pointer (analogue)
+D-Pad      move the pointer
+  hold R   move faster
+  hold L   move one pixel at a time
+A          click / drag (hold)
+A, A       open (double click)
+B          secondary click
+           (flag a cell in Sweeper,
+            pick a colour in Sketch)
+START      open or close the launcher
+SELECT     cycle between windows; in the Start menu or on a
+           desktop icon: put it on / take it off the desktop
+HOME       hide every window (again: show them)
+X          close the active window
+Y          minimise the active window
+L + R      screenshot (saved in /Screenshots)
+Tray sound icon  tap: automatic / speakers / headphones
+Title bar  _ minimise, [] maximise / restore, X close; double-tap to maximise / restore
+Corner     drag the ridged bottom-right corner (Web, Inbox, Help) to resize
+Find       in Inbox, Web and Help: OK again goes to the next match
+
+POWER      press: sleep (screens off)
+           hold 3 s: shut down
+Lid        close: sleep, open: wake
+
+Taskbar
+  Click a program's button to bring it
+  forward, click again to minimise it.

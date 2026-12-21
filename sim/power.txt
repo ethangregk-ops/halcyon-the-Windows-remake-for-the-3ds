@@ -1,0 +1,12 @@
+5
+1 X
+1
+power
+lid close
+lid open
+5
+shot
+power hold
+5
+shot
+200

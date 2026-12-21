@@ -1,0 +1,22 @@
+5
+shot
+1 X
+1
+# open Sweeper from desktop, play a few cells
+dclick 88 20
+click 200 300
+shot
+# open several apps via launcher
+1 START
+1
+click 90 304
+1 START
+1
+click 90 340
+1 START
+1
+click 90 448
+1
+shot
+# Abacus: 12 * 7 =
+dclick 30 330

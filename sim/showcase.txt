@@ -1,0 +1,18 @@
+5
+1 X
+1
+dclick 32 14
+1
+dclick 88 60
+1
+dclick 32 150
+click 228 384
+click 286 409
+click 315 384
+click 286 434
+click 286 359
+1
+dclick 88 20
+click 210 300
+goto 190 330
+shot

@@ -1,0 +1,277 @@
+# Getting started
+Halcyon is a small desktop that runs directly on the 3DS: the two screens are one desktop, and the pointer moves from the bottom of the top screen onto the bottom screen.
+
+Tap with the stylus on the bottom screen, or move the pointer with the Circle Pad or D-Pad and press A to click. Press A twice quickly to open an icon.
+
+Press START (or tap Start) for the Start menu: every program is there.
+
+The quickest way to learn: open things and try them. Nothing you do here can harm the 3DS.
+
+# Buttons
+A          click; hold A and move to drag
+A, A       open (a double click)
+B          the second button (flag a square in Sweeper, go back in lists)
+START      open or close the Start menu
+SELECT     switch between windows. In the Start menu or on a desktop icon: put the program on the desktop, or take it off
+HOME       hide every window; press again to bring them back
+X          close the window in front
+Y          minimise the window in front
+L + R      take a screenshot (saved in /Screenshots)
+R (held)   move the pointer faster
+L (held)   move the pointer one pixel at a time
+C-stick    scroll (New 3DS)
+POWER      press: sleep; hold for 3 seconds: shut down
+Lid        close it to sleep, open it to wake up
+
+# Windows
+Every program opens in a window. Drag its title bar to move it - it can go to either screen.
+
+The three buttons at the top right of a window:
+ _   minimise (it waits on the taskbar)
+ []  maximise: fill the screen. Press again to put it back
+ X   close
+
+Double-tap a title bar to maximise or restore. Drag the ridged corner at the bottom right of Web, Inbox and Help to make them bigger or smaller.
+
+# Start menu and taskbar
+The taskbar runs along the bottom of the lower screen. Start is on the left; the clock, sound and battery are on the right.
+
+Every open program has a button on the taskbar. Tap it to bring the window to the front; tap it again to minimise it.
+
+The Start menu has the main programs, and three folders: Accessories, Entertainment and Games. Power... switches off or restarts.
+
+Tap the sound icon in the corner to choose automatic, speakers or headphones.
+
+# The desktop
+The desktop icons are your choice. With an icon or a Start menu item under the pointer, press SELECT to put that program on the desktop or take it off.
+
+Change the wallpaper and colours in System > Look.
+
+# Files and the SD card
+Files shows the SD card and HSYS, Halcyon's own built-in volume (read only).
+
+Tap a file to select it, double-tap to open it. Pictures open in Pictures, music in Music, videos in Video and text in Inbox.
+
+The buttons along the top: Delete (to the Recycle Bin), Rename, New folder, Copy and Paste. Copy works on whole folders too.
+
+# Recycle Bin
+Deleted files go to the Recycle Bin first. Open it to put a file back where it was, or empty it to free the space on the card. The icon looks full when something is inside.
+
+# Inbox: notes
+Inbox is for writing notes and reading documents.
+
+New starts a note. Type opens the keyboard. Save keeps it in /Notes; Save as gives it a name. Open lists your notes.
+
+Anything you read (a document, a web page's text, an email) can be written on: tap Type and you write on a copy of it.
+
+Close a note without saving and it is still kept: in /Notes/Unsaved note.txt.
+
+# Inbox: email
+Inbox can read your email. Tap Mail.
+
+The first time, tap Account and enter:
+ - the mail server, for example pop.gmail.com
+ - your email address
+ - your password
+
+Halcyon reads mail with POP3 over a secure (TLS) connection, port 995. To use another port, put it after the server name, like mail.example.com:1995.
+
+Check gets the newest 30 messages. Tap one to read it; B goes back to the list. Messages stay on the server - Halcyon never deletes anything there.
+
+Attachments are listed at the end of a message. Tap one to save it in /Mail on the SD card; pictures, music and text files then open straight away. Other files: open them from Files.
+
+New-mail alerts: every few minutes (5, 15, 30 or 60 - tap Alerts in Mail to choose, or turn them off), while you aren't using the 3DS, Halcyon checks for new mail. When some arrives you hear a chime, a balloon says who it's from, and an envelope takes the place of the Wi-Fi bars in the taskbar. Tap the envelope to read it.
+
+Halcyon reads mail; it doesn't send it.
+
+Gmail: turn on POP in Gmail's settings (Forwarding and POP/IMAP), and use an app password (Google Account > Security > App passwords) rather than your normal password.
+
+Your password is kept in /halcyon/MAIL.CFG on the SD card, so keep the card private. To remove it, delete MAIL.CFG.
+
+# Inbox: Gmail
+Gmail won't take your normal password. There are two ways in:
+
+With an app password: turn on POP in Gmail's settings, make an app password at myaccount.google.com/apppasswords, then in Inbox tap Mail > Account and use pop.gmail.com, your address and the app password.
+
+With Google sign-in (no app password needed): on a computer, open GMAIL-SETUP.HTML from the halcyon folder of the SD card. It takes you through turning on POP, making your own free Google Cloud sign-in key, and signing in. It makes a MAIL.CFG file: copy it into /halcyon on the card, then tap Mail > Check.
+
+With Google sign-in, Account still lets you change the server or address, but asks no password.
+
+"Google sign-in has expired or was removed": run GMAIL-SETUP.HTML again. In Google Cloud, Publish app (Audience page) so the sign-in doesn't end after 7 days.
+
+To end Halcyon's access to your Gmail, remove Halcyon Mail at myaccount.google.com/connections, and delete MAIL.CFG.
+
+# Finding words
+Find is in Inbox, in Web and here in Help.
+
+Type the words and tap OK: Halcyon jumps to the first place they appear and marks them in yellow. Tap Find and OK again for the next one. After the last one it starts again from the top.
+
+# Copy and paste
+In Inbox, drag across text with the stylus to select it (it turns blue). A bar appears along the bottom: Copy, and All to select everything.
+
+While writing a note the bar is always there: Copy, Cut, Paste, Undo (the last 8 changes) and All. Typing over selected text replaces it.
+
+On a web page, press and hold, then drag to select. Holding without moving selects one word. Tap Copy (or Clear).
+
+Anything you copied can be pasted into any keyboard box, like the Web address or Search: tap Paste at the top of the keyboard.
+
+# Web
+Web shows web pages. Tap the address to type one, or Search to look something up.
+
+The buttons: < goes back. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Proxy sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
+
+Drag the page to scroll, or use the C-stick. Tap a link to follow it, a picture to see it big. Secure sites show a green padlock.
+
+Halcyon keeps the last six pages in memory, so Back is instant.
+
+# Wi-Fi
+Open Network Neighborhood (or System) to join Wi-Fi. Tap Scan, choose your network and type its password.
+
+Halcyon remembers the network in WIFI.CFG. It keeps a key made from your password, not the password itself, and joins again by itself next time.
+
+Halcyon uses WPA2 or open networks.
+
+# Music, Video and Pictures
+Music plays MP3 and WAV files from /Music. It keeps playing while you use other programs.
+
+Video plays videos from the card or the web.
+
+Pictures shows a picture on the top screen, with its controls on the bottom screen: Previous and Next, Slideshow, Zoom, Wallpaper and Edit (in Sketch).
+
+# Sound Recorder
+Record with the 3DS microphone, up to 5 minutes. Play listens back; Save keeps a WAV file in /Recordings.
+
+# Sketch
+Draw with the stylus. The tools: Pen, Erase, Line, Box, Ring, Fill. Undo takes back up to 8 steps. Press B on a colour to pick it.
+
+Save keeps your picture in /Pictures. Open lets you draw on any picture on the card.
+
+# Calendar and the clock
+Calendar shows a month at a time. Tap a day to see its notes, Add to write one. Double-tap a day to add a note straight away.
+
+On a day with notes, a balloon reminds you when Halcyon starts.
+
+Google Calendar: tap Google to see your Google Calendar's events for the month (read only; a green dot marks those days, and they're listed under your own notes in green). It uses the Google sign-in in MAIL.CFG: run GMAIL-SETUP.HTML on a computer with "Also show my Google Calendar" ticked, and turn on the Google Calendar API in your Google Cloud project (the page says how). Once you've tapped Google, other months are fetched as you go to them.
+
+Set the clock in System > Clock, and choose 12 or 24 hours there.
+
+# Weather
+Weather (Start > Accessories) shows the forecast for one place.
+
+Tap Place and type a town or city, then tap the one you mean. Now shows the weather at the moment and the next hours (< and > move along); Week shows seven days, with the chance of rain. The button next to Place switches between degrees F and C. Get fetches it again; while Weather is open it updates every half hour.
+
+The forecasts come from Open-Meteo, a free weather service. Your place is kept in WEATHER.CFG.
+
+# News
+News (Start > Entertainment) shows the latest headlines from news feeds. < and > choose the feed; Get fetches it again. Tap a headline to read its summary in Inbox; tap [1] there to open the whole article in Web.
+
+Add a feed: tap Add, type its address (most news sites have an RSS or Atom feed, often ending in /rss or /feed), and give it a short name. Remove takes away the feed shown (tap it twice). Your feeds are kept in NEWS.TXT.
+
+# Camera
+Camera (Start > Entertainment) shows what the camera sees on the top screen. A (or the round button) takes a photo, saved in /Pictures as PHOTO0001.PNG and so on. X switches between the outer and the inner camera; Mirror flips the picture; Show last photo opens it in Pictures; B leaves.
+
+Effect (or L and R): Normal, Black & white, Sepia, Negative, Pixels or Comic - shown live, and saved in the photo.
+Timer: off, 3 or 10 seconds - a countdown on the top screen, then the photo. A again stops it.
+Size: 320 x 240, or 640 x 480 for sharper photos. Big photos are new: if one doesn't work, Camera saves a 320 x 240 photo instead and says why.
+
+If the colours look wrong (blue faces, green skies), tap Colours. The small line of numbers at the bottom counts the frames; a photo of it helps if something goes wrong.
+
+# Radio
+Radio (Start > Entertainment) plays internet radio stations. Tap a station to play it; Pause, Stop, and Vol - / Vol + for the volume. It keeps playing while you use other programs (closing Radio stops it).
+
+Add a station: tap Add and type its name, like WNYC or KEXP. Halcyon looks it up in the free Radio Browser directory and lists what it finds; tap one to add it and play it (< Back goes back to your stations). You can also type a stream's address instead. Halcyon plays MP3 and AAC streams. HE-AAC ("AAC+") stations play without their top octave, so they can sound a little dull; HLS streams (.m3u8) and Ogg don't play. Remove takes away the station chosen (tap it twice). Your stations are kept in RADIO.TXT.
+
+If a station or podcast won't play, the reason shows at the bottom, and Details opens the whole story of the connection in Inbox. A photo of it helps put it right.
+
+# Podcasts
+Podcasts (Start > Entertainment) plays podcast episodes straight from the internet. < and > choose the podcast; tap an episode to play it. -30s and +30s jump back and on; Pause carries on later from the same place - even after switching Halcyon off - and "(started)" marks episodes you've begun.
+
+Save keeps the episode you chose on the SD card (in /Podcasts), to listen without Wi-Fi: the bar shows how far it has got, and "(saved)" marks it in the list. Tap a saved episode to play it from the card in Music. Saving stops whatever plays (one connection at a time); Hold, a station or another episode pauses it, and Save again carries on where it stopped.
+
+Sleep (in Radio and Podcasts) turns the sound off after 15, 30, 60 or 90 minutes; tap it again to change or turn it off. The minutes left show in the bar.
+
+Add a podcast: tap Add and type the address of its feed (podcast websites show it as "RSS"). Your podcasts are kept in PODCASTS.TXT, and where you are in each episode in PODPOS.TXT.
+
+# Maps
+Maps (Start > Accessories) shows OpenStreetMap on the top screen; the bottom screen is for your fingers. Drag there to move the map (the D-pad and Circle Pad move it too), L and R or Zoom - / + to zoom, and double-tap to zoom in. The red cross is the middle of the map; the bar shows the zoom and where that is (latitude, longitude).
+
+Search (or Y) finds a place: a town, a street, a landmark. One answer and you're there; several and Places lists them - tap one. B or Close leaves Maps, and it opens where you left it next time.
+
+The map comes from the internet a square at a time, and every square is kept on the SD card in /halcyon/maps, so places you've seen work without Wi-Fi. (Delete that folder to free the space.) Map data (c) OpenStreetMap contributors.
+
+# Wikipedia
+Wikipedia (Start > Accessories): type a subject and tap Search, then tap an article; Random picks one for you. Articles open in Inbox as plain text, with their picture at the top. A word followed by [n] links to another article: tap it to read that one, and "< Back [1]" at the top to come back. The button at the top right chooses the language: en (English), simp (Simple English, easier to read), de, fr or es.
+
+# Abacus
+A calculator with decimals. % works out a percentage (200 + 10 % gives 220). MC, MR, M+ and M- use the memory (M shows when it holds something).
+
+Sci opens the scientific keys: sin, cos, tan and their inverses (Deg / Rad switches between degrees and radians), sqrt, x^2, x^3, x^y, 1/x, log, ln, e^x, 10^x, pi, e, n! and |x|.
+
+# Games
+Solitaire: move the cards to the four piles at the top, by suit, from ace to king. The button at the bottom right switches between Draw 1 and Draw 3.
+
+Pinball: Halcyon Nebula, a space table. L (or Left) and R (or A) are the flippers; hold B or Down to pull the plunger and let go to launch. SELECT turns the sound on or off, START leaves. Light the stars, finish missions and climb the ranks. The best ten scores are kept.
+
+Reversi: put a stone where it traps a line of the other colour between yours - they all turn over. Dots show where you may play. Play against Halcyon (Easy, Medium or Hard) or with a friend (2 players); Undo takes back a move. Most stones at the end wins.
+
+Chess: you are white. Tap a piece, then where it goes - dots show its moves, and a red square a king in check. Castling (move the king two squares), en passant and promotion (to a queen) are all there. Play against Halcyon (Easy, Medium or Hard - Hard thinks for about a second and a half) or with a friend (2 players); Undo takes back a move. The game ends at checkmate, stalemate, 50 moves without a capture or pawn move, the same position three times, or too few pieces to mate.
+
+Sweeper: find every mine without stepping on one. A number tells you how many mines touch that square. B puts a flag on a square (B again takes it off). Easy, Medium and Hard are at the top.
+
+# Screen savers
+After a few minutes without a touch, a screen saver starts. Any button or a tap wakes Halcyon.
+
+Choose one in System > Screens. Put your own animated GIFs in /halcyon/screensavers and they appear in the list.
+
+# Alarm, timer and stopwatch
+System > Clock has four buttons along the bottom: Date, Alarm, Timer and Stopwatch.
+
+Alarm: set the time with + and -, then choose Once or Every day. It rings (a chime and a balloon) for a minute or until you press a button or tap - but only while the 3DS is open, not while it sleeps. "Wake to" chooses Chime or one of your Radio stations: at the alarm time that station plays instead (with Wi-Fi; without it, the chime rings).
+
+Timer: set the minutes and seconds, then Start. Pause and Reset do what they say.
+
+Stopwatch: Start, Stop, Lap (the last six laps are shown) and Reset.
+
+World: the time in five cities. The first is Here - choose the city your 3DS clock is set to, with < and > - then four more of your choice. Summer time is worked out for each one.
+
+# Making it yours
+System > Look: wallpaper (or your own picture), colours, title bars, icon labels and your name.
+
+System > Screens: your own pictures for the startup and shutdown screens, the Start button's icon and label, the screen saver, and the screens' brightness (Dim to Brightest).
+
+Your own icons: pictures named after a program (like WEB.PNG) in /halcyon/icons.
+
+Your own sounds: WAV files in /halcyon/sounds, named like STARTUP.WAV, DING.WAV or CLOSE.WAV.
+
+# Screenshots, power and battery
+L and R together take a screenshot of both screens, saved in /Screenshots.
+
+Start > Power... switches off or restarts. Press POWER to sleep; hold it for 3 seconds to shut down.
+
+The battery shows in the taskbar. Halcyon warns you when it gets low.
+
+# If something goes wrong
+If a program stops answering for 10 seconds, Halcyon notices and shows which one: press B to wait for it, A to close it, or START to restart Halcyon.
+
+If a web page won't load, check Wi-Fi in Network Neighborhood, and try again.
+
+Windows off the screen: press HOME twice, or maximise and restore the window.
+
+# Files Halcyon keeps
+These are in /halcyon on the SD card (or the card's top folder):
+
+LOOK.CFG       your look and settings
+WIFI.CFG       your Wi-Fi network
+MAIL.CFG       your email account (with its password)
+BOOKMARK.TXT   Web's bookmarks
+COOKIES.TXT    web cookies (private)
+PROXY.CFG      Web's proxy settings
+CALENDAR.TXT   your calendar notes
+PINBALL.HI     Pinball's high scores
+WEATHER.CFG    Weather's place and units
+NEWS.TXT       News's feeds
+RADIO.TXT      Radio's stations
+MAPS.CFG       where Maps was looking (and /halcyon/maps: the map squares kept)
+PODCASTS.TXT   your podcasts (PODPOS.TXT: where you are in each episode)
+
+Your own files: /Notes, /Pictures, /Music, /Recordings, /Screenshots.

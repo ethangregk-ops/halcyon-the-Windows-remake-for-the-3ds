@@ -1,0 +1,30 @@
+5
+1 X
+1
+# stylus: Begin -> Sketch
+touch 2 20 230
+untouch
+touch 2 60 150
+untouch
+1
+# draw strokes in the Sketch canvas with the stylus
+touch 1 120 70
+touch 1 150 60
+touch 1 180 75
+touch 1 210 100
+touch 1 240 95
+touch 1 260 70
+untouch
+# Circle Pad: glide the pointer up to the top screen
+cpad 40 300 900
+shot
+# power off: Begin -> Power... -> Power off
+touch 2 20 230
+untouch
+touch 2 60 210
+untouch
+touch 2 85 116
+untouch
+5
+shot
+200

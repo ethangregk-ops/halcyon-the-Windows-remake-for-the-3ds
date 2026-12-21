@@ -1,0 +1,35 @@
+5
+1 X
+1
+1 START
+1
+click 90 397
+1
+click 200 449
+1
+click 150 326
+1
+click 240 449
+1
+click 60 343
+1
+click 91 343
+1
+click 122 343
+1
+click 153 343
+1
+click 184 343
+1
+click 215 343
+1
+click 246 343
+1
+click 277 343
+1
+click 330 290
+1
+shot
+click 320 418
+1
+shot

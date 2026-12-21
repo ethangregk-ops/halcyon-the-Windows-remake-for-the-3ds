@@ -1,0 +1,212 @@
+document.write("hello", " ", "world");
+=>
+hello world
+----
+var a = 1 + 2 * 3, b = (1 + 2) * 3; document.write(a + "," + b + "," + 7 / 2 + "," + 7 % 3 + "," + -7 % 3);
+=>
+7,9,3.5,1,-1
+----
+document.write(0.1 * 3, " ", 1e21, " ", 1 / 3, " ", 100, " ", -0.5, " ", 2e-7, " ", 123456789012);
+=>
+0.3 1e+21 0.333333333333333 100 -0.5 2e-7 123456789012
+----
+function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); }
+document.write(fact(10));
+=>
+3628800
+----
+function counter() { var c = 0; return function () { return ++c; }; }
+var f = counter(); f(); f(); document.write(f());
+=>
+3
+----
+var s = "Hello, World";
+document.write(s.length, s.charAt(1), s.indexOf("World"), s.substring(7, 12).toUpperCase(), s.toLowerCase().split(", ").join("+"), s.substr(-5, 3), s.lastIndexOf("o"), s.slice(-3));
+=>
+12e7WORLDhello+worldWor8rld
+----
+var a = [3, 1, 2]; a.push(10); a.sort(function (x, y) { return x - y; });
+document.write(a.join("-"), " ", a.length, " ", a.reverse(), " ", a.slice(1, 3), " ", a.concat([7, 8]).length, " ", a.indexOf(2));
+=>
+1-2-3-10 4 10,3,2,1 3,2 6 2
+----
+var o = { name: "Halcyon", year: 2026, nested: { x: 5 } }; o.extra = true;
+var keys = ""; for (var k in o) keys += k + ";";
+document.write(keys, o.nested.x, o["name"], typeof o, typeof o.missing, "year" in o);
+=>
+name;year;nested;extra;5Halcyonobjectundefinedtrue
+----
+var i = 0, s = ""; while (true) { i++; if (i == 3) continue; if (i > 5) break; s += i; } document.write(s);
+do { s += "!"; } while (false); document.write(s);
+=>
+12451245!
+----
+switch ("b") { case "a": document.write("A"); case "b": document.write("B"); case "c": document.write("C"); break; default: document.write("D"); }
+=>
+BC
+----
+try { undefinedFunction(); } catch (e) { document.write("caught: " + e.message); } finally { document.write("; done"); }
+=>
+caught: 'undefinedFunction' is not defined; done
+----
+try { throw "boom"; } catch (x) { document.write(x); }
+try { throw new Error("bad"); } catch (x) { document.write(" " + x.message + " " + (x instanceof Error)); }
+=>
+boom bad true
+----
+function Animal(name) { this.name = name; }
+Animal.prototype.speak = function () { return this.name + " speaks"; };
+var d = new Animal("Rex"); document.write(d.speak(), " ", d instanceof Animal, " ", d.constructor == Animal);
+=>
+Rex speaks true true
+----
+document.write(parseInt("42px"), parseInt("0x1F"), parseInt("101", 2), parseFloat("3.25abc"), isNaN("abc"), Number("12"), Number(""), String(12) + 1, "5" * "2", "5" + 2, 5 + 2 + "1");
+=>
+423153.25true120121105271
+----
+document.write(null == undefined, null === undefined, "1" == 1, "1" === 1, NaN == NaN, [1,2] + "", typeof null, typeof function(){}, typeof "x", !!"", !!"0");
+=>
+truefalsetruefalsefalse1,2objectfunctionstringfalsetrue
+----
+document.write(Math.max(3, 7, 2), Math.min(3, 7, 2), Math.floor(-2.5), Math.ceil(2.1), Math.round(2.5), Math.abs(-4), Math.sqrt(16), Math.pow(2, 10), Math.PI > 3.14);
+=>
+72-333441024true
+----
+var r = Math.random(); document.write(r >= 0 && r < 1);
+=>
+true
+----
+var d = new Date(); document.write(d.getFullYear(), "-", d.getMonth() + 1, "-", d.getDate(), " ", d.getHours(), ":", d.getMinutes(), " day ", d.getDay(), " yy ", d.getYear());
+=>
+2026-12-18 9:5 day 5 yy 126
+----
+var days = new Array("Sun","Mon","Tue","Wed","Thu","Fri","Sat"); var now = new Date(2000, 0, 1);
+document.write(days[now.getDay()], " ", now.getFullYear());
+=>
+Sat 2000
+----
+document.write("Today is " + new Date(0));
+=>
+Today is Thu Jan 1 1970 00:00:00
+----
+document.write(/msie/i.test(navigator.userAgent), /Halcyon/.test(navigator.userAgent), navigator.appName, "abc123def".replace(/\d+/, "#"), "a-b-c".replace(/-/g, "+"), "x1y22z333".match(/\d+/g).join(","), "Hello".search(/l+/));
+=>
+falsetrueNetscapeabc#defa+b+c1,22,3332
+----
+document.write("a, b,c".split(/\s*,\s*/).join("|"), " ", "2026-12-18".match(/^(\d{4})-\d\d-\d\d$/) != null, " ", /^[a-z]+@[a-z]+\.com$/.test("me@example.com"), " ", /colou?r/.test("color"), /(ab)+c/.test("ababc"), /x|y|z/.test("--y--"));
+=>
+a|b|c true true truetruetrue
+----
+document.write(location.href, " ", location.hostname, " ", location.pathname, " ", location.search, " ", location.hash, " ", document.title, " ", document.URL == location.href);
+=>
+http://www.example.com/dir/page.html?x=1#top www.example.com /dir/page.html ?x=1 #top Test page true
+----
+location.href = "other.html";
+=>
+NAV:other.html
+----
+window.location = "http://elsewhere.com/";
+=>
+NAV:http://elsewhere.com/
+----
+document.location.replace("moved.html");
+=>
+NAV:moved.html
+----
+location = "plain.html";
+=>
+NAV:plain.html
+----
+window.open("popup.html", "win", "width=300");
+=>
+NAV:popup.html
+----
+alert("Hello there!"); alert("Second");
+=>
+ALERT:Hello there!
+Second
+----
+history.back();
+=>
+BACK
+----
+setTimeout("location.href='later.html'", 3000);
+=>
+NAV:later.html
+----
+setTimeout(function () { document.write("timer ran"); }, 10);
+=>
+timer ran
+----
+<!--
+document.write("hidden from old browsers");
+// -->
+=>
+hidden from old browsers
+----
+var x = 5
+var y = 10
+document.write(x + y)
+=>
+15
+----
+var msg = 'It\'s a "test"\n\x41\u0042'; document.write(msg.length, msg.charAt(5), msg.charCodeAt(13));
+=>
+16a10
+----
+var el = document.getElementById("menu"); el.style.display = "none"; el.innerHTML = "x"; document.write("ok");
+=>
+ok
+----
+if (document.layers) document.write("NS4"); else if (document.all) document.write("IE"); else if (document.getElementById) document.write("DOM");
+=>
+DOM
+----
+var n = 0; for (var i = 0; i < 1e9; i++) n++;
+=>
+ERROR:the script ran too long
+----
+function f() { return f(); } f();
+=>
+ERROR:too much recursion
+----
+document.write("before "); nosuch.prop = 1; document.write("after");
+=>
+before ERROR:'nosuch' is not defined
+----
+var a = [1, 2, 3]; var t = 0; for (var i in a) t += a[i]; document.write(t, " ", a.length = 1, " ", a);
+=>
+6 1 1
+----
+var o = {}; o.f = function (a, b) { return this === o ? a + b : -1; }; document.write(o.f(2, 3), " ", o.f.call(o, 4, 5), " ", o.f.apply(o, [6, 7]));
+=>
+5 9 13
+----
+function sum() { var t = 0; for (var i = 0; i < arguments.length; i++) t += arguments[i]; return t; } document.write(sum(1, 2, 3, 4));
+=>
+10
+----
+var x = 10; function g() { var x = 1; return x; } g(); document.write(x, typeof y);
+=>
+10undefined
+----
+document.write((5).toFixed(2), " ", (3.14159).toFixed(2), " ", (255).toString(16), " ", escape("a b&c"), " ", unescape("%41%42"), " ", encodeURIComponent("x=1&y=2"));
+=>
+5.00 3.14 ff a%20b%26c AB x%3D1%26y%3D2
+----
+var s = "Link"; document.write(s.bold(), s.link("x.html"), "red".fontcolor("red"));
+=>
+<b>Link</b><a href="x.html">Link</a><font color="red">red</font>
+----
+var i = 0; i += 5; i -= 1; i *= 3; i /= 2; i %= 4; i++; ++i; i--; document.write(i, " ", 1 << 4, " ", -16 >> 2, " ", -1 >>> 28, " ", 6 & 3, 6 | 3, 6 ^ 3, ~5);
+=>
+3 16 -4 15 275-6
+----
+var a = [], b = {}; a[5] = "x"; document.write(a.length, " ", a[2], " ", typeof b.c, " ", b.hasOwnProperty("c"), " ", eval("2 + 3 * 4"));
+=>
+6 undefined undefined false 14
+----
+var d = new date(0); document.write(d.getFullYear(), " ", MATH.max(1, 2), " ", typeof ALERT, " ", document.Write ? "w" : "-");
+=>
+1970 2 function w
+----

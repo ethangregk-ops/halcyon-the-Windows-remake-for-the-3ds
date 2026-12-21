@@ -1,0 +1,517 @@
+Halcyon release notes
+
+1.0.0 - the first public release
+- Everything below, as of development build 1.38. The numbers further down are the development builds that led here.
+
+1.38
+- Maps (Start > Accessories): OpenStreetMap on the top screen. Drag on the bottom screen (or use the D-pad / Circle Pad) to move, L and R or Zoom - / + to zoom, double-tap to zoom in. Search finds towns, streets and landmarks; Places lists what it found. Maps you've looked at are kept on the SD card (/halcyon/maps) and work without Wi-Fi.
+- Wikipedia (Start > Accessories): search, or Random. Articles open in Inbox as clean text with the lead picture; a word with [n] after it links to another article - tap it. "< Back [1]" at the top goes back. The language button switches between English, Simple English, German, French and Spanish.
+- Halcyon tells websites its real version now (it said 1.27).
+
+1.37.2
+- Calendar: how the last Google fetch went stays at the bottom of the window (not just a balloon), and if it failed, Details opens the whole story in Inbox: the sign-in, the secure connection and Google's answer.
+- Secure sites: if a site connects over TLS 1.3 but then doesn't answer, Halcyon asks again over TLS 1.2, and keeps using TLS 1.2 for that site until it restarts.
+
+1.37.1
+- Chess showed your own "Recycle Bin full" icon (RECYCLEF in /halcyon/icons) in place of its own. Chess has its own name for a custom icon now: CHESS.
+- Your own Start button picture (START in /halcyon/icons) shows again: 1.37 had lost track of it for the same reason.
+
+1.37
+- Chess (Start > Games): Halcyon's own board and pieces. Play against Halcyon (Easy, Medium or Hard) or with a friend; every rule is in (castling, en passant, promotion, check, checkmate and the draws), and Undo.
+- Radio plays AAC stations as well as MP3, and the station search lists both. (HE-AAC "AAC+" stations play without their top octave.)
+- Podcasts: Save keeps an episode on the SD card (/Podcasts) to listen without Wi-Fi; it carries on where it stopped if the connection drops. Saved episodes play in Music.
+- Sleep timer in Radio and Podcasts: 15, 30, 60 or 90 minutes.
+- Wake to radio: System > Clock > Alarm can play one of your Radio stations instead of the chime.
+- Calendar shows your Google Calendar (read only): tap Google. Run GMAIL-SETUP.HTML again with the Calendar box ticked, and turn on the Google Calendar API (the page says how).
+- Secure sites: TLS 1.3, and AES-256-GCM and ChaCha20-Poly1305 for TLS 1.2 and 1.3, so more sites, stations and podcasts connect. If a site's TLS 1.3 handshake fails, Halcyon tries TLS 1.2 by itself. Encryption is faster too.
+
+1.36.2
+- Podcasts and Radio: secure connections work with sites that use the P-256 or P-384 key exchange, not only x25519. Many podcast trackers (like the one NPR's episodes go through) and radio stations use P-256, so those stopped with "server did not pick x25519".
+- Long web addresses are kept whole (up to 1024 letters, was 256 or 300). Podcast episodes pass through several tracking addresses on their way to the sound, and the cut-off ones failed.
+
+1.36.1
+- Radio: Add takes a station's name now. Type WNYC (or any name) and Halcyon searches the Radio Browser directory for MP3 streams; tap one to add it and play it. Typing an address still works.
+- Radio and Podcasts: when something won't play, the reason says which site and what went wrong, and a Details button opens the whole connection log in Inbox.
+- Searching for a station while another plays no longer breaks the one playing: it stops first.
+- A long error message could overrun memory on the Radio window; fixed.
+
+1.36
+- Radio (Start > Entertainment): internet radio. Six stations to start with (SomaFM, Radio Paradise, KEXP) and any MP3 stream you add. It plays while you use other programs.
+- Podcasts (Start > Entertainment): podcast episodes straight from the internet - NPR News Now, Up First, Planet Money and The Daily to start with, and any podcast feed you add. Skip 30 seconds back or on; each episode carries on from where you left it, even after switching off.
+- Camera: effects shown live and saved in the photo (Black & white, Sepia, Negative, Pixels, Comic; also L and R), a self-timer (3 or 10 seconds, with a countdown), and 640 x 480 photos (Size). Big photos are new and may not work yet: if one fails, a 320 x 240 photo is saved and Camera says why.
+- Halcyon can now stream from secure (https) sites as well as plain ones, which most radio stations and podcasts need.
+- Music, Video, Radio and Podcasts take turns with the speaker: starting one pauses the others.
+- The Start menu's folders can hold more programs (Entertainment now has seven).
+
+1.35.1
+- Weather and News work: big answers from websites come compressed, and Halcyon unpacked them into the same memory it was reading them from, which scrambled everything after the first few hundred letters. Weather said "didn't make sense" and News "no headlines found". Now the unpacking happens in memory of its own.
+
+1.35
+- Reversi (Start > Games): the classic board game, with Halcyon's own look. Play against Halcyon - Easy, Medium or Hard - or with a friend; dots show your possible moves; Undo; passes and the end are handled for you.
+- News (Start > Entertainment): headlines from news feeds - BBC News, NPR, NASA, Hacker News and The Verge to start with, and any RSS or Atom feed you add. Tap a headline to read its summary in Inbox, and [1] there for the whole article in Web.
+- Abacus has decimals now, a percent key and memory (MC MR M+ M-), and a scientific panel (Sci): sin, cos, tan and their inverses in degrees or radians, square root, powers, logarithms, e^x, 10^x, pi, e, n! and |x|.
+- System > Clock > World: the time in five cities - Here and four of your choice - with summer time worked out for the US, Europe, Australia and New Zealand.
+- Weather: if Open-Meteo's answer can't be read, its reason is shown, and Details opens the answer itself in Inbox (a photo of it helps put it right).
+- LOOK.CFG has room for all the settings, however long the picture names.
+
+1.34.1
+- Camera: switching between the inner and outer camera no longer stops Halcyon with "an unexpected interrupt". The stylus moving a pixel during a tap was passed to a part of Camera that didn't exist. Every full-screen program is now safe from this.
+- Camera: tapping a button no longer also tries to take a photo; the A button always takes one, wherever the pointer is.
+
+1.34
+- Camera (Start > Entertainment): the outer or inner camera live on the top screen; A or the round button takes a photo, saved in /Pictures as PHOTO0001.PNG, ... (320 x 240). X switches cameras; Mirror flips the picture; Show last photo opens it in Pictures. This is the first time Halcyon drives the cameras: if the picture doesn't appear or the colours look wrong, tap Colours, and a photo of the small line of numbers at the bottom helps put it right.
+- Weather (Start > Accessories): the forecast for a town or city you choose - now and the next hours, and the week ahead with highs, lows and the chance of rain - with Halcyon's own weather pictures. Degrees F or C. From Open-Meteo, a free service with no account.
+- Copy and paste: drag across text in Inbox to select it; press and hold then drag on a web page. Copy, Cut, Paste, Undo (8 steps) and All in a bar at the bottom of Inbox; Paste at the top of the keyboard, for any box you type in.
+- System > Clock: an alarm (once or every day), a timer and a stopwatch with laps. The alarm and the timer ring even with System closed.
+- System > Screens: Brightness, from Dim to Brightest, kept for next time.
+- The font has a degree sign.
+
+1.33.2
+- Inbox reads mail but no longer sends it: Write, Reply, Send and Attach are gone. Reading, attachments (tap to save in /Mail and open) and new-mail alerts stay.
+- When a mail server can't be found, the message now says why (no such name, no answer from the router, ...), and Halcyon looks the name up a second time before giving up.
+- Kept from 1.33.1: secure sites that ask for an optional client certificate now work.
+
+1.33.1
+- Sending Gmail works: Gmail's sending server (smtp.gmail.com) asks for a "client certificate" during the secure handshake. That is optional, but Halcyon gave up with "server wants a client certificate". It now answers that it has none, as the TLS rules allow, and carries on. This also helps any other secure site that asks the same way.
+
+1.33
+- Sending email. In Mail, Write starts a message: a note that begins with To: and Subject: lines (and Cc: if you like), then your text. Send sends it; Attach adds a file from the SD card (up to 4 MB in all). Reading a message, Reply answers its sender with their message quoted, and keeps it in the same conversation in Gmail. Mail is sent over a secure connection (SMTP with TLS, port 465), with your Google sign-in or your password. Long lines are sent so that mail programs wrap them nicely.
+- Attachments. A message's attachments are listed at its end; tap one to save it in /Mail on the SD card. Pictures, music and text files open straight away. Attachments inside forwarded or nested messages are found too, and names in other alphabets are shown in plain letters.
+- New-mail alerts. Every 5, 15 (the usual), 30 or 60 minutes - or never: tap Alerts in Mail - Halcyon looks for new mail while you aren't using the 3DS (not during games, videos or downloads). New mail: a chime, a balloon saying who it's from, and an envelope in place of the Wi-Fi bars in the taskbar; tap it to read. It remembers what you've seen (in MAIL.CFG), so mail that arrived while the 3DS was off is announced too.
+- Networking fix: Halcyon used the same connection numbers (ports) every time it started, so a server that still remembered an earlier connection could ignore a new one until it timed out. The ports are now different each time, and an old connection a server still remembers is reset at once (as the TCP rules say), so the next try gets through.
+- Mail connections that time out are tried once more before giving up.
+
+1.32.1
+- Gmail with Google sign-in, no app password needed. On a computer, open GMAIL-SETUP.HTML (in the halcyon folder of the SD card). It takes you through turning on POP, making your own free Google Cloud sign-in key and signing in with Google, then makes a MAIL.CFG to copy to /halcyon on the card. Halcyon then signs in to Gmail by itself (OAuth 2.0: it fetches a fresh one-hour token from Google when it needs one, and signs in to Gmail's POP server with it). Your Google password is never stored.
+- Clear messages when the sign-in has expired or been removed, when the sign-in key is wrong, and when Gmail refuses (with Gmail's reason).
+- recent:you@gmail.com (the setup page's recommended choice) lists the last 30 days of mail even after Halcyon has read it.
+- Inbox says Checking... while getting mail, rather than "0 messages".
+- Help has a new topic: Inbox: Gmail.
+
+1.32
+- Welcome: a new window greets you when Halcyon starts. It has a "Did you know..." tip (22 of them; Next tip shows another), What's New (these notes), Help, and Close. Untick "Show this window when Halcyon starts" and it stays away (kept as welcome= in LOOK.CFG; HALCYON.INI autostart=none also turns it off).
+- Help (Start > Help, or Help in the Welcome window): 23 topics on everything in Halcyon. Tap Topics for the list, Prev and Next to page through them, Find to search all of them. B goes back to the list.
+- Email in Inbox: tap Mail. Account asks for the mail server (for example pop.gmail.com), your email address and your password; Check gets the newest 30 messages; tap one to read it, B goes back to the list. Halcyon reads mail with POP3 over a secure TLS connection (port 995, or server:port) and checks the server's certificate. Messages stay on the server - nothing is ever deleted there. Encoded subjects and names, quoted-printable and base64 text, multipart messages (the plain-text part is shown) and HTML-only mail (shown as text) are all handled.
+  Gmail: turn on POP in Gmail's settings and use an app password. The account, password included, is kept in /halcyon/MAIL.CFG on the SD card: keep the card private.
+- Find in Inbox and Web: type some words and tap OK. Halcyon scrolls to the first place they appear and marks them in yellow; Find and OK again goes to the next one, and after the last it starts again from the top.
+- Inbox's toolbar has Find and Mail; messages (saved, not found, ...) show in a strip at the bottom of the text.
+- More free memory: two 2 MB work areas moved out of the program's own memory into a fixed area of their own, leaving about 6 MB spare for what comes next.
+
+1.31.1
+- Sweeper's sizes are the usual ones: Easy 9x9 with 10 mines, Medium 16x16 with 40, Hard 30x16 with 99. The big boards use smaller squares so they fit the screen, and the window stays on its screen when it changes size.
+- Comet is gone.
+- Windows that change their own size keep their contents in place (Sweeper's bigger boards ran off the bottom of the window).
+
+1.31
+- Calendar (Start > Accessories): a month at a time. Tap a day to see its notes; Add writes one, Delete (tap twice) removes it; double-tap a day to add straight away. Notes are kept in CALENDAR.TXT. On a day with notes, a balloon shows them when Halcyon starts and when the day begins.
+- Comet (Start > Games): a new paddle game of Halcyon's own. Bounce the comet into the asteroids; some drop a power-up (W wider paddle, S slower comet, + an extra life). Every level has its own formation. Stylus, D-Pad or Circle Pad move the paddle, A launches, START leaves.
+- Pictures (Start > Entertainment, and pictures opened from Files): the picture big on the top screen, the controls on the bottom one. Previous / Next go through the pictures in the same folder; Slideshow moves on every 5 seconds; Zoom: Fit, 2x, 4x (drag the small preview or use the C-stick to move around); Wallpaper makes it your wallpaper; Edit opens it in Sketch.
+- Sketch: tools - Pen, Erase, Line, Box, Ring (circles and ovals), Fill - plus Undo (8 steps) and 24 colours. Open now goes through every picture on the card, to draw on.
+- Screen savers: System > Screens > Saver and Wait. Starfield, Bouncing sun, or your own animated GIFs from /halcyon/screensavers (or /screensavers) - every frame, at its own speed. After 1 to 30 minutes with no input (not during a video); any button or a tap wakes Halcyon. Show tries one now.
+- Game settings, kept: Solitaire Draw 1 or Draw 3 (the button bottom right); Sweeper Easy 9x9, Medium 12x12 or Hard 16x13 (the button at the top); Pinball sound on or off (SELECT in the game, or the button in its window).
+- Web keeps the last six pages in memory: Back shows them at once, without downloading them again.
+
+1.30.13
+- The on-screen keyboard's right-hand keys (0, P, ' and -) no longer stick out past its edge: the keys are a pixel narrower and centred.
+
+1.30.12
+- Pinball has a high score table: the best ten, kept on the SD card (PINBALL.HI next to LOOK.CFG). A score good enough for it asks for your name at game over (your name from System > Look is filled in: OK keeps it). The table shows at game over (your new place highlighted) and in the Pinball window.
+- Ball save works once per ball: a ball that drained in its first 8 seconds comes back, but the second time it's gone (before, it could come back again and again).
+
+1.30.11
+- Pinball: the lane barriers at the top are back, lower down, so the ball travelling along the top wall passes over them and drops into a lane between them. Each lane's light sits between its barriers.
+
+1.30.10
+- Pinball: the top lanes are rollover buttons now - nothing to bounce off. The ball lights one by rolling over it, coming down from the top or up from below.
+- Even a short pull of the plunger gets the ball out of the launch lane (a full pull still reaches the top).
+
+1.30.9
+- Pinball: the three top lanes are wider and their posts shorter, and the bumpers sit lower, so the ball gets into the lanes.
+- A message strip across the top of the table: what just happened, the current mission, your rank.
+- Skill shot: one top lane blinks while the ball waits on the plunger; roll through it right after launching for 7,500.
+- Missions: knock down all three targets to start one - Bumper Storm (12 bumper hits), Ramp Run (3 ramps), Orbit Patrol (2 orbits), Lane Sweep (all three lanes twice) or Star Hunt (4 stars). Finishing one pays 10,000 times your rank and raises it.
+- Eight ranks, from Stargazer to Nebula Master (shown in the strip and as 1/8 ... 8/8 on the left).
+- An extra ball for every second mission completed.
+- Ball save: for 8 seconds after each launch, a drained ball comes back ("SAVE" blinks between the flippers).
+
+1.30.8
+- Sound Recorder: recordings play back (and are saved) loud - the quiet microphone is brought up to full volume.
+- Pinball is now "Halcyon Nebula", a space table: stars and nebulae, glowing rails and bumpers, lightning slingshots.
+  - A ramp on the left: shoot up its arrows and the ball rides over the top and comes back to the left flipper (3,000).
+  - An orbit across the top from right to left (1,500).
+  - Three rollover lanes at the top (2,000 for all three), three drop targets on the right (5,000 for all three).
+  - The ring of twelve stars in the middle: every ramp, orbit, set of lanes or targets lights the next one. All twelve: the Nebula bonus of 25,000, and the multiplier goes up.
+
+1.30.7
+- Sound Recorder works: the microphone records your voice.
+- Recordings play back (and are saved) at the right pitch: Halcyon times each recording to find the microphone's real rate instead of assuming it.
+- The testing tools are gone again (the Decode button, the details lines and the .RAW files).
+
+1.30.6
+- Sound Recorder: your recordings showed the data path now works (clean, correctly ordered samples) but nothing reached it from the microphone itself. The microphone now gets its power (mic bias), the built-in one is always used, and the gain is 27.5 dB. The thump of the microphone powering up (the first 0.3 s) is left out of recordings.
+
+1.30.5
+- Sound Recorder: Save also writes the microphone's data exactly as it arrived (RECnnnn.RAW next to the WAV), to work out why it sounds like noise.
+
+1.30.4
+- Sound Recorder: the microphone set up the way it is known to work on the 3DS. Its filters are loaded into the sound chip at start-up (they can't be changed once the speakers are on), the second sound line is switched out of Game Boy Advance mode (the microphone comes in on it), and the microphone is read at that line's rate: 47.6 kHz / 4 = 11.9 kHz. Recordings can be up to 5 minutes. The extra settings tried in 1.30.1 are gone.
+
+1.30.3
+- Sound Recorder: a Decode button. Record once, then tap it to hear the recording read six different ways (A+B, A only, B only, swapped, unsigned, A swapped) - the one that sounds like your voice shows how the microphone's data is laid out. Save keeps the way you picked.
+
+1.30.2
+- Sound Recorder: the microphone now delivers sound, but it comes out as hiss. The details line now measures each half of the microphone's data words on its own (range, average, how much it jumps), to find which part is the voice.
+
+1.30.1
+- Sound Recorder: a second try at the microphone. Its power (bias) is now switched on the standard way, its gain is higher (27.5 dB), the built-in microphone is always used (headphones without a microphone can't silence it), and the sound clock's microphone timing is on.
+- After each recording, Sound Recorder shows a line of details about the microphone (the numbers help find out why, if it still records silence).
+
+1.30
+- Music: plays MP3 and WAV files from /Music on the SD card (folders inside it too), or any you open from Files. Play / Pause, previous / next, Stop, Shuffle, Repeat (off, all, one), volume, and a progress bar you can tap to jump. It streams from the card, so long albums are fine, and keeps playing while you use other programs (closing Music stops it). Video and Music take turns with the sound.
+- Sound Recorder: records from the microphone (about 16 kHz, up to 3 1/2 minutes) with a wave display and a level meter, plays it back, and saves WAV files in /Recordings. The microphone is new to Halcyon: if it only records silence, the screen says so.
+- Solitaire: the classic patience game. Tap the pile to turn a card; tap a card to pick it up, then tap where it goes; double-tap a card to send it to its ace pile. Undo, score and time.
+- Pinball: a table over both screens - bumpers and lanes above, flippers below. L / R (or LEFT / A) flip, hold DOWN (or B) and let go to launch, START leaves. Light the three top lanes for a bonus multiplier; knock down the three targets for 5,000.
+- The Start menu has folders: Accessories (Abacus, Sketch, Sound Recorder), Entertainment (Music, Video) and Games (Solitaire, Pinball, Sweeper).
+- Your desktop: with the Start menu open, point at a program and press SELECT to put it on the desktop or take it off (with the stylus: press SELECT, then tap programs; SELECT again when done). Tap a desktop icon and press SELECT to take it off. A dot in the menu marks what's on the desktop. The choice is kept.
+- HOME hides every window on both screens; press it again to bring them back.
+- Sketch: Save keeps your drawing in /Pictures (SKETCH01.PNG, ...); Open loads your sketches.
+- Files: Copy and Paste whole folders, with everything in them.
+
+1.29.2
+- Headphones: plug them in and the sound moves to them; unplug them and it goes back to the speakers. A message says which.
+  - The tray has a sound icon (a speaker or headphones). Tap it to choose: automatic, always the speakers, or always the headphones (a blue dot shows a fixed choice). The choice is kept.
+  - In headphones the loudest setting is 6 dB quieter than on the speakers (the speakers' extra loudness is too much in your ears), and Video's automatic levelling lifts quiet videos much less.
+  - The hardware check says whether headphones are plugged in.
+
+1.29.1
+- Notes is called Inbox again, with its in-tray icon. It still writes and edits notes, and they are still kept in /Notes.
+
+1.29
+- Notes (it was Inbox): write notes and keep them on the SD card.
+  - Type opens the keyboard on the bottom screen and moves Notes to the top one. Every key goes straight into the note; Enter starts a new line, Del or B deletes, the D-Pad moves the cursor (hold it to keep going), START or Done stops typing. Tap the text to put the cursor there.
+  - Save keeps the note in /Notes (made the first time); Save as gives it a name, long names welcome. Open lists your notes. New starts a fresh one.
+  - Text files on the SD card open from Files in Notes, ready to edit (up to 64 KB). Documents, logs and web page source still open in Notes to read; Type writes on a copy.
+  - Closing Notes, or opening something else, with changes not saved keeps them: in the note's own file if it has one, else in /Notes/Unsaved note.txt.
+- Files: Rename, New folder, Copy and Paste (files up to 64 MB; in the same folder the copy is called "Copy of ...").
+- Long file names when saving: notes, new folders, renamed and copied files keep names like "Holiday pictures" or "My notes.txt". Big files are written much faster.
+- Screenshots: press L and R together. Both screens are saved as one picture in /Screenshots (SCR0001.PNG, ...), which Files can open.
+- Battery warnings at 20%, 10% and 5%.
+- Not responding: if nothing happens for 10 seconds (the screen isn't updated and the SD card and Wi-Fi are idle), a blue screen says which program is stuck. B waits for it, A closes it, START restarts. System > About > Freeze test (tap twice) tries it.
+
+1.28.6
+- A blue error screen. When something goes badly wrong, Halcyon stops on a blue screen that says what happened and where:
+  - the processor stopped on a bad memory access (exception 0E), on code where there is none (0B), or on an instruction it doesn't know (06);
+  - a memory overload: the system stack or a web page's script stack ran out of room (0C).
+  It names the function that was running (from HALCYON.SYM on the system volume). Press A to close the program in front and carry on, or START to restart. The bottom screen shows the processor's registers.
+- Writing through an empty pointer now stops on the blue screen instead of going unnoticed.
+- System > About > Error test (tap it twice) causes a real crash, to see the blue screen.
+
+1.28.5
+- While the hardware check counts memory, a small, lower tick sounds for each step, quick enough to make a buzz, before the beep.
+
+1.28.4
+- The hardware check beeps once when the memory test passes, like an old PC.
+- The hardware check stays up 2.5 seconds after it finishes, so there's time to read it. Your startup picture no longer waits the extra time.
+
+1.28.3
+- A hardware check before the startup screen, like an old PC's power-on test: it lists the machine, processor, a counting memory test, graphics, sound, the controls, the battery, the SD card, the system volume and Wi-Fi, with a "power saver" badge in the corner. It takes about 3 seconds; hold START to skip it. System > Screens > Hardware check turns it off or on.
+
+1.28.2
+- Your startup and shutdown pictures load faster: the first time, Halcyon keeps a ready-to-show copy on the card (BOOT.RAW and SHUT.RAW, next to LOOK.CFG), so they aren't decoded and scaled at every start. A new or changed picture is noticed and the copy is made again.
+
+1.28.1
+- System has a Screens tab:
+  - Startup and Shutdown: pick a picture from the SD card for the startup screen and the "powering off" screen, or Halcyon (the usual ones). Show previews a screen; tap to come back. Put pictures in /halcyon/screens (or /wallpapers, /halcyon); 400 x 240 fits the top screen exactly, bigger ones are trimmed to fill it.
+  - Start icon: Sun, Computer, Folder, Globe, Inbox, Network, None, or Your picture (START.PNG or START.ICO in /halcyon/icons).
+  - Start text: change the word on the Start button (up to 10 letters); the button grows to fit. Reset puts "Start" back.
+- Your startup picture is read from the card first thing, so it shows while Halcyon starts, and stays up a little longer.
+
+1.28
+- Reader is now called Inbox.
+- Network Neighborhood: Wi-Fi is a program of its own again (it was a tab in System). System keeps About, Look, Controls and Clock.
+- Recycle Bin: Files has a Delete button for things on the SD card. Deleted files and folders go to the Recycle Bin, where Restore puts them back and Delete or Empty erases them for good (tap twice to confirm). Until then they stay on the card, hidden; the list is kept in RECYCLE.TXT. The bin looks full when it has something in it.
+- A new set of desktop icons in the style of 90s desktops. The desktop shows System, Network Neighborhood, Inbox, Recycle Bin, Files and Web; long names wrap onto two lines.
+- Your own icons: put pictures in /halcyon/icons on the SD card, named after a program - SYSTEM, FILES, INBOX, NETWORK, RECYCLE (and RECYCLEF for the full bin), WEB, VIDEO, ABACUS, SKETCH or SWEEPER - as .ICO, .PNG, .BMP, .GIF or .JPG. Classic .ICO files (16 or 256 colours with a see-through mask) work, as do PNGs with transparency. 32 x 32 looks best.
+- Your own sounds: put WAV files in /halcyon/sounds named STARTUP, SHUTDOWN, DING, ERROR, CLICK, OPEN, CLOSE, MINIMIZE or TADA. Any PCM WAV works: 8 or 16 bit, mono or stereo. Halcyon waits for a longer shutdown sound to finish (up to 9 seconds) before switching off.
+
+1.27.7
+- The desktop is tidier: it shows System, Files, Reader and Web. Sketch, Abacus, Sweeper and Video are still in the Start menu.
+- The Begin button is now called Start.
+
+1.27.6
+- Clock is part of System now: its Clock tab shows the analogue clock, the time, the day and date, and how long Halcyon has been running. A button there switches the taskbar clock between 24-hour and 12-hour (kept with your look).
+
+1.27.5
+- Your look is read from the SD card while Halcyon starts, so the desktop appears with your wallpaper and colours straight away (the default look no longer shows first).
+- A ready-made halcyon folder for the SD card (halcyon-folder.zip): a README and five wallpapers (Aurora, Retro, Ocean, Hills, Plasma) in halcyon/wallpapers.
+
+1.27.4
+- Your look (wallpaper, colours, name), bookmarks, sign-ins and proxy settings are kept after switching off on cards without a /halcyon folder: they were saved in the card's top folder but only looked for in /halcyon.
+
+1.27.3
+- System > Look saves every change straight away (there's no Save button to forget any more), so your look is back after switching off.
+- Your own wallpapers: the Picture row lists the PNG, JPG, GIF and WebP pictures on the SD card - in /wallpapers (or /pictures), /halcyon, the card's top folder, and the camera's /DCIM folders. Tap < or > to pick one; Rescan looks again after you add some.
+- A picture wallpaper now fills the whole top screen (the edges are trimmed to fit) instead of sitting in black bars.
+
+1.27.2
+- JavaScript forgives capitals: a name that isn't found is matched ignoring case (date -> Date, ALERT -> alert, document.Write -> write), since the on-screen keyboard makes them easy to get wrong.
+- "not defined" errors show the name in quotes.
+
+1.27.1
+- Seeing JavaScript at work: Web's status line says how many scripts a page ran ("HTTP 200 OK, 12 links, 3 scripts"), and the first script error, if any.
+- Type javascript: in Web's address bar to run it there, as old browsers allowed: javascript:6*7 shows "JavaScript: 42"; javascript:alert('hi') shows a note.
+
+1.27
+- JavaScript: Web runs the scripts of 1990s and 2000s pages, with Halcyon's own interpreter.
+  - The language of that era: variables, functions and closures, objects and arrays, strings, numbers, regular expressions, if/for/while/switch, try/catch, for-in, eval.
+  - Built-ins: Math, Date (from the 3DS clock), String and Array methods, parseInt and friends, escape/unescape.
+  - The browser: document.write (scripts' text goes into the page where they stand), external scripts (<script src>), location and redirects, window.open (opens the page), alert (shown as a note), confirm, history.back, setTimeout, navigator (it says Netscape), screen, and stand-in elements for getElementById.
+  - javascript: links, onclick on links and buttons (return false works), <select onchange> (jump menus), <body onload>. <noscript> text is hidden.
+  - Modern sites still won't work: they need a whole modern browser engine.
+- Long videos play to the end: when Video's memory fills, the part already watched (all but the last 20 seconds) is let go and the download carries on. Long .flv files on the SD card are read as they play.
+- Halcyon's program has room to grow: about half of it now lives in the 3DS's main memory (a fourth FIRM section).
+
+1.26.9
+- C-stick: the 3-second drift guard is gone (it stopped scrolling while the stick was held). The centre is taken at start-up, and System > Controls > Reset takes it again.
+
+1.26.8
+- C-stick: both directions were backwards (up scrolled down, left scrolled right); fixed.
+- C-stick: one direction at a time - once it scrolls up or down, sideways is ignored until the stick goes back to the centre (and the other way round).
+- C-stick: if it rests somewhere off-centre, it no longer keeps scrolling by itself (which pushed Reader back up even when using its arrows or slider): a reading that stays put for 3 seconds becomes the new centre. cstick_scroll=0 in HALCYON.INI turns C-stick scrolling off.
+
+1.26.7
+- C-stick: it doesn't rest exactly at zero, so letting go kept scrolling (Reader jumped back to the top). Its resting position is now taken as the centre at start-up; System > Controls > Reset takes it again (leave the stick alone when you tap it).
+
+1.26.6
+- The New 3DS C-stick works: it scrolls the front window - Web pages (up/down, and sideways on wide pages) and Reader. System > Controls shows its position.
+
+1.26.5
+- New 3DS ZL and ZR work: ZR brings the next window to the front, ZL the one before. System > Controls shows them while held.
+- System > Controls shows 16 bytes from the C-stick chip, and how much each has changed (Reset starts over), to find where the C-stick's position is.
+
+1.26.4
+- 3D is off on the New 3DS for now. Its 3D barrier is driven through a separate chip (the head-tracking IO expander) whose workings aren't documented, and guessing at it could switch the console off; without the barrier the 3D picture only looked doubled. The original 3DS's barrier switch, which Halcyon uses, is documented, so 3D stays on there. (new3ds_3d=1 in HALCYON.INI tries it anyway.)
+
+1.26.3
+- System > Controls has a "3D test" button: with the 3D slider up, the left eye should read LEFT EYE and the right eye RIGHT EYE.
+
+1.26.2
+- Deeper 3D: the desktop is no longer one flat layer behind the screen. The stars are farthest, the sky and the sun come nearer, the sea runs from the far horizon to in front of the screen, and the desktop icons, their names, the status line and the pointer float in front of the screen. Windows on the top screen stand out too. The strongest setting is a little deeper than before.
+
+1.26.1
+- 3D fixed: with the 3D slider up, the top screen showed its left half stretched and doubled. The display now switches to its 3D timing (left- and right-eye lines interleaved), as the 3DS does.
+
+1.26
+- System and Network are one program now: System, with tabs - About, Network (Wi-Fi, as before), Look and Controls.
+- Look: make the desktop and windows yours - wallpaper (Horizon, Plain, Grid, or a picture you opened in Files), desktop colour, title-bar colour, window colours (Sand, Classic grey, Slate, Mint, Night), window text colour, icon label colour, and your name. Changes show at once; Save keeps them on the SD card (/halcyon/LOOK.CFG).
+- 3D: raise the 3D slider and the top screen gets depth - the wallpaper sits behind the screen and windows on the top screen stand out in front. The deeper the slider, the stronger.
+- Controls: live buttons, Circle Pad, stylus and 3D slider readings, and the New 3DS C-stick chip's raw data (a first step towards C-stick, ZL and ZR support).
+
+1.25.2
+- Video evens out the sound level: quiet videos (most of that era) are raised up to 8 times (18 dB) towards full level, and loud moments are turned down at once so they don't crackle. The Video volume (up to 200%) applies on top.
+
+1.25.1
+- The 3DS volume slider now works: it sets Halcyon's whole sound level (off at the bottom, up to +6 dB at the top).
+- The speakers are 3.5 dB louder at the same setting.
+- Video's volume starts at 100% and goes up to 200% (the sound itself is made louder past 100%).
+
+1.25
+- Smoother video:
+  - a New 3DS now runs at 804 MHz (three times as fast as before). Hold L while powering on to start at the normal 268 MHz instead, or set cpu_speed=268 in HALCYON.INI. System shows the speed.
+  - each new video picture redraws only the top screen, straight from the decoder, instead of redrawing both screens and every window;
+  - a faster path in the video decoder for plain areas.
+- Video fills the top screen: a Size button cycles Stretch (the whole screen, the default), Fit (the whole picture, black bars at the sides) and Fill (the whole screen, edges trimmed).
+
+1.24.2
+- Video finds download links that mention flv (like WarpStream's /download/download.cgi?video_id=...&format=flv) and tries them first.
+- Video's requests say which page they came from (Referer), as a browser with the Flash player did; some sites answer "Access error" without it.
+- If a video's pictures are in a format Halcyon can't show yet (On2 VP6, H.264), the top screen names it and the sound still plays.
+
+1.24.1
+- Video tries every address a page gives for its video, in turn: .flv links, the player's settings (file=, flv=, video=, url= ...), and for YouTube-style players get_video beside the player itself (/get_video, /get_video.php, the player's own folder, /get_flv). A "404" page in reply no longer ends it.
+- When nothing plays, Video has a Details button: the bits of the page that describe its player, and what each address answered (redirects, type, the start of the reply), shown in Reader.
+
+1.24
+- Video: a new program that plays Flash videos (.flv) - the kind WarpStream and 2005-2007 YouTube served:
+  - pictures in Sorenson Spark (Flash 6/7 video), shown big on the top screen; sound in MP3 (or uncompressed), in stereo;
+  - from the web it plays while it downloads, like the old Flash players: the grey part of the bar is what has arrived, and it waits ("Buffering") if the download falls behind;
+  - Play/Pause, Stop, volume, and tap or drag the bar to jump (within what has downloaded);
+  - if the connection drops, the download carries on from where it stopped;
+  - .flv files on the SD card open from Files.
+- Web finds the video in a page: a "[ > Play the video ]" link where the Flash player would be, and a Video button. Old YouTube-style players (video_id=...&t=...) are followed to their /get_video address, and .flv links open in Video.
+- RealPlayer and Windows Media videos can't be played; Web says so (choose the Flash player instead).
+
+1.23.1
+- Web pages wider than the window get a sideways slider under the page (arrows, and a box to drag); dragging the page with the stylus now moves it sideways too.
+- Pictures with a stated width keep it (up to 386 pixels) instead of being squeezed; the page scrolls sideways to show them.
+
+1.23
+- Pages are styled the way 1990s browsers showed them:
+  - colours: page background colour or tiled background picture, text and link colours, <font color>, coloured table cells, simple inline styles (color, background-color, text-align, display:none);
+  - text: <center> and align=, <font size> and headings, bold, <pre>, indented and numbered lists, quotes, <hr> lines;
+  - pictures sit in the text (rows of picture buttons line up), align=left/right lets text flow around them, width/height are kept (spacer pictures make room without showing), a picture inside a link follows the link, and transparent pictures blend into the colour behind them;
+  - tables: real columns sized from their content and width= (pixels or %), colspan, padding, spacing, borders, cell colours, vertical centring, and tables inside tables - the layouts old sites were built from.
+
+1.22.3
+- Web's home page is now www.inode.com (Protoweb's start page): Web opens there, and Home goes there. While offline, Web opens on Bookmarks instead.
+
+1.22.2
+- Pages from servers that end their headers the old way (a bare newline) are no longer lost - they used to arrive as "0 bytes". Replies with no headers at all are shown too.
+- Through a proxy, Halcyon introduces itself the classic way ("Mozilla/4.0 (compatible; ...)").
+- View source now also shows the request Halcyon sent and the headers that came back.
+
+1.22.1
+- Old web pages: frames (<frameset>) open their main frame automatically, and every frame is listed as a link; "meta refresh" redirects are followed.
+- A page with no readable text now says how much arrived and of what type, with a View source link to see the raw page.
+- If a proxy sends back an empty page, Halcyon asks again the way 1990s browsers did (HTTP/1.0).
+
+1.22
+- Web proxies, set up for Protoweb (the web as it was in the late 1990s): http:// pages go through wayback.protoweb.org port 7851, and if that can't be reached, through wayback2.protoweb.org port 7851. Halcyon says when it switches, and keeps using the secondary for a minute before trying the primary again. https:// pages always connect directly.
+- A Proxy button in Web: switch proxies on or off and change either address (saved on the SD card in /halcyon/PROXY.CFG).
+
+1.21
+- Resizable windows: Web and Reader have a size grip (the ridged corner at their bottom right). Drag it to make the window bigger or smaller; it stays on its screen and keeps a sensible minimum size. Maximise and restore remember the size you chose.
+
+1.20.1
+- Wi-Fi stays connected while the console sleeps (lid closed or POWER pressed). Halcyon keeps answering the network while asleep, including the router's key renewals, so you are still online when you open the lid.
+- If the router dropped the connection anyway, Halcyon rejoins the saved network by itself on waking ("Online again" above the clock).
+- wifi_in_sleep=0 in HALCYON.INI switches Wi-Fi off during sleep to save battery (it then rejoins on waking).
+
+1.20
+- Every window has a maximise button between minimise and close, like other desktops: it makes the window fill its screen (the lower one above the taskbar, or the whole upper screen), and turns into a restore button. Double-tapping a title bar does the same.
+- Web is a normal window again (the full-screen mode of 1.19 is gone): address, buttons and status at the top, the page below it with a scrollbar. Drag the page with the stylus to scroll. Maximise Web to give the page the whole screen; the text re-flows to fit.
+- Reader uses a maximised window too: wider lines and more of them.
+
+1.19
+- Web is full screen: the page runs down both screens as one column, with a toolbar at the bottom (Back, address, Marks, Save, Exit). Pages start on the lower screen so everything can be tapped; while you are at the top of a page, the top screen shows its title, address and security. Scroll with the D-Pad, the Circle Pad, L/R (a screen at a time) or by dragging with the stylus. B goes back, Y types an address, SELECT shows bookmarks, START (or Exit) returns to the desktop.
+- Pages look like pages: large headings, bold text, blue underlined links (no more [n] numbers), and small pictures sit on the left with text flowing beside them.
+- Lists (drop-downs) in forms can be changed: tap one to pick from its choices.
+- Sign-ins are remembered across restarts: cookies are kept on the SD card in /halcyon/COOKIES.TXT (delete it to sign out everywhere). Expired cookies are dropped.
+- Downloads: links to files that are not pages (zip, pdf, mp3, ...) are saved to the SD card in /halcyon. Save keeps the picture on the top screen, or the page's text.
+
+1.18
+- WebP pictures: lossy, lossless and transparent WebP now show (in pages, and from Files). Animated WebP shows its first frame.
+- Faster pictures: pages and their pictures reuse one connection to the same site (HTTP/1.1 keep-alive), and pictures load in the background - you can scroll, tap links or leave the page while they arrive.
+- Forms: text boxes, password boxes, check boxes, choices and buttons in pages. Tap a box to type into it, tap a button to send the form (GET or POST).
+- Sign-ins: Halcyon now keeps cookies (until it restarts), so logins and site preferences stick between pages.
+- Bookmarks: a new Bookmarks button in Web. Add the current page, open or remove bookmarks; they are saved on the SD card in /halcyon/BOOKMARK.TXT. Starts with a few sites that work well without JavaScript.
+- Network: a larger receive window and quicker recovery from lost packets.
+- The SD card writer can now save files bigger than one cluster (up to 64 KB).
+
+1.17
+- Web pages show their pictures inside the page: after the text appears, pictures load one by one (up to 24 per page) and fill in where they belong. A picture that can't be shown keeps its description.
+- Tap a picture in a page to see it big on the top screen.
+- The separate Pictures program is gone: pictures from Files open in Reader (and on the top screen).
+
+1.16.1
+- The saved Wi-Fi network is joined quietly at start-up: no Network window, just a note above the clock ("Joining ...", then "Online: <address>"). Details stay in Network's log.
+- Wi-Fi bars in the taskbar tray: blue when online.
+
+1.16
+- Network remembers your Wi-Fi: after a successful join it saves the network to WIFI.CFG (in /halcyon, or the card's root), and joins it by itself at start-up. Join with no network selected also joins the saved one.
+- The file holds the network key made from your password, not the password itself (but it still lets anyone join, so keep the card private). Forget (two presses) erases it.
+- Halcyon can now write to the SD card: small files only, each sector read back to check it. Nothing else on the card is changed.
+- Pictures is in the Start menu.
+
+1.15
+- Pictures: a new program that shows PNG, JPEG (including progressive) and GIF pictures on the top screen. Full size view (up to 1600 x 1600) with dragging to look around.
+- Web: pictures in a page appear as [Picture: description][n]; tap one to see it. Tiny tracking pixels are skipped.
+- Files: .PNG, .JPG and .GIF files open in Pictures.
+- Web pages download compressed (gzip) when the server offers it, and chunked replies are understood.
+- The system volume now loads into main memory as its own part of halcyon.firm, freeing room for new programs.
+
+1.14.1
+- Web: after an HTTPS page loads, the status box keeps the certificate result in view ("Verified by ..." or, in red, "NOT trusted: ...").
+
+1.14
+- HTTPS certificates are checked: the server's chain must lead to one of 90 built-in root authorities (from Mozilla's list), signatures (RSA, ECDSA P-256/P-384) and dates must be valid, and the certificate must name the site. The key exchange signature is checked too.
+- Web stops at an untrusted certificate and says why. Press Go again to open that site anyway (unsafe); the footer then shows 'NOT verified'.
+- Dates are checked with the 3DS clock; if the clock isn't set, dates are skipped.
+
+1.13
+- HTTPS: Halcyon's own TLS 1.2 client (ECDHE X25519, AES-128-GCM). Pages are encrypted but certificates are not verified yet - do not enter passwords. Falls back to FrogFind if a server's TLS isn't supported.
+
+1.12.5
+- Web: a space after each link marker, so neighbouring links don't run together.
+
+1.12.4
+- Web: addresses are cleaned up (spaces, any-case http://, single slash); a rejected address is shown exactly.
+
+1.12.3
+- Network: after a failed join attempt, clear the firmware's bad-access-point list (otherwise retries report 'no network'), and wait longer between attempts.
+
+1.12.2
+- Network: if the router isn't found (or keeps refusing), Join scans again, picks up the router's current channel and retries.
+
+1.12.1
+- Fast Wi-Fi transfers are now tested after the firmware starts (a real command round trip), separately for sending and receiving; a direction that fails the test stays in byte mode.
+
+1.12
+- Faster Wi-Fi: mailbox packets move in 128-byte blocks (CMD53, 32-bit FIFO) instead of one byte per command. Falls back automatically; wifi_fast=0 in HALCYON.INI forces the old mode.
+- Web shows download speed.
+
+1.11
+- Web: numbered links (tap to follow), Search via FrogFind, Back and Home, redirects, page titles. HTTPS addresses open through FrogFind's reader.
+
+1.10
+- DNS client and TCP (with out-of-order reassembly and retransmission).
+- Web: fetches plain HTTP pages and shows them as text in Reader.
+
+1.9.1
+- Network: clears any previous association before joining, and retries up to three times if the router refuses before the key exchange.
+
+1.9
+- Network: after joining, Halcyon gets an IP address by DHCP, finds the router with ARP and pings it. Halcyon answers ARP and ping.
+
+1.8
+- Network: Join connects to open and WPA2 (AES) networks. WPA2 key exchange done by Halcyon itself.
+- On-screen keyboard.
+
+1.7
+- Network: Scan lists nearby Wi-Fi networks with channel, signal and security.
+
+1.6
+- Network: after the firmware starts, Halcyon performs the HTC handshake and waits for the WMI ready event, which reports the chip's MAC address.
+
+1.5
+- Network: Firmware button. Loads the Wi-Fi firmware from your own decrypted NWM module on the SD card and uploads it to the chip (BMI). Log button shows the full log. See WIFI.TXT.
+
+1.4.3
+- Fixed the power controller (MCU) bus address. Power off, restart, sleep, the clock, battery level and LEDs now work.
+
+1.4.2
+- Fixed: multi-byte values at odd addresses were misread on the console (CPU legacy unaligned mode). This broke SD partition and FAT parsing.
+
+1.4
+- Sleep mode: press POWER or close the lid; open the lid or press POWER to wake.
+- Hold POWER for 3 seconds to shut down cleanly.
+- Power off is retried, and reports if the power controller does not respond.
+- SD: detailed boot-sector diagnostics.
+
+1.3.1/1.3.2
+- SD: block-addressing check, read retries, detailed errors.
+- SD: reads now use the 32-bit FIFO and wait for a full block (fixes corrupted bytes).
+
+1.3
+- SD card support (read-only): SDSC, SDHC and SDXC cards formatted FAT16 or FAT32, with long file names.
+- Files: HSYS and SD drives, folders, scrolling. Text files open in Reader, 16-bit mono WAV files play.
+- The ARM9 now routes the SD slot to the ARM11.
+
+1.2.1
+- Network: fixed the Atheros reset line (GPIO3 DAT2 bit 0); errors now show the raw controller status.
+
+1.2
+- Network: Wi-Fi groundwork. Powers up the wireless module, brings up the SDIO bus, identifies the chip from its CIS and enables the mailbox function. No connections yet.
+
+1.1
+- Touchscreen support: tap, double tap and drag with the stylus.
+- Circle Pad moves the pointer with analogue speed.
+- Sound scheme played through the CSND sound unit.
+- Touch calibration and Circle Pad tuning in HALCYON.INI.
+
+1.0
+- First release.
+- Dual-screen desktop with window manager.
+- HSYS read-only system volume.
+- Seven built-in programs.
+- Power off and restart through the MCU.

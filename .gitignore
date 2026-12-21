@@ -1,0 +1,5 @@
+build/
+*.firm
+*.zip
+__pycache__/
+*.pyc
