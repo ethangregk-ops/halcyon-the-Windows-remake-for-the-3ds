@@ -9,7 +9,9 @@
 #define TITLE_H 13
 #define MENU_W 180
 #define ITEM_H 18
-#define TRAY_W 89                    /* the tray: sound, Wi-Fi, battery, clock */
+int update_has_new(void); void update_open_new(void); void update_bg_tick(void);
+#define TRAY_UPD (update_has_new() ? 15 : 0)     /* a newer Halcyon is out: its icon, first in the tray */
+#define TRAY_W (89 + TRAY_UPD)       /* the tray: sound, Wi-Fi, battery, clock */
 
 typedef struct { int open, min, max, x, y, rx, ry, cw, ch; char title[28]; } Win;   /* cw/ch: size set by dragging the corner (0 = the program's own) */   /* max: maximised; rx/ry: where to restore it */
 static Win win[NAPPS];
@@ -314,8 +316,8 @@ static void desk_toggle(int a) {
     desk_to_look(); ui_notify(m, 1, 3000); dirty = 1;
 }
 /* the Start menu: programs, then folders that open to the side (100 = Power..., 200+ = a folder) */
-static const int menu_items[] = { APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
-#define NMENU 12
+static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
+#define NMENU 13
 static const char *const folder_name[3] = { "Accessories", "Entertainment", "Games" };
 static const int folder_items[3][9] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
 static int sub_open = -1, sub_hot = -1, menu_pick;     /* pick: the next tap puts a program on (or off) the desktop */
@@ -539,14 +541,15 @@ static void press(int x, int y, int btn) {
     /* taskbar */
     if (y >= TB_Y) {
         if (btn != 0) return;
-        if (in(x, y, BOT_X0 + BOT_W - TRAY_W - 2, TB_Y + 2, 16, TB_H - 4)) {          /* the sound icon */
+        if (update_has_new() && in(x, y, BOT_X0 + BOT_W - TRAY_W - 2, TB_Y + 2, 16, TB_H - 4)) { sound_play(SND_CLICK); update_open_new(); return; }
+        if (in(x, y, BOT_X0 + BOT_W - TRAY_W - 2 + TRAY_UPD, TB_Y + 2, 16, TB_H - 4)) {          /* the sound icon */
             static const char *const m[3] = { "Sound: automatic (headphones when plugged in)", "Sound: always the speakers", "Sound: always the headphones" };
             ui_look.audio = (u8)((ui_look.audio + 1) % 3); plat_audio_out(ui_look.audio);
             { void apps_save_look(void); apps_save_look(); }
             ui_notify(m[ui_look.audio], 1, 4000); sound_play(SND_CLICK); return;
         }
         { int mail_has_new(void); void mail_open_new(void);
-          if (mail_has_new() && in(x, y, BOT_X0 + BOT_W - TRAY_W - 2 + 15, TB_Y + 2, 14, TB_H - 4)) { sound_play(SND_CLICK); mail_open_new(); return; } }
+          if (mail_has_new() && in(x, y, BOT_X0 + BOT_W - TRAY_W - 2 + TRAY_UPD + 15, TB_Y + 2, 14, TB_H - 4)) { sound_play(SND_CLICK); mail_open_new(); return; } }
         if (in(x, y, BOT_X0 + 2, TB_Y + 2, start_w(), TB_H - 4)) { menu_open = 1; menu_hot = -1; sound_play(SND_CLICK); return; }
         int list[NAPPS], n = task_list(list), w = task_w(n);
         for (int i = 0; i < n; i++)
@@ -828,7 +831,7 @@ tick:;
     if (sec != last_sec) {
         last_sec = sec; plat_rtc(&rtc); dirty = 1;
         if (sec % 30 == 3) { void calendar_remind(void); calendar_remind(); }     /* today's notes: a balloon, once a day */
-        if (sec % 5 == 1) { void mail_bg_tick(void); mail_bg_tick(); }           /* new mail (every few minutes, when idle) */
+        if (sec % 5 == 1) { void mail_bg_tick(void); mail_bg_tick(); update_bg_tick(); }           /* new mail (every few minutes, when idle) */
         { void clocktools_tick(void); clocktools_tick(); }                         /* the alarm and the timer */
         if (sec % 20 == 0) {                         /* the battery: a warning at 20%, 10% and 5% */
             static int warned = 101; int b = plat_battery();
@@ -965,6 +968,10 @@ static void draw_taskbar(void) {
     int tx = BOT_X0 + BOT_W - TRAY_W - 2;
     gfx_fill(tx, TB_Y + 2, TRAY_W, TB_H - 4, C_FACE);
     gfx_bevel(tx, TB_Y + 2, TRAY_W, TB_H - 4, 1);
+    if (TRAY_UPD) {                                  /* a newer Halcyon: the sun with an arrow down (tap it) */
+        int ux = tx + 9, uy = TB_Y + 9; gfx_disc(ux, uy, 5, RGB(240, 150, 50)); gfx_vline(ux, uy - 3, 6, C_WHITE); gfx_vline(ux + 1, uy - 3, 6, C_WHITE);
+        gfx_hline(ux - 2, uy + 1, 6, C_WHITE); gfx_hline(ux - 1, uy + 2, 4, C_WHITE); tx += TRAY_UPD;
+    }
     {   /* sound: a speaker, or headphones; a dot when the choice is fixed (not automatic) */
         int sx = tx + 3, sy = TB_Y + 5; u16 c = C_TEXT;
         if (plat_audio_out(-1) == 2) {

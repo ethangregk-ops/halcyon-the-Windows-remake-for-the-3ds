@@ -865,6 +865,7 @@ void (*http_stream_hook)(void);
 char http_stream_referer[256];
 static void stream_interrupt(void) { if (sx.on) { sx.on = 0; sx.interrupted = 1; tcp_close(); conn.alive = 0; if (http_stream_hook) http_stream_hook(); } }
 int http_stream_state(void) { return sx.on ? 1 : sx.interrupted ? 2 : 0; }   /* 1 open, 2 interrupted by another request */
+void http_stream_take(void) { stream_interrupt(); }
 void http_stream_close(void) { if (sx.on) { if (sx.secure) tls_close(); else tcp_close(); conn.alive = 0; } sx.on = 0; sx.interrupted = 0; }
 static void http_stream_close_raw(void) { if (sx.secure) tls_close(); else tcp_close(); conn.alive = 0; }
 static int s_send(const u8 *d, u32 n) { return sx.secure ? tls_send(d, n) : tcp_send(d, n); }

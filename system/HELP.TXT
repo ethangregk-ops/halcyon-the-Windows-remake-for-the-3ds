@@ -251,11 +251,15 @@ Start > Power... switches off or restarts. Press POWER to sleep; hold it for 3 s
 The battery shows in the taskbar. Halcyon warns you when it gets low.
 
 # Updates
-System > About > Updates looks on GitHub for a newer Halcyon. Check asks; What's new shows the release notes; Install downloads the new halcyon.firm, checks it, and puts it where your Halcyon is (usually /luma/payloads/halcyon.firm). Then tap Restart.
+Halcyon Update (first in the Start menu, or System > About > Updates) keeps Halcyon up to date over Wi-Fi. Find updates asks GitHub for a newer version. If there is one, tap Read what's new, or Install now: the new version is downloaded and checked, and takes the place of your halcyon.firm (usually in /luma/payloads). Then tap Restart now. The radio or a podcast stops while it works.
 
-Your old Halcyon is kept next to it as halcyon.firm.bak. To go back, rename it to halcyon.firm on a computer (or in GodMode9). Your settings, notes and other files aren't touched.
+Update alerts: once a day, when you're online and haven't touched anything for a moment, Halcyon looks by itself. If there's a new version, a balloon says so and an orange icon stays next to the clock until it's installed; tap it to see the update. Nothing is ever installed without you. Turn this on or off under Update alerts.
 
-A file /halcyon/UPDATE.CFG with a line "repo=owner/name" makes Updates look in another GitHub repository (a fork).
+Update history lists what you've installed (it's kept in UPDATE.LOG).
+
+Your old Halcyon is kept next to the new one as halcyon.firm.bak. To go back, rename it to halcyon.firm on a computer (or in GodMode9). Your settings, notes and other files aren't touched.
+
+A file /halcyon/UPDATE.CFG with a line "repo=owner/name" makes Halcyon Update look in another GitHub repository (a fork).
 
 # If something goes wrong
 If a program stops answering for 10 seconds, Halcyon notices and shows which one: press B to wait for it, A to close it, or START to restart Halcyon.

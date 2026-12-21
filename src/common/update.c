@@ -1,26 +1,39 @@
-/* Updates: the newest Halcyon from GitHub (System > About > Updates).
- * Asks GitHub's API for the latest release of the Halcyon repository, shows what's new, and on
- * Install downloads its halcyon.firm, checks it (size, FIRM header, every section's SHA-256,
- * and that it is Halcyon), keeps the old one as halcyon.firm.bak and writes the new one where
- * the old one was. /halcyon/UPDATE.CFG ("repo=owner/name") points it at another repository. */
+/* Halcyon Update (Start menu; System > About > Updates): the newest Halcyon from GitHub, as a
+ * little website of its own, the way updates looked around the turn of the century.
+ * Asks GitHub's API for the latest release of the Halcyon repository; Install downloads its
+ * halcyon.firm, checks it (size, FIRM header, every section's SHA-256, and that it is Halcyon),
+ * keeps the old one as halcyon.firm.bak and writes the new one where the old one was.
+ * Alerts: once a day, when nothing else is going on, it looks by itself; a balloon and an icon
+ * in the tray say when there is a newer one. /halcyon/UPDATE.CFG ("repo=owner/name") points it
+ * at another repository; UPDATE.LOG is the history. */
 #include "ui.h"
 #include "net.h"
+#include "tls.h"
 #include "fat.h"
 #include "sound.h"
 #include "crypto.h"
+#include "netaudio.h"
 
 static int in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
-const char *apps_cfg_dir(void); int apps_sd(void); void fat_now(u16 *fd, u16 *ft);
+const char *apps_cfg_dir(void); int apps_sd(void); void fat_now(u16 *fd, u16 *ft); void apps_save_look(void);
 void reader_open_text(const char *title, const char *text, u32 len);
 
-#define UW 250
-#define UH 150
+#define UW 308
+#define UH 196
+#define BAN 30                                                    /* the banner */
+#define SIDE 100                                                  /* the list of links */
+#define PX (SIDE + 8)                                             /* the page */
+#define PW (UW - PX - 6)
 static char repo[100] = "ethangregk-ops/halcyon-the-Windows-remake-for-the-3ds";
-static char latest[32], rel_name[64], firm_url[1024], status[96];
-static u32 firm_size; static int state, hot = -1;              /* 0 not checked, 1 up to date, 2 newer there, 3 installed, 4 failed */
+static char latest[32], rel_name[64], firm_url[1024], status[128];
+static u32 firm_size, have, step_n;
+static int state, hot = -1;                                       /* 0 not looked, 1 up to date, 2 newer there, 3 installed, 4 failed, 5 working */
+enum { P_WELCOME, P_FIND, P_NEWS, P_HISTORY, P_ALERTS, P_ABOUT };
+static int page;
 static char notes[8192];
 
-static void say(const char *m) { status[0] = 0; int k = 0; for (; m[k] && k < 94; k++) status[k] = m[k]; status[k] = 0; ui_draw_now(); }
+static void say(const char *m) { status[0] = 0; int k = 0; for (; m[k] && k < 126; k++) status[k] = m[k]; status[k] = 0; ui_draw_now(); }
+static void failed(const char *m) { state = 4; say(m); sound_play(SND_ERROR); }
 static const char *jkey(const char *s, const char *e, const char *key) {
     int L = strlen_(key);
     for (const char *p = s; p + L + 2 < e; p++) if (*p == '"' && !mem_cmp(p + 1, key, L) && p[1 + L] == '"') { p += L + 2; while (p < e && (*p == ' ' || *p == ':')) p++; return p; }
@@ -65,19 +78,56 @@ static int find_ver(const char *t, char *o, int max) {
     return 0;
 }
 static u8 *buf(void) { u32 hs; return (u8 *)plat_heap(&hs) + (16u << 20); }
+int update_has_new(void) { return !ui_look.upd_off && ui_look.upd_new[0] && ver_num(ui_look.upd_new) > ver_num(HALCYON_VER); }
+static u32 today(void) { RtcTime t; plat_rtc(&t); return t.ok ? (u32)(t.year * 10000 + t.month * 100 + t.day) : 0; }
+static void put_date(char *o, u32 d) {                             /* 20261221 -> 2026-12-21 */
+    char t[12]; itoa_((int)d, t); int k = strlen_(o); for (int i = 0; t[i]; i++) { o[k++] = t[i]; if (i == 3 || i == 5) o[k++] = '-'; } o[k] = 0;
+}
 
-static void check(void) {
-    load_cfg(); state = 0; latest[0] = 0; firm_url[0] = 0; notes[0] = 0;
-    if (!net_cfg.up) { say("Not online: join Wi-Fi first"); sound_play(SND_ERROR); return; }
-    say("Asking GitHub...");
-    static char path[160]; path[0] = 0; cat_(path, "/repos/"); cat_(path, repo); cat_(path, "/releases/latest");
-    u8 *b = buf(); u32 n = 0;
-    int st = http_get("api.github.com", 443, path, b, (2u << 20) - 1, &n, 1, 0); http_close();
-    if (st == 404) { say("No release on GitHub yet"); state = 4; return; }
-    if (st == 403 || st == 429) { say("Too many checks from this network: GitHub says try again in an hour"); state = 4; sound_play(SND_ERROR); return; }
-    if (st != 200) { char m[64] = "GitHub didn't answer ("; char t[8]; itoa_(st, t); cat_(m, st <= 0 ? "no connection" : t); cat_(m, ")"); say(m); state = 4; sound_play(SND_ERROR); return; }
-    b[n] = 0; const char *s = (const char *)b, *e = s + n;
-    static char tag[64]; tag[0] = 0; rel_name[0] = 0;
+/* ---- getting things: streamed, so there's something to show, and no shared memory is needed for the daily look ---- */
+static void quiet_line(void) {                                    /* the one connection: a podcast keeps its place, a video waits */
+    int a = na_state(); if (a != NA_OFF && a != NA_PAUSED) { if (na_before_sleep) na_before_sleep(); na_stop(); }
+    http_stream_take();
+}
+static int get(const char *url, u8 *b, u32 max, u32 *n, int show) {   /* follows redirects; the HTTP status, 0 or less: no connection */
+    static char u[1024], path[1024]; int k = 0; for (; url[k] && k < 1023; k++) u[k] = url[k]; u[k] = 0;
+    static char ref[256]; memcpy(ref, http_stream_referer, 256); http_stream_referer[0] = 0;   /* a video's page is nobody's business */
+    int st = 0; *n = 0;
+    for (int hop = 0, again = 0; hop < 6; hop++) {
+        char host[100]; const char *q = u; if (mem_cmp(q, "https://", 8)) { st = 0; break; } q += 8;
+        k = 0; while (*q && *q != '/' && k < 99) host[k++] = *q++; host[k] = 0;
+        k = 0; while (*q && k < 1023) path[k++] = *q++; path[k] = 0;
+        st = http_stream_open2(host, 443, path, 0, 1, 0);
+        if (st <= 0 && !again) { again = 1; tls_prefer12(host); hop--; continue; }        /* once more, over TLS 1.2 */
+        if (st >= 300 && st < 400 && http_location[0]) {
+            http_stream_close(); u[0] = 0; if (http_location[0] == '/') { cat_(u, "https://"); cat_(u, host); }
+            int l = strlen_(u); for (int i = 0; http_location[i] && l < 1023; i++) u[l++] = http_location[i]; u[l] = 0; continue;
+        }
+        break;
+    }
+    memcpy(http_stream_referer, ref, 256);
+    if (st != 200) { http_stream_close(); return st; }
+    u32 last = plat_ms(), drawn = 0;
+    while (*n < max) {
+        int r = http_stream_read(b + *n, max - *n > 16384 ? 16384 : max - *n, 50);
+        if (r > 0) { *n += (u32)r; last = plat_ms(); }
+        else if (r == 0) break;
+        else if (r == -1 || plat_ms() - last > 20000) { http_stream_close(); return 0; }
+        if (show && plat_ms() - drawn > 200) { drawn = plat_ms(); have = *n; ui_draw_now(); }
+    }
+    http_stream_close(); have = *n; return st;
+}
+/* the latest release -> latest, rel_name, notes, firm_url, firm_size. 1 ok, else why is filled in */
+static int ask_github(char *why) {
+    load_cfg(); latest[0] = 0; firm_url[0] = 0; notes[0] = 0; rel_name[0] = 0; firm_size = 0; why[0] = 0;
+    static u8 js[96 * 1024]; u32 n = 0; static char url[200];
+    url[0] = 0; cat_(url, "https://api.github.com/repos/"); cat_(url, repo); cat_(url, "/releases/latest");
+    int st = get(url, js, sizeof js - 1, &n, 0);
+    if (st == 404) { cat_(why, "There's no release on GitHub yet."); return 0; }
+    if (st == 403 || st == 429) { cat_(why, "GitHub has had too many questions from this network. Try again in an hour."); return 0; }
+    if (st != 200) { char t[8]; itoa_(st, t); cat_(why, "GitHub didn't answer ("); cat_(why, st <= 0 ? "no connection" : t); cat_(why, ")."); return 0; }
+    js[n] = 0; const char *s = (const char *)js, *e = s + n;
+    static char tag[64]; tag[0] = 0;
     const char *t = jkey(s, e, "tag_name"); if (t) jstr(t, e, tag, sizeof tag);
     const char *nm = jkey(s, e, "name"); if (nm) jstr(nm, e, rel_name, sizeof rel_name);
     if (!find_ver(tag, latest, sizeof latest)) find_ver(rel_name, latest, sizeof latest);   /* the tag, else the title */
@@ -89,16 +139,47 @@ static void check(void) {
         if (!mem_cmp(name, "halcyon.firm", 13)) {
             const char *u = jkey(an, nx ? nx : e, "browser_download_url"), *sz = jkey(an, nx ? nx : e, "size");
             if (u) jstr(u, e, firm_url, sizeof firm_url);
-            firm_size = 0; if (sz) for (const char *q = sz; *q >= '0' && *q <= '9'; q++) firm_size = firm_size * 10 + (u32)(*q - '0');
+            if (sz) for (const char *q = sz; *q >= '0' && *q <= '9'; q++) firm_size = firm_size * 10 + (u32)(*q - '0');
             break;
         }
         an = nx;
     }
-    if (!latest[0]) { say(t ? "The newest release has no version number in its tag or title" : "GitHub's answer made no sense"); state = 4; return; }
-    if (ver_num(latest) > ver_num(HALCYON_VER)) {
-        state = 2; char m[80] = "Halcyon "; cat_(m, latest); cat_(m, firm_url[0] ? " is out: tap Install" : " is out, but has no halcyon.firm"); say(m); sound_play(SND_DING);
-    } else { state = 1; say("You have the newest Halcyon"); }
+    if (!latest[0]) { cat_(why, t ? "The newest release has no version number in its tag or title." : "GitHub's answer made no sense."); return 0; }
+    /* remember it: the date, and the version if it's newer (the tray shows that until it's installed) */
+    int newer = ver_num(latest) > ver_num(HALCYON_VER) && firm_url[0]; ui_look.upd_day = today(); ui_look.upd_new[0] = 0;
+    if (newer) for (int i = 0; i < 15 && latest[i]; i++) { ui_look.upd_new[i] = latest[i]; ui_look.upd_new[i + 1] = 0; }
+    apps_save_look(); return 1;
 }
+static void look(void) {                                          /* "Find updates" */
+    page = P_FIND; state = 0; step_n = 0;
+    if (!net_cfg.up) { failed("You're not online. Join Wi-Fi first, then try again."); return; }
+    state = 5; say("Looking for updates..."); quiet_line();
+    static char why[128]; if (!ask_github(why)) { failed(why); return; }
+    if (ver_num(latest) > ver_num(HALCYON_VER)) {
+        if (!firm_url[0]) { failed("There's a newer Halcyon, but its release has no halcyon.firm yet."); return; }
+        state = 2; say(""); sound_play(SND_DING);
+    } else { state = 1; say(""); }
+}
+/* once a day, when you're not busy and nothing else uses the line (called every few seconds) */
+void update_bg_tick(void) {
+    static u32 online, next; u32 now = plat_ms();
+    if (ui_look.upd_off || !net_cfg.up) { online = 0; return; }
+    if (!online) { online = now ? now : 1; next = now + 60000; return; }        /* a minute after going online */
+    if ((s32)(now - next) < 0) return;
+    u32 d = today(); static u32 done_up; static int done;
+    if (d ? ui_look.upd_day == d : done && now - done_up < 86400000u) return;
+    extern int video_busy(void); int ui_quiet(u32 ms);
+    if (state == 5 || video_busy() || http_stream_state() == 1 || na_state() == NA_PLAYING || na_state() == NA_BUFFERING || !apps_sd() || !ui_quiet(15000)) return;
+    int keep = state; static char why[128];
+    if (!ask_github(why)) { next = plat_ms() + 30 * 60000; if (keep == 2) state = 0; return; }   /* couldn't: again in half an hour */
+    done = 1; done_up = plat_ms();
+    if (state != 3) state = ver_num(latest) > ver_num(HALCYON_VER) && firm_url[0] ? 2 : 1;
+    if (state != 3) status[0] = 0;
+    if (update_has_new() && state != 3) { char m[48] = "Halcyon "; cat_(m, ui_look.upd_new); cat_(m, " is out (tap the tray)"); ui_notify(m, 1, 15000); sound_play(SND_DING); }
+    ui_dirty();
+}
+void update_open_new(void) { page = P_FIND; ui_open(APP_UPDATE, -4); if (state != 2 && state != 3) { ui_draw_now(); look(); } }
+
 /* the FIRM: header, section hashes, and Halcyon inside */
 static int firm_ok(const u8 *f, u32 n, char *why) {
     if (n < 0x200 || mem_cmp(f, "FIRM", 4)) { cat_(why, "not a FIRM file"); return 0; }
@@ -121,25 +202,25 @@ static void find_target(void) {
     for (int i = 0; c[i]; i++) if (fat_stat(c[i], &e) && !e.dir) { cat_(where, c[i]); return; }
     cat_(where, "/luma/payloads/halcyon.firm");                       /* not found: where Luma's chainloader looks */
 }
+static void history_add(void) {
+    char l[80] = ""; u32 d = today(); if (d) put_date(l, d); else cat_(l, "(no date)"); cat_(l, "|" HALCYON_VER "|"); cat_(l, latest); cat_(l, "\n");
+    char p[48] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "UPDATE.LOG");
+    static char t[4096]; u32 n = 0; if (!fat_read(p, t, sizeof t - 100, &n)) n = 0; t[n] = 0;
+    if (n > 3500) n = 0, t[0] = 0;
+    cat_(t, l); u16 fd, ft; fat_now(&fd, &ft); fat_save(apps_cfg_dir(), "UPDATE.LOG", t, (u32)strlen_(t), fd, ft);
+}
 static void install(void) {
     if (state != 2 || !firm_url[0]) return;
-    if (!apps_sd()) { say("No SD card"); return; }
-    if (!net_cfg.up) { say("Not online: join Wi-Fi first"); return; }
-    say("Downloading the new Halcyon...");
-    static char u[1024]; u[0] = 0; cat_(u, firm_url);
-    u8 *b = buf(); u32 n = 0; int st = 0;
-    for (int hop = 0; hop < 6; hop++) {                               /* github.com -> the file's real home */
-        char host[100]; static char path[1024]; const char *q = u;
-        if (mem_cmp(q, "https://", 8)) break; q += 8;
-        int k = 0; while (*q && *q != '/' && k < 99) host[k++] = *q++; host[k] = 0;
-        k = 0; while (*q && k < 1023) path[k++] = *q++; path[k] = 0;
-        st = http_get(host, 443, path, b, (8u << 20), &n, 1, 0); http_close();
-        if (st >= 300 && st < 400 && http_location[0]) { u[0] = 0; if (http_location[0] == '/') { cat_(u, "https://"); cat_(u, host); } cat_(u, http_location); continue; }
-        break;
-    }
-    if (st != 200) { char m[64] = "The download failed ("; char t[8]; itoa_(st, t); cat_(m, t); cat_(m, ")"); say(m); state = 4; sound_play(SND_ERROR); return; }
-    if (firm_size && n != firm_size) { say("The download is incomplete: try again"); state = 4; sound_play(SND_ERROR); return; }
-    char why[80] = "Not installed: "; if (!firm_ok(b, n, why)) { say(why); state = 4; sound_play(SND_ERROR); return; }
+    if (!apps_sd()) { failed("There's no SD card to install to."); return; }
+    if (!net_cfg.up) { failed("You're not online. Join Wi-Fi first, then try again."); return; }
+    u8 *b = buf(); u32 n = 0;
+    state = 5; step_n = 1; have = 0; say("Downloading..."); quiet_line();
+    int st = get(firm_url, b, 8u << 20, &n, 1);
+    if (st != 200) { char m[80] = "The download failed ("; char t[8]; itoa_(st, t); cat_(m, st <= 0 ? "the connection was lost" : t); cat_(m, "). Nothing was changed."); failed(m); return; }
+    step_n = 2; say("Checking it...");
+    if (firm_size && n != firm_size) { failed("The download is incomplete. Nothing was changed: try again."); return; }
+    char why[100] = "Not installed: "; if (!firm_ok(b, n, why)) { failed(why); return; }
+    step_n = 3; say("Installing...");
     find_target();
     char dir[96] = "", name[40] = ""; { int s = strlen_(where); while (s > 0 && where[s - 1] != '/') s--; for (int i = 0; i < s - 1; i++) dir[i] = where[i]; dir[s > 1 ? s - 1 : 0] = 0; if (!dir[0]) { dir[0] = '/'; dir[1] = 0; } int k = 0; for (int i = s; where[i] && k < 39; i++) name[k++] = where[i]; name[k] = 0; }
     u16 fd, ft; fat_now(&fd, &ft); FatEnt e;
@@ -149,14 +230,15 @@ static void install(void) {
     }
     char bak[110] = ""; cat_(bak, where); cat_(bak, ".bak"); char bakname[48] = ""; cat_(bakname, name); cat_(bakname, ".bak");
     int had = fat_stat(where, &e) && !e.dir;
-    if (had) { if (fat_stat(bak, &e)) fat_erase(bak, 0); if (!fat_rename(where, bakname)) { char m[90] = "Couldn't keep the old one: "; cat_(m, fat_write_error()); say(m); state = 4; return; } }
-    say("Writing it to the SD card...");
+    if (had) { if (fat_stat(bak, &e)) fat_erase(bak, 0); if (!fat_rename(where, bakname)) { char m[120] = "Couldn't keep the old one: "; cat_(m, fat_write_error()); failed(m); return; } }
     if (!fat_save(dir, name, b, n, fd, ft)) {
-        char m[90] = "Not saved: "; cat_(m, fat_write_error()); say(m);
+        char m[120] = "Not saved: "; cat_(m, fat_write_error());
+        FatEnt x; if (fat_stat(where, &x)) fat_erase(where, 0);
         if (had) fat_rename(bak, name);                                 /* put the old one back */
-        state = 4; sound_play(SND_ERROR); return;
+        failed(m); return;
     }
-    state = 3; char m[96] = "Installed in "; cat_(m, where); cat_(m, ". Restart to use it."); say(m); sound_play(SND_TADA);
+    history_add(); ui_look.upd_new[0] = 0; apps_save_look();
+    step_n = 4; state = 3; say(""); sound_play(SND_TADA);
 }
 static void show_notes(void) {                                     /* the release notes, made plain */
     static char o[8192]; u32 k = 0; const char *p = notes;
@@ -175,37 +257,164 @@ static void show_notes(void) {                                     /* the releas
     reader_open_text("What's new", k ? o : "No notes with this release.", k ? k : 27);
 }
 
-static void u_draw(int cx, int cy) {
-    gfx_fill(cx, cy, UW, UH, C_FACE);
-    gfx_text(cx + 8, cy + 8, "Halcyon updates", C_TEXT); gfx_text(cx + 9, cy + 8, "Halcyon updates", C_TEXT);
-    char b[80] = "This Halcyon:  " HALCYON_VER; gfx_text(cx + 8, cy + 24, b, C_TEXT);
-    b[0] = 0; cat_(b, "Newest:        "); cat_(b, latest[0] ? latest : "(tap Check)"); gfx_text(cx + 8, cy + 36, b, latest[0] ? C_TEXT : C_SHADOW);
-    gfx_clip(cx + 8, cy + 48, UW - 16, 11); b[0] = 0; cat_(b, "From github.com/"); cat_(b, repo); gfx_text(cx + 8, cy + 49, b, C_SHADOW); gfx_noclip(); gfx_clip(cx, cy, UW, UH);
-    gfx_button(cx + 8, cy + 66, 72, 18, hot == 0, "Check");
-    gfx_button(cx + 86, cy + 66, 76, 18, hot == 1 || !latest[0], "What's new");
-    gfx_button(cx + 168, cy + 66, 74, 18, hot == 2 || (state != 2 && state != 3), state == 3 ? "Restart" : "Install");
-    /* the status, wrapped on two lines */
-    const char *s = status; for (int line = 0; line < 3 && *s; line++) {
-        int len = strlen_(s), cut = len > 38 ? 38 : len; if (len > 38) { while (cut > 0 && s[cut] != ' ') cut--; if (!cut) cut = 38; }
-        char t[40]; int k = 0; for (; k < cut; k++) t[k] = s[k]; t[k] = 0;
-        gfx_text(cx + 8, cy + 92 + line * 12, t, state == 4 ? RGB(170, 40, 30) : state == 3 || state == 2 ? RGB(20, 110, 50) : RGB(40, 70, 140));
-        s += cut; while (*s == ' ') s++;
+
+/* ---- drawing ---- */
+#define INK   RGB(34, 40, 110)
+#define LINK  RGB(30, 80, 190)
+#define PAPER RGB(255, 253, 246)
+#define SIDEC RGB(226, 230, 246)
+#define GREEN RGB(46, 150, 70)
+static void bold(int x, int y, const char *s, u16 c) { gfx_text(x, y, s, c); gfx_text(x + 1, y, s, c); }
+static void link_(int x, int y, const char *s, int on) { u16 c = on ? RGB(200, 60, 30) : LINK; gfx_text(x, y, s, c); gfx_hline(x, y + 9, gfx_textw(s) - 1, c); }
+static int para(int x, int y, int w, const char *s, u16 c) {        /* wrapped text; the y below it */
+    int cols = w / 6;
+    while (*s) {
+        int len = 0; while (s[len] && s[len] != '\n') len++;
+        int cut = len; if (len > cols) { cut = cols; while (cut > 0 && s[cut] != ' ') cut--; if (!cut) cut = cols; }
+        char t[56]; int k = 0; for (; k < cut && k < 55; k++) t[k] = s[k]; t[k] = 0; gfx_text(x, y, t, c); y += 10;
+        s += cut; while (*s == ' ') s++; if (*s == '\n') s++;
     }
-    gfx_text(cx + 8, cy + UH - 14, "The old one is kept as halcyon.firm.bak", C_SHADOW);
+    return y;
+}
+static void go_arrow(int x, int y, u16 c) { gfx_disc(x + 5, y + 5, 5, c); gfx_hline(x + 2, y + 5, 6, C_WHITE); gfx_line(x + 6, y + 3, x + 8, y + 5, C_WHITE); gfx_line(x + 6, y + 7, x + 8, y + 5, C_WHITE); }
+static void tick_(int x, int y, u16 c) { for (int i = 0; i < 2; i++) { gfx_line(x, y + 3 + i, x + 2, y + 5 + i, c); gfx_line(x + 2, y + 5 + i, x + 7, y + i, c); } }
+/* the list down the side: page -1 is a heading */
+static const struct { const char *t; int page; } nav[] = {
+    { "Halcyon Update", -1 }, { "Welcome", P_WELCOME }, { "Find updates", P_FIND }, { "Your updates", -1 }, { "What's new", P_NEWS }, { "Update history", P_HISTORY },
+    { "Options", -1 }, { "Update alerts", P_ALERTS }, { "See also", -1 }, { "About updates", P_ABOUT } };
+#define NNAV 10
+static int nav_y(int i) { int y = BAN + 6; for (int k = 0; k < i; k++) y += nav[k].page < 0 ? 14 : 14; for (int k = 1; k <= i; k++) if (nav[k].page < 0) y += 6; return y; }
+static void size_text(char *o, u32 b) { char t[8]; u32 k = b * 10 / 1048576; itoa_((int)(k / 10), t); cat_(o, t); cat_(o, "."); itoa_((int)(k % 10), t); cat_(o, t); cat_(o, " MB"); }
+static int summary(char *o, int max) {                              /* the notes' first real sentence */
+    const char *p = notes;
+    while (*p) {
+        while (*p == '\n' || *p == ' ') p++;
+        const char *e = p; while (*e && *e != '\n') e++;
+        if (*p && *p != '#' && *p != '!' && *p != '-' && *p != '`' && *p != '>' && e - p > 12) { int k = 0; for (const char *q = p; q < e && k < max - 4; q++) if (*q != '*' && *q != '`') o[k++] = *q; if (e - p > max - 4) { while (k > 0 && o[k - 1] != ' ') k--; if (k) k--; o[k++] = '.'; o[k++] = '.'; o[k++] = '.'; } o[k] = 0; return 1; }
+        p = e;
+    }
+    o[0] = 0; return 0;
+}
+static char hist_t[4096]; static int hist_ok;
+static void load_history(void) { hist_ok = 1; hist_t[0] = 0; u32 n = 0; char p[48] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "UPDATE.LOG"); if (apps_sd() && fat_read(p, hist_t, sizeof hist_t - 1, &n)) hist_t[n] = 0; }
+static void draw_page(int x, int y) {                              /* the page: x, y its corner */
+    int y0 = y; char b[120];
+    if (page == P_WELCOME) {
+        bold(x, y, "Welcome to Halcyon Update", INK); y += 15;
+        y = para(x, y, PW, "New programs, fixes and improvements for your 3DS, straight from the internet.", C_TEXT) + 5;
+        if (update_has_new()) {
+            gfx_fill(x - 2, y, PW + 2, 16, RGB(255, 240, 180)); gfx_rect(x - 2, y, PW + 2, 16, RGB(226, 180, 70));
+            b[0] = 0; cat_(b, "Halcyon "); cat_(b, ui_look.upd_new); cat_(b, " is ready!"); bold(x + 4, y + 4, b, RGB(150, 80, 10)); 
+        }
+        y = y0 + 68; go_arrow(x, y, GREEN); link_(x + 15, y + 1, update_has_new() ? "See the update" : "Find updates now", hot == 100); y += 22;
+        gfx_hline(x, y, PW, RGB(206, 210, 230)); y += 7;
+        gfx_text(x, y, "Your Halcyon:  " HALCYON_VER, C_TEXT); y += 12;
+        b[0] = 0; cat_(b, "Last looked:   "); if (!ui_look.upd_day) cat_(b, "never"); else if (ui_look.upd_day == today()) cat_(b, "today"); else put_date(b, ui_look.upd_day); gfx_text(x, y, b, C_TEXT); y += 12;
+        gfx_text(x, y, ui_look.upd_off ? "Alerts:        off" : "Alerts:        on", C_TEXT);
+    } else if (page == P_FIND) {
+        bold(x, y, state == 1 ? "You're up to date" : state == 2 ? "An update is ready" : state == 3 ? "Update installed" : state == 4 ? "That didn't work" : state == 5 ? "One moment..." : "Find updates", INK); y += 15;
+        if (state == 0) { y = para(x, y, PW, "Halcyon will ask GitHub if there's a newer version. Nothing is installed until you say so.", C_TEXT) + 8; go_arrow(x, y, GREEN); link_(x + 15, y + 1, "Look now", hot == 100); }
+        else if (state == 1) {
+            gfx_disc(x + 9, y + 11, 9, GREEN); tick_(x + 5, y + 7, C_WHITE);
+            para(x + 26, y + 1, PW - 26, "This is the newest Halcyon. There's nothing to install.", C_TEXT); y += 34;
+            gfx_text(x, y, "Your Halcyon:  " HALCYON_VER, C_TEXT); y += 12; b[0] = 0; cat_(b, "Newest:        "); cat_(b, latest); gfx_text(x, y, b, C_TEXT); y += 22;
+            go_arrow(x, y, GREEN); link_(x + 15, y + 1, "Look again", hot == 100);
+        } else if (state == 2) {
+            gfx_fill(x - 2, y - 2, PW + 2, 74, C_WHITE); gfx_rect(x - 2, y - 2, PW + 2, 74, RGB(180, 188, 222));
+            gfx_fill(x + 3, y + 3, 9, 9, C_WHITE); gfx_rect(x + 3, y + 3, 9, 9, INK); tick_(x + 4, y + 4, GREEN);
+            b[0] = 0; cat_(b, "Halcyon "); cat_(b, latest); bold(x + 18, y + 4, b, INK); b[0] = 0; if (firm_size) size_text(b, firm_size); gfx_text(x + PW - 6 - gfx_textw(b), y + 4, b, C_SHADOW);
+            static char sm[128]; if (summary(sm, 120)) para(x + 18, y + 17, PW - 24, sm, C_TEXT); else para(x + 18, y + 17, PW - 24, "A newer version of Halcyon.", C_TEXT);
+            link_(x + 18, y + 59, "Read what's new", hot == 101); y += 80;
+            gfx_button(x, y, 92, 18, hot == 102, "Install now"); y += 24;
+            gfx_text(x, y, "You have " HALCYON_VER ". It's kept as", C_SHADOW); gfx_text(x, y + 10, "a backup.", C_SHADOW);
+        } else if (state == 3) {
+            gfx_disc(x + 9, y + 11, 9, GREEN); tick_(x + 5, y + 7, C_WHITE);
+            b[0] = 0; cat_(b, "Halcyon "); cat_(b, latest); cat_(b, " is on your SD card. Restart to start using it."); para(x + 26, y + 1, PW - 26, b, C_TEXT); y += 38;
+            gfx_button(x, y, 92, 18, hot == 102, "Restart now"); y += 26;
+            para(x, y, PW, "Your old Halcyon is next to it, as halcyon.firm.bak.", C_SHADOW);
+        } else if (state == 4) {
+            gfx_disc(x + 9, y + 11, 9, RGB(200, 60, 40)); gfx_fill(x + 8, y + 5, 3, 8, C_WHITE); gfx_fill(x + 8, y + 15, 3, 3, C_WHITE);
+            y = para(x + 26, y + 1, PW - 26, status, C_TEXT); if (y < y0 + 50) y = y0 + 50; go_arrow(x, y, GREEN); link_(x + 15, y + 1, "Try again", hot == 100);
+        } else if (!step_n) { para(x, y, PW, "Looking for updates on GitHub...", C_TEXT); }
+        else {                                                     /* installing: the steps, and how far the download is */
+            static const char *const st[3] = { "Download the update", "Check it", "Install it" };
+            for (u32 i = 0; i < 3; i++) { int yy = y + (int)i * 14; if (step_n > i + 1) tick_(x + 1, yy, GREEN); else if (step_n == i + 1) go_arrow(x - 1, yy - 1, LINK); else gfx_rect(x + 2, yy + 1, 7, 7, C_SHADOW);
+                if (step_n == i + 1) bold(x + 16, yy, st[i], INK); else gfx_text(x + 16, yy, st[i], step_n > i + 1 ? C_TEXT : C_SHADOW); }
+            y += 50; gfx_fill(x, y, PW - 4, 14, C_WHITE); gfx_bevel(x, y, PW - 4, 14, 1);
+            int full = PW - 10, w = step_n > 1 ? full : firm_size ? (int)((unsigned long long)full * (have < firm_size ? have : firm_size) / firm_size) : 0;
+            for (int i = 0; i + 7 <= w; i += 9) gfx_vgrad(x + 3 + i, y + 3, 7, 8, RGB(250, 190, 90), RGB(220, 110, 50));
+            y += 19; b[0] = 0; size_text(b, have); if (firm_size) { cat_(b, " of "); size_text(b, firm_size); } gfx_text(x, y, b, C_TEXT); y += 14;
+            para(x, y, PW, "Don't turn off the 3DS.", C_SHADOW);
+        }
+    } else if (page == P_HISTORY) {
+        bold(x, y, "Update history", INK); y += 15; if (!hist_ok) load_history();
+        if (!hist_t[0]) para(x, y, PW, "Nothing here yet. Updates you install from this page are listed here.", C_TEXT);
+        else {
+            gfx_fill(x - 2, y - 2, PW + 2, 13, SIDEC); gfx_text(x, y, "Date", INK); gfx_text(x + 78, y, "From", INK); gfx_text(x + 128, y, "To", INK); y += 14;
+            const char *e = hist_t + strlen_(hist_t); for (int r = 0; r < 9 && e > hist_t; r++) {      /* the newest first */
+                const char *p = e - 1; while (p > hist_t && p[-1] != '\n') p--;
+                static const u8 cx_[3] = { 0, 78, 128 }; const char *q = p; for (int c = 0; c < 3; c++) { int k = 0; while (q < e && *q != '|' && *q != '\n') { if (k < 11) b[k++] = *q; q++; } b[k] = 0; if (q < e) q++; gfx_text(x + cx_[c], y, b, C_TEXT); }
+                y += 12; e = p;
+            }
+        }
+    } else if (page == P_ALERTS) {
+        bold(x, y, "Update alerts", INK); y += 15;
+        y = para(x, y, PW, "Halcyon can look for a new version once a day, when you're online and not busy.", C_TEXT) + 6;
+        gfx_fill(x, y, 11, 11, C_WHITE); gfx_bevel(x, y, 11, 11, 1); if (!ui_look.upd_off) tick_(x + 2, y + 2, GREEN); gfx_text(x + 17, y + 2, "Tell me about new versions", C_TEXT); y += 20;
+        para(x, y, PW, "You'll see a balloon, and an icon next to the clock until it's installed. Nothing is ever installed without you.", C_SHADOW);
+    } else if (page == P_ABOUT) {
+        bold(x, y, "About updates", INK); y += 15;
+        y = para(x, y, PW, "Every download is checked before it replaces anything, and your old Halcyon is kept as halcyon.firm.bak.", C_TEXT) + 5;
+        y = para(x, y, PW, "To go back, rename that file to halcyon.firm on a computer.", C_TEXT) + 5;
+        gfx_text(x, y, "Updates come from:", C_SHADOW); y += 11; b[0] = 0; cat_(b, "github.com/"); int k = strlen_(b); for (int i = 0; repo[i] && k < 118; i++) b[k++] = repo[i]; b[k] = 0; para(x, y, PW, b, LINK);
+    }
+}
+static void u_draw(int cx, int cy) {
+    /* the banner: dusk, and Halcyon's sun going down */
+    gfx_clip(cx, cy, UW, BAN);
+    gfx_hgrad(cx, cy, UW * 2 / 3, BAN, RGB(38, 40, 108), RGB(120, 70, 130)); gfx_hgrad(cx + UW * 2 / 3, cy, UW - UW * 2 / 3, BAN, RGB(120, 70, 130), RGB(240, 150, 80));
+    int sx = cx + UW - 40, sy = cy + BAN + 2; for (int i = -3; i <= 3; i++) gfx_line(sx + i * 8, sy - (i < 0 ? 24 + i * 3 : 24 - i * 3), sx + i * 11, sy - (i < 0 ? 32 + i * 4 : 32 - i * 4), RGB(255, 226, 150));
+    gfx_disc(sx, sy, 18, RGB(255, 214, 110)); gfx_disc(sx, sy, 14, RGB(255, 236, 170));
+    gfx_text2x(cx + 11, cy + 8, "Halcyon Update", RGB(20, 20, 60)); gfx_text2x(cx + 10, cy + 7, "Halcyon Update", C_WHITE);
+    gfx_noclip(); gfx_clip(cx, cy, UW, UH);
+    gfx_hline(cx, cy + BAN, UW, RGB(20, 20, 60));
+    /* the list of links */
+    gfx_fill(cx, cy + BAN + 1, SIDE, UH - BAN - 1, SIDEC); gfx_vline(cx + SIDE, cy + BAN + 1, UH - BAN - 1, RGB(170, 178, 214));
+    for (int i = 0; i < NNAV; i++) {
+        int y = cy + nav_y(i);
+        if (nav[i].page < 0) { if (!i) { gfx_fill(cx + 3, y - 2, SIDE - 6, 13, INK); bold(cx + 6, y + 1, nav[i].t, C_WHITE); } else bold(cx + 6, y + 1, nav[i].t, INK); continue; }
+        int on = nav[i].page == page || hot == i;
+        gfx_fill(cx + 6, y + 2, 5, 5, on ? RGB(240, 150, 60) : C_WHITE); gfx_rect(cx + 6, y + 2, 5, 5, INK);
+        gfx_text(cx + 15, y + 1, nav[i].t, on ? RGB(190, 80, 20) : LINK);
+    }
+    /* the page */
+    gfx_fill(cx + SIDE + 1, cy + BAN + 1, UW - SIDE - 1, UH - BAN - 1, PAPER);
+    draw_page(cx + PX, cy + BAN + 8);
 }
 static void u_press(int x, int y, int btn, int dbl) {
-    (void)btn; (void)dbl;
-    if (in(x, y, 8, 66, 72, 18)) { hot = 0; check(); return; }
-    if (in(x, y, 86, 66, 76, 18) && latest[0]) { hot = 1; show_notes(); return; }
-    if (in(x, y, 168, 66, 74, 18)) {
-        hot = 2;
-        if (state == 3) { say("Restarting..."); plat_sleep_ms(400); plat_power(1); return; }
-        install(); return;
+    (void)btn; (void)dbl; if (state == 5) return;
+    if (x < SIDE) {
+        for (int i = 0; i < NNAV; i++) if (nav[i].page >= 0 && y >= nav_y(i) - 1 && y < nav_y(i) + 13) {
+            hot = i; sound_play(SND_CLICK);
+            if (nav[i].page == P_NEWS) { if (!latest[0]) look(); if (latest[0]) show_notes(); return; }     /* opens in Inbox */
+            page = nav[i].page; hist_ok = 0; if (page == P_FIND && state == 0) look();
+            return;
+        }
+        return;
     }
+    int px = x - PX, py = y - BAN - 8;
+    if (page == P_WELCOME && in(px, py, -4, 62, PW, 22)) { hot = 100; sound_play(SND_CLICK); if (state == 2 || state == 3) page = P_FIND; else look(); return; }
+    if (page == P_ALERTS && in(px, py, -4, 46, PW, 26)) { ui_look.upd_off = !ui_look.upd_off; apps_save_look(); sound_play(SND_CLICK); return; }
+    if (page != P_FIND) return;
+    if (state == 2) {
+        if (in(px, py, 10, 70, 120, 16)) { hot = 101; show_notes(); }
+        else if (in(px, py, 0, 93, 92, 22)) { hot = 102; ui_draw_now(); install(); }
+    } else if (state == 3) { if (in(px, py, 0, 51, 92, 22)) { hot = 102; ui_draw_now(); plat_sleep_ms(400); plat_power(1); } }
+    else if (py >= 36) { hot = 100; sound_play(SND_CLICK); look(); }
 }
 static void u_release(void) { hot = -1; }
-static void u_open(int arg) { (void)arg; load_cfg(); }
-const char *const icon_update[] = {
-"................","......kkkk......","....kkbbbbkk....","...kbbbbbbbbk...","..kbbbbwwbbbbk..","..kbbbbwwbbbbk..",".kbbbbbwwbbbbbk.",".kbbbbbwwbbbbbk.",".kbbwwwwwwwwbbk.",
-".kbbbwwwwwwbbbk.","..kbbbwwwwbbbk..","..kbbbbwwbbbbk..","...kbbbbbbbbk...","....kkbbbbkk....","......kkkk......","................"};
-const App app_update = { "Updates", icon_update, UW, UH, u_open, u_draw, u_press, 0, u_release, 0 };
+static void u_open(int arg) { load_cfg(); hist_ok = 0; if (arg != -4 && state != 3) page = P_WELCOME; }
+const char *const icon_update[] = {                               /* the sun over the sea, and an arrow down from it */
+"................",".kkkkkkkkkkkkkk.",".kvvvvvvvvvvvvk.",".kvvvvvyyvvvvvk.",".kvvvyyyyyyvvvk.",".kvvyyywwyyyvvk.",".kooyyywwyyyook.",".koyyyywwyyyyok.",
+".kbbbwwwwwwbbbk.",".kbbbbwwwwbbbbk.",".kbbbbbwwbbbbbk.",".kbbccbbbbccbbk.",".kbbbbbbbbbbbbk.",".kkkkkkkkkkkkkk.","................","................"};
+const App app_update = { "Halcyon Update", icon_update, UW, UH, u_open, u_draw, u_press, 0, u_release, 0 };

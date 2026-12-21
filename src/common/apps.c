@@ -2792,6 +2792,7 @@ static void look_save(void) {
     cat_(t, "\nalarm="); itoa_(ui_look.alarm_hm, n); cat_(t, n); cat_(t, "\nalarmon="); cat_(t, ui_look.alarm_on ? "1" : "0");
     cat_(t, "\nalarmday="); cat_(t, ui_look.alarm_daily ? "1" : "0"); cat_(t, "\nalarmradio="); cat_(t, ui_look.alarm_radio); cat_(t, "\nbright="); itoa_(ui_look.bright, n); cat_(t, n);
     cat_(t, "\nreversi="); itoa_(ui_look.rv_level, n); cat_(t, n); cat_(t, "\nchess="); itoa_(ui_look.ch_level, n); cat_(t, n); cat_(t, "\nwiki="); itoa_(ui_look.wiki_lang, n); cat_(t, n);
+    cat_(t, "\nupdoff="); cat_(t, ui_look.upd_off ? "1" : "0"); { char d[12]; cat_(t, "\nupday="); itoa_((int)ui_look.upd_day, d); cat_(t, d); } cat_(t, "\nupnew="); cat_(t, ui_look.upd_new);
     cat_(t, "\nworld="); for (int i = 0; i < 5; i++) { if (i) cat_(t, ","); itoa_(ui_look.world[i], n); cat_(t, n); }
     cat_(t, "\nsaverwait="); itoa_(ui_look.saver_wait, n); cat_(t, n); cat_(t, "\nsaver="); cat_(t, ui_look.saver);
     cat_(t, "\nwelcome="); cat_(t, ui_look.welcome_off ? "0" : "1"); cat_(t, "\n");
@@ -2827,6 +2828,9 @@ static void look_load(void) {
         else if (!mem_cmp(l, "reversi=", 8)) ui_look.rv_level = (u8)(v & 3);
         else if (!mem_cmp(l, "chess=", 6)) ui_look.ch_level = (u8)(v & 3);
         else if (!mem_cmp(l, "wiki=", 5)) ui_look.wiki_lang = (u8)(v % 5);
+        else if (!mem_cmp(l, "updoff=", 7)) ui_look.upd_off = l[7] == '1';
+        else if (!mem_cmp(l, "upday=", 6)) { u32 d = 0; for (const char *q = l + 6; *q >= '0' && *q <= '9'; q++) d = d * 10 + (u32)(*q - '0'); ui_look.upd_day = d; }
+        else if (!mem_cmp(l, "upnew=", 6)) { int k = 0; for (; l[6 + k] > ' ' && k < 15; k++) ui_look.upd_new[k] = l[6 + k]; ui_look.upd_new[k] = 0; }
         else if (!mem_cmp(l, "bright=", 7)) ui_look.bright = (u8)(v <= 4 ? v : 2);
         else if (!mem_cmp(l, "sol3=", 5)) ui_look.sol_draw3 = (u8)(v != 0);
         else if (!mem_cmp(l, "swlevel=", 8)) ui_look.sw_level = (u8)(v < 3 ? v : 0);

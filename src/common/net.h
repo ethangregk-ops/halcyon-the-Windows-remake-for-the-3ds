@@ -46,6 +46,7 @@ int  http_stream_open(const char *host, u16 port, const char *path, u32 from, vo
 int  http_stream_open2(const char *host, u16 port, const char *path, u32 from, int secure, void (*log)(int ok, const char *msg));   /* secure 1: https; -1 TLS failed */
 int  http_stream_read(u8 *buf, u32 max, u32 budget_ms);   /* >0 bytes, 0 complete, -1 failed, -2 nothing yet */
 void http_stream_close(void);
+void http_stream_take(void);                   /* another program needs the line: the stream stops, its owner is told */
 int  http_stream_state(void);                  /* 0 closed, 1 open, 2 interrupted (another request needed the line) */
 extern u32 http_stream_total, http_stream_start;   /* whole file's size (0 unknown); where this reply starts */
 extern int http_stream_status;

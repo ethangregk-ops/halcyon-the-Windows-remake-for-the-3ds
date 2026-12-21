@@ -1,4 +1,4 @@
-# Halcyon 1.0.2
+# Halcyon 1.0.3
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -26,7 +26,7 @@ browser, email, internet radio, maps, Wikipedia, games and more.
 - Stylus, Circle Pad, D-pad and buttons; on-screen keyboard; copy, paste and Undo.
 - Make it yours: wallpapers (or your own picture), colours, title bars, your own icons, sounds, startup and shutdown pictures, screen savers (including animated GIFs) and brightness.
 - Sleep with the lid or POWER, battery warnings, screenshots, and a freeze catcher that names a stuck program.
-- **Updates** from GitHub: System > About > Updates checks for, verifies and installs the newest Halcyon (keeping the old one).
+- **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub (keeping the old one), and lets you know once a day if there is one.
 
 **Internet** (Wi-Fi, WPA2)
 - **Web**: pages with styles, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, a small JavaScript engine, and proxies (Protoweb) for old-web sites.
@@ -44,6 +44,8 @@ browser, email, internet radio, maps, Wikipedia, games and more.
 - **Help** with topics and Find, and a Welcome window with tips.
 
 ![Chess](docs/chess-1.0.png)
+
+![Halcyon Update](docs/update-1.0.png)
 
 Everything is Halcyon's own: the font, icons, artwork, sounds, games and code (see [Licence and credits](#licence-and-credits) for the few borrowed tables).
 
@@ -68,7 +70,7 @@ Download from the [1.0.0 release](../../releases/tag/v1.0.0):
 
 To go back to your usual system, use Start > Power... > Power off.
 
-**Updating:** from 1.0.1 on, System > About > Updates installs new versions over Wi-Fi. Or copy the new `halcyon.firm` over the old one; your settings stay.
+**Updating:** from 1.0.1 on, Halcyon updates itself over Wi-Fi: Start > Halcyon Update (System > About > Updates before 1.0.3). Or copy the new `halcyon.firm` over the old one; your settings stay.
 
 ## First start
 - **Wi-Fi:** open Network Neighborhood (or System > Network), choose your network and type its password. Halcyon saves the network key in `SD:/halcyon/WIFI.CFG` (never the password itself) and joins it by itself next time.
