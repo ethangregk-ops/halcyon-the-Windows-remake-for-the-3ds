@@ -334,6 +334,7 @@ static void jbuild(JHuff *h, const u8 *counts, const u8 *vals) {
     for (int l = 1; l <= 16; l++) {
         h->valptr[l] = k; h->mincode[l] = (u16)code;
         for (int i = 0; i < counts[l - 1]; i++, k++, code++) {
+            if (code >= 1 << l || k > 255) { h->ok = 0; h->maxcode[l] = code - 1; for (; l <= 16; l++) h->maxcode[l] = -1; h->maxcode[17] = 0x7FFFFFFF; return; }      /* a damaged table */
             h->vals[k] = vals[k];
             if (l <= 9) { int sh = 9 - l; for (int f = 0; f < (1 << sh); f++) { h->look_len[(code << sh) | f] = (u8)l; h->look_sym[(code << sh) | f] = vals[k]; } }
         }
@@ -363,7 +364,7 @@ static int jdecode(const JHuff *h) {
     while (l <= 16 && code > h->maxcode[l]) { l++; code = (int)(J.bits >> (32 - l)); }
     if (l > 16) { J.bits <<= 1; J.nb--; return 0; }                       /* corrupt: skip */
     J.bits <<= l; J.nb -= l;
-    return h->vals[h->valptr[l] + code - h->mincode[l]];
+    return h->vals[(h->valptr[l] + code - h->mincode[l]) & 255];
 }
 static void jreset_bits(void) { J.bits = 0; J.nb = 0; J.marker = 0; }
 

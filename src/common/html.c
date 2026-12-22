@@ -1,4 +1,5 @@
 /* Halcyon: HTML to readable text with numbered links, plus URL helpers. */
+#include "text.h"
 #include "gfx.h"
 #include "html.h"
 
@@ -83,7 +84,7 @@ void html_field_show(char *text, int f) {
     for (; k < HTML_SLOT; k++) {
         char c = start + k < n ? d->value[start + k] : '_';
         if (d->type == FLD_PASSWORD && start + k < n) c = '*';
-        text[d->slot + k] = c >= 32 && c < 127 ? c : '?';
+        text[d->slot + k] = (u8)c >= 32 ? c : '?';
     }
 }
 char html_title[64];
@@ -110,27 +111,7 @@ static int attr(const u8 *p, const u8 *end, const char *name, char *out, int max
     return 0;
 }
 
-/* Fold a Unicode code point to something the 5x8 ASCII font can show. */
-static char fold(u32 cp) {
-    if (cp >= 32 && cp < 127) return (char)cp;
-    switch (cp) {
-    case 0xA0: case 0x2002: case 0x2003: case 0x2009: return ' ';
-    case 0x2018: case 0x2019: case 0x201A: case 0x2032: case 0xB4: return '\'';
-    case 0x201C: case 0x201D: case 0x201E: case 0x2033: case 0xAB: case 0xBB: return '"';
-    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2015: case 0x2212: return '-';
-    case 0x2022: case 0xB7: case 0x2026: return '.';
-    case 0xD7: return 'x';
-    }
-    if ((cp >= 0xC0 && cp <= 0xC5) || cp == 0xE0 || (cp >= 0xE1 && cp <= 0xE5)) return cp < 0xE0 ? 'A' : 'a';
-    if (cp == 0xC7) return 'C'; if (cp == 0xE7) return 'c';
-    if (cp >= 0xC8 && cp <= 0xCB) return 'E'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
-    if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xEC && cp <= 0xEF) return 'i';
-    if (cp == 0xD1) return 'N'; if (cp == 0xF1) return 'n';
-    if ((cp >= 0xD2 && cp <= 0xD6) || cp == 0xD8) return 'O'; if ((cp >= 0xF2 && cp <= 0xF6) || cp == 0xF8) return 'o';
-    if (cp >= 0xD9 && cp <= 0xDC) return 'U'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
-    if (cp == 0xDF) return 's';
-    return '?';
-}
+static char fold(u32 cp) { return font_ch(cp); }
 
 u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
     u32 o = 0, i = 0; int space = 0, skip = 0, in_title = 0, tl = 0, link_open = -1;
@@ -301,7 +282,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     if (o && out[o - 1] != '\n') EMIT('\n');
                     if (html_styled) EMIT('\x05');
                     const char *lab = "Frame: "; for (k = 0; lab[k]; k++) EMIT(lab[k]);
-                    const char *t = nm[0] ? nm : src; for (k = 0; t[k] && k < 40; k++) EMIT(t[k] >= 32 && t[k] < 127 ? t[k] : '?');
+                    text_to_font(nm, (u32)strlen_(nm)); const char *t = nm[0] ? nm : src; for (k = 0; t[k] && k < 40; k++) EMIT((u8)t[k] >= 32 ? t[k] : '?');
                     char nb[8]; itoa_(n, nb); EMIT(html_styled ? '\x06' : '['); for (k = 0; nb[k]; k++) EMIT(nb[k]); EMIT(html_styled ? '\x06' : ']');
                     EMIT('\n'); space = 0;
                 }
@@ -378,13 +359,13 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                         char num[8]; itoa_(++html_nlinks, num); EMIT('\x07'); for (k = 0; num[k]; k++) EMIT(num[k]);
                         #define NUMO(v_) do { char nb_[8]; itoa_((v_), nb_); EMIT(','); for (int z_ = 0; nb_[z_]; z_++) EMIT(nb_[z_]); } while (0)
                         NUMO(tw); NUMO(th); NUMO(link_open >= 0 ? link_open + 1 : 0); EMIT(','); EMIT(fl); EMIT('\x07');
-                        const char *lab = ""; if (attr(body, body_end, "alt", alt, sizeof alt) && alt[0]) lab = alt;
-                        for (k = 0; lab[k] && k < 36; k++) EMIT(lab[k] >= 32 && lab[k] < 127 ? lab[k] : '?');
+                        const char *lab = ""; if (attr(body, body_end, "alt", alt, sizeof alt) && alt[0]) { text_to_font(alt, (u32)strlen_(alt)); lab = alt; }
+                        for (k = 0; lab[k] && k < 36; k++) EMIT((u8)lab[k] >= 32 ? lab[k] : '?');
                         EMIT('\x08'); space = 0; goto pic_done;
                     }
                     if (o && out[o - 1] != '\n') EMIT('\n');
                     const char *lab = "[Picture"; for (k = 0; lab[k]; k++) EMIT(lab[k]);
-                    if (attr(body, body_end, "alt", alt, sizeof alt) && alt[0]) { EMIT(':'); EMIT(' '); for (k = 0; alt[k] && k < 30; k++) EMIT(alt[k] >= 32 && alt[k] < 127 ? alt[k] : '?'); }
+                    if (attr(body, body_end, "alt", alt, sizeof alt) && alt[0]) { text_to_font(alt, (u32)strlen_(alt)); EMIT(':'); EMIT(' '); for (k = 0; alt[k] && k < 30; k++) EMIT((u8)alt[k] >= 32 ? alt[k] : '?'); }
                     EMIT(']');
                     char num[8]; itoa_(++html_nlinks, num); EMIT('['); for (k = 0; num[k]; k++) EMIT(num[k]); EMIT(']');
                     EMIT('\n'); space = 0;
@@ -508,32 +489,27 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 u8 d = h[j]; int x = (d >= '0' && d <= '9') ? d - '0' : (hexa && (d | 32) >= 'a' && (d | 32) <= 'f') ? (d | 32) - 'a' + 10 : -1;
                 if (x < 0) break; v = v * (hexa ? 16u : 10u) + (u32)x; j++; digits++;
             }
-            if (digits && j < n && h[j] == ';') { cp = v; i = j + 1; c = (u8)fold(cp); goto have_char; }
+            if (digits && j < n && h[j] == ';') { cp = v; i = j + 1; c = (u8)fold(cp >= 0x80 && cp < 0xA0 ? cp1252((u8)cp) : cp); if (!c) continue; goto have_char; }
         }
-        if (c >= 0xC0 && c < 0xF8) {                                   /* UTF-8 */
-            int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1; u32 v = c & (0x3F >> more);
-            int k = 0; for (; k < more && i < n && (h[i] & 0xC0) == 0x80; k++) v = v << 6 | (h[i++] & 0x3F);
-            c = (u8)(k == more ? fold(v) : '?'); goto have_char;
+        if (c >= 0x80) {                                               /* UTF-8, or an old page's Windows letters */
+            const char *q = (const char *)h + i - 1; u32 v = utf8_get(&q, (const char *)h + n); i = (u32)(q - (const char *)h);
+            if (v == 0x2026 && !space && !in_title && sel_field < 0 && !(html_styled && (hide || (td && !ts[td - 1].in_cell)))) { EMIT('.'); EMIT('.'); }
+            c = (u8)fold(v > 0xF000 && v < 0xF100 ? cp1252((u8)v) : v); if (!c) continue; if (v == 0x2026) c = '.';
+            goto have_char;
         }
-        if (c >= 0x80) { c = '?'; goto have_char; }
         if (c == '&') {
-            static const struct { const char *e; char c; } ent[] = { {"amp;", '&'}, {"lt;", '<'}, {"gt;", '>'}, {"quot;", '"'}, {"#39;", '\''},
-                {"apos;", '\''}, {"nbsp;", ' '}, {"eacute;", 'e'}, {"egrave;", 'e'}, {"aacute;", 'a'}, {"agrave;", 'a'}, {"ouml;", 'o'},
-                {"uuml;", 'u'}, {"auml;", 'a'}, {"ccedil;", 'c'}, {"mdash;", '-'}, {"ndash;", '-'}, {"hellip;", '.'}, {"rsquo;", '\''},
-                {"lsquo;", '\''}, {"rdquo;", '"'}, {"ldquo;", '"'}, {"copy;", 'c'}, {"middot;", '.'} };
-            for (unsigned e = 0; e < sizeof ent / sizeof *ent; e++) {
-                int l = strlen_(ent[e].e);
-                if (i + (u32)l <= n && !mem_cmp(h + i, ent[e].e, l)) { c = (u8)ent[e].c; i += (u32)l; break; }
-            }
+            u32 e = i; while (e < n && e < i + 9 && h[e] != ';' && h[e] > ' ') e++;
+            u32 v = e < n && h[e] == ';' ? html_entity((const char *)h + i, (int)(e - i)) : 0;
+            if (v) { i = e + 1; if (v == 0x2026 && !space && !in_title && sel_field < 0 && !(html_styled && (hide || (td && !ts[td - 1].in_cell)))) { EMIT('.'); EMIT('.'); } c = (u8)fold(v); if (!c) continue; }
         }
     have_char:
         if (sel_field >= 0) {                                          /* a list's option texts */
             if (opt_open >= 0) { HtmlOpt *op = &html_opts[opt_open]; int k = strlen_(op->text);
                 char ch = (c == '\n' || c == '\r' || c == '\t') ? ' ' : (char)c;
-                if (k < 39 && ch >= 32 && ch < 127 && !(ch == ' ' && (!k || op->text[k - 1] == ' '))) { op->text[k] = ch; op->text[k + 1] = 0; } }
+                if (k < 39 && (u8)ch >= 32 && !(ch == ' ' && (!k || op->text[k - 1] == ' '))) { op->text[k] = ch; op->text[k + 1] = 0; } }
             continue;
         }
-        if (in_title) { if (tl < 63 && !(c == ' ' && (!tl || html_title[tl - 1] == ' ')) && c >= 32 && c < 127) html_title[tl++] = (char)(c == '\n' || c == '\t' || c == '\r' ? ' ' : c); continue; }
+        if (in_title) { if (tl < 63 && !(c == ' ' && (!tl || html_title[tl - 1] == ' ')) && c >= 32) html_title[tl++] = (char)(c == '\n' || c == '\t' || c == '\r' ? ' ' : c); continue; }
         if (html_styled) {
             if (hide || (td && !ts[td - 1].in_cell)) continue;               /* hidden, or stray text between table cells */
             if (pre) { if (c == '\n') { EMIT('\n'); space = 0; continue; } if (c == '\r') continue; if (c == ' ' || c == '\t') { EMIT(' '); space = 0; continue; } }
@@ -541,7 +517,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
         if (c == '\r' || c == '\n' || c == '\t' || c == ' ') { space = 1; continue; }
         if (space && o && out[o - 1] != '\n' && !((c == '.' || c == ',' || c == ';' || c == ':' || c == '!' || c == '?' || c == ')') && (out[o - 1] == '\x06' || out[o - 1] == ']'))) EMIT(' ');
         space = 0;
-        EMIT(c >= 32 && c < 127 ? c : '?');
+        EMIT(c >= 32 ? c : '?');
     }
     if (html_styled) { while (td) { ROW_END(); POPALL(ts[td - 1].floor); EMIT('\x15'); td--; es_floor = td ? ts[td - 1].floor : 0; } POPALL(0); }
     html_title[tl] = 0;

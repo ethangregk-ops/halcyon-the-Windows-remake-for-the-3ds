@@ -2,6 +2,7 @@
  * to move, L and R (or - and +) to zoom, Search to find a place (Nominatim).
  * Tiles are kept on the SD card (/halcyon/maps) and fetched one at a time, as the tile
  * servers ask. Map data (c) OpenStreetMap contributors, ODbL. */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "fat.h"
@@ -96,15 +97,14 @@ static int load_tile(int z, s32 x, s32 y, int allow_net) {      /* into a slot; 
 static char pl_name[NPL][100]; static double pl_lat[NPL], pl_lon[NPL]; static int npl, pl_shown;
 static char query[64];
 static double num(const char *p) { double v = 0, f = 0.1; int neg = 0; if (*p == '-') { neg = 1; p++; } while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0'); if (*p == '.') { p++; while (*p >= '0' && *p <= '9') { v += (*p++ - '0') * f; f *= 0.1; } } return neg ? -v : v; }
-static const char lat1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
 static void jcopy(const char *p, const char *e, char *o, int max) {   /* a JSON string, UTF-8 folded to plain letters */
     int k = 0; if (p >= e || *p != '"') { o[0] = 0; return; } p++;
     while (p < e && *p != '"' && k < max - 1) {
         u8 c = (u8)*p; u32 cp;
         if (c == '\\' && p + 1 < e) { p++; cp = (u8)*p++; if (cp == 'u' && p + 4 <= e) { cp = 0; for (int i = 0; i < 4; i++) { char h = *p++; cp = cp * 16 + (u32)(h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } } }
         else if (c < 0x80) { cp = c; p++; }
-        else { int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1; cp = c & (0x3F >> n); p++; for (int i = 0; i < n && p < e; i++) cp = cp << 6 | ((u8)*p++ & 0x3F); }
-        o[k++] = cp < 0x80 ? (char)cp : (cp >= 0xC0 && cp <= 0xFF) ? lat1[cp - 0xC0] : cp == 0x2013 || cp == 0x2014 ? '-' : '?';
+        else cp = utf8_get(&p, e);
+        char t[4]; int m = font_put(cp, t); for (int i = 0; i < m && k < max - 1; i++) o[k++] = t[i];
     }
     o[k] = 0;
 }
@@ -114,9 +114,9 @@ static void search(void) {
     if (!query[0]) return;
     if (!net_cfg.up) { status[0] = 0; cat_(status, "Not online: join Wi-Fi first"); return; }
     status[0] = 0; cat_(status, "Searching..."); ui_draw_now();
-    static char path[300]; static const char hx[] = "0123456789ABCDEF";
+    static char path[300];
     path[0] = 0; cat_(path, "/search?format=jsonv2&limit=8&q="); int k = strlen_(path);
-    for (const char *c = query; *c && k < 280; c++) { u8 v = (u8)*c; if ((v >= 'A' && v <= 'Z') || (v >= 'a' && v <= 'z') || (v >= '0' && v <= '9') || v == '-' || v == '.') path[k++] = (char)v; else if (v == ' ') path[k++] = '+'; else { path[k++] = '%'; path[k++] = hx[v >> 4]; path[k++] = hx[v & 15]; } }
+    for (const char *c = query; *c && k < 280; c++) { u8 v = (u8)*c; if ((v >= 'A' && v <= 'Z') || (v >= 'a' && v <= 'z') || (v >= '0' && v <= '9') || v == '-' || v == '.') path[k++] = (char)v; else if (v == ' ') path[k++] = '+'; else k += font_url(v, path + k); }
     path[k] = 0;
     u8 *b = png_buf(); u32 n = 0;
     int st = http_get("nominatim.openstreetmap.org", 443, path, b, 256 * 1024 - 1, &n, 1, 0);

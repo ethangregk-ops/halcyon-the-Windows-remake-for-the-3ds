@@ -119,7 +119,7 @@ time.sleep(1.0)
 if os.environ.get("POP_SERVE"):                       # serve for the simulator: the test root goes to POP_SERVE
     __import__("shutil").copy(f"{d}/root.der", os.environ["POP_SERVE"]); time.sleep(float(os.environ.get("POP_SECS", "60"))); sh("ip link del htun0"); sys.exit(0)
 def run(*a):
-    return subprocess.run([exe, "pop", "pop.halcyon", "995", *a], capture_output=True, text=True, timeout=120).stdout
+    return subprocess.run([exe, "pop", "pop.halcyon", "995", *a], capture_output=True, text=True, encoding="latin-1", timeout=120).stdout
 checks = []
 def check(n, ok, extra=""): checks.append((n, ok, extra))
 ROOT = f"{d}/root.der"
@@ -130,8 +130,8 @@ items = [l[5:].split("|") for l in out.splitlines() if l.startswith("ITEM ")]
 check("signed in, 6 messages listed newest first", "COUNT 1 6 6" in out and [i[0] for i in items] == ["6", "5", "4", "3", "2", "1"], str([i[0] for i in items]))
 by = {i[0]: i for i in items}
 check("From shortened to the name", by.get("1", ["", ""])[1] == "Ada Lovelace" and by.get("2", ["", ""])[1] == "Bob Q", by.get("2", ["", ""])[1])
-check("=?UTF-8?B?...?= subject decoded", by.get("2", ["", "", ""])[2] == "Cafe menu - today", by.get("2", ["", "", ""])[2])
-check("=?iso-8859-1?Q?...?= name decoded", by.get("3", ["", ""])[1] == "Renee", by.get("3", ["", ""])[1])
+check("=?UTF-8?B?...?= subject decoded", by.get("2", ["", "", ""])[2] == "Caf\xe9 menu - today", by.get("2", ["", "", ""])[2])
+check("=?iso-8859-1?Q?...?= name decoded", by.get("3", ["", ""])[1] == "Ren\xe9e", by.get("3", ["", ""])[1])
 check("folded subject unfolded", by.get("3", ["", "", ""])[2] == "Multipart MIME test", by.get("3", ["", "", ""])[2])
 body = out.split("READ ", 1)[1] if "READ " in out else ""
 check("plain message read, dots unstuffed", body.startswith("1 ") and ".leading dot line" in body and "..leading" not in body and "Subject: Plain hello" in body)
@@ -142,14 +142,14 @@ check("multipart: the base64 text/plain part", "The plain text part.\nSecond lin
 out = run("me@example.com", "s3cret pass", ROOT, "4"); body = out.split("READ ", 1)[1] if "READ " in out else ""
 check("HTML-only message shown as text", "Hello world & friends" in body and "Next line" in body and "<" not in body.split("\n\n", 1)[-1], body[:200].replace("\n", " | "))
 out = run("me@example.com", "s3cret pass", ROOT, "5"); body = out.split("READ ", 1)[1] if "READ " in out else ""
-check("ISO-8859-1 body shown as plain letters", 'A naive cafe "quote".' in body, body[:200].replace("\n", " | "))
-out = subprocess.run([exe, "pop", "pop.halcyon", "995", "me@example.com", "s3cret pass", "/nonexistent"], capture_output=True, text=True, timeout=120).stdout
+check("ISO-8859-1 body shown with its accents", 'A na\xefve caf\xe9 "quote".' in body, body[:200].replace("\n", " | "))
+out = subprocess.run([exe, "pop", "pop.halcyon", "995", "me@example.com", "s3cret pass", "/nonexistent"], capture_output=True, text=True, encoding="latin-1", timeout=120).stdout
 check("untrusted certificate: not connected", "COUNT 0" in out, next((l for l in out.splitlines() if "Secure" in l), ""))
 # Google sign-in
 genv = {"OAUTH_ID": CLIENT, "OAUTH_SECRET": SECRET, "OAUTH_REFRESH": REFRESH}
 def grun(user, env, *a):
     e = dict(os.environ); e.update(env)
-    return subprocess.run([exe, "pop", "pop.halcyon", "995", user, "", ROOT, *a], capture_output=True, text=True, timeout=120, env=e).stdout
+    return subprocess.run([exe, "pop", "pop.halcyon", "995", user, "", ROOT, *a], capture_output=True, text=True, encoding="latin-1", timeout=120, env=e).stdout
 n0 = len(token_posts); out = grun("me@gmail.test", genv, "3")
 check("Google sign-in: token fetched, XOAUTH2 accepted", "COUNT 1 6 6" in out and len(token_posts) == n0 + 1, next((l for l in out.splitlines() if "LOG 0" in l), ""))
 check("Google sign-in: refresh token sent URL-encoded intact", token_posts and token_posts[-1].get("refresh_token") == [REFRESH])
@@ -169,12 +169,12 @@ import hashlib
 att = {l.split()[0] + l.split()[1]: l.split() for l in out.splitlines() if l.startswith("ATT")}
 check("multipart/mixed: text shown, attachments listed", "Here are the photos." in body and "beach.png" in body and "[1]" in body and "[2]" in body and "<p>" not in body, body[:160].replace("\n", " | "))
 check("attachment 1 (base64 PNG) exact", att.get("ATT00", [""] * 5)[2:] == ["beach.png", str(len(PNG)), hashlib.sha1(PNG).hexdigest()], str(att.get("ATT00")))
-check("attachment 2 (filename*=utf-8, 8-bit) exact", att.get("ATT01", [""] * 6)[2:] == ["cafe", "notes.txt", str(len(TXT) - 2), hashlib.sha1(TXT[:-2]).hexdigest()], str(att.get("ATT01")))   # the CRLF before a boundary belongs to the boundary (RFC 2046)
+check("attachment 2 (filename*=utf-8, 8-bit) exact", att.get("ATT01", [""] * 6)[2:] == ["caf\xe9", "notes.txt", str(len(TXT) - 2), hashlib.sha1(TXT[:-2]).hexdigest()], str(att.get("ATT01")))   # the CRLF before a boundary belongs to the boundary (RFC 2046)
 check("attachments fetched again after the memory was reused", att.get("ATT10", [0, 0])[2:] == att.get("ATT00", [1, 1])[2:] and att.get("ATT11", [0, 0])[2:] == att.get("ATT01", [1, 1])[2:])
 msg = next((l[4:] for l in out.splitlines() if l.startswith("MSG ")), "")
 check("for Reply: sender's address, name, Message-ID", msg == "pat@example.com|Pat|Photos|<abc123@example.com>", msg)
 # new-mail peek
-out = subprocess.run([exe, "peek", "pop.halcyon", "995", "me@example.com", "s3cret pass", ROOT], capture_output=True, text=True, timeout=120).stdout
+out = subprocess.run([exe, "peek", "pop.halcyon", "995", "me@example.com", "s3cret pass", ROOT], capture_output=True, text=True, encoding="latin-1", timeout=120).stdout
 check("new-mail peek: newest id and sender", "PEEK 6 uid-6-of-6|Pat|Photos" in out, next((l for l in out.splitlines() if l.startswith("PEEK")), ""))
 check("nothing deleted on the server", not deleted)
 for n, ok, x in checks: print(f"{n:48s} {'PASS' if ok else 'FAIL'}  {x}")

@@ -427,7 +427,7 @@ static void draw_run(const Run *r, int y) {
         int cw = (r->style & ST_BIG) ? 12 : 6, a = hl_off > r->off ? (int)(hl_off - r->off) : 0, b = (int)(hl_off + hl_len - r->off); if (b > r->len) b = r->len;
         gfx_fill(TXT_X + r->x + a * cw, y - 1, (b - a) * cw, (r->style & ST_BIG) ? 20 : 10, RGB(255, 230, 90));
     }
-    for (int k = 0; k < n; k++) { char ch = T[r->off + k]; buf[k] = ch >= 32 && ch < 127 ? ch : ch == '\x07' ? ' ' : '?'; } buf[n] = 0;
+    for (int k = 0; k < n; k++) { char ch = T[r->off + k]; buf[k] = (u8)ch >= 32 ? ch : ch == '\x07' ? ' ' : '?'; } buf[n] = 0;
     int x = TXT_X + r->x, w = n * ((r->style & ST_BIG) ? 12 : 6);
     if (r->style & ST_BIG) { gfx_text2x(x, y, buf, r->col); if (r->style & ST_BOLD) gfx_text2x(x + 1, y, buf, r->col); }
     else { gfx_text(x, y, buf, r->col); if (r->style & ST_BOLD) gfx_text(x + 1, y, buf, r->col); }
@@ -468,7 +468,7 @@ void page_draw(int x, int y, int w, int h) {
         } else if (!pp) {                                   /* still loading (or unavailable): a frame with its description */
             if (pc->h > 10) gfx_rect(x0, y0, pc->w, pc->h, C_SHADOW);
             char t[64]; int n = pc->altn < 60 ? pc->altn : 60; t[0] = '[';
-            for (int k = 0; k < n; k++) { char ch = T[pc->alt + k]; t[1 + k] = ch >= 32 && ch < 127 ? ch : '?'; }
+            for (int k = 0; k < n; k++) { char ch = T[pc->alt + k]; t[1 + k] = (u8)ch >= 32 ? ch : '?'; }
             t[1 + n] = ']'; t[2 + n] = 0;
             if (n) gfx_text(x0 + 2, y0 + (pc->h > 10 ? 2 : 0), t, pc->target ? link_col : C_SHADOW);
         }
@@ -527,8 +527,8 @@ void page_select(u32 a, u32 b) { sl_a = a < b ? a : b; sl_b = a < b ? b : a; }
 int page_selected(void) { return sl_a != sl_b; }
 void page_select_word(u32 at) {                     /* the word around a point */
     u32 a = at, b = at;
-    while (a > 0 && T[a - 1] > ' ' && (u8)T[a - 1] < 127) a--;
-    while (b < TL && T[b] > ' ' && (u8)T[b] < 127) b++;
+    while (a > 0 && (u8)T[a - 1] > ' ') a--;
+    while (b < TL && (u8)T[b] > ' ') b++;
     page_select(a, b);
 }
 u32 page_selection_text(char *out, u32 max) {       /* the selected text in reading order, a line break per line */
@@ -541,7 +541,7 @@ u32 page_selection_text(char *out, u32 max) {       /* the selected text in read
                 u32 o = u->off + i; if (o < sl_a || o >= sl_b) continue;
                 int cx = u->x + (int)i * cw;
                 if (any && cx > end_x + 1 && out[k - 1] != ' ') out[k++] = ' ';   /* spaces are gaps between runs */
-                char ch = T[o]; out[k++] = ch >= 32 && ch < 127 ? ch : ' '; any = 1; end_x = cx + cw;
+                char ch = T[o]; out[k++] = (u8)ch >= 32 ? ch : ' '; any = 1; end_x = cx + cw;
             }
         }
         if (any && k + 2 < max) out[k++] = '\n';

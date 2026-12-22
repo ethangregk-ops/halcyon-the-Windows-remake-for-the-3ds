@@ -18,7 +18,7 @@ typedef struct App {
     void (*scroll)(int dx, int dy);               /* C-stick: move the content (pixels; dy > 0 = further down) */
 } App;
 
-enum { APP_SYSTEM, APP_FILES, APP_READER, APP_ABACUS, APP_SKETCH, APP_SWEEPER, APP_WEB, APP_VIDEO, APP_NETWORK, APP_RECYCLE, APP_MUSIC, APP_SOLITAIRE, APP_PINBALL, APP_RECORDER, APP_CALENDAR, APP_PICTURES, APP_HELP, APP_WELCOME, APP_WEATHER, APP_CAMERA, APP_REVERSI, APP_NEWS, APP_RADIO, APP_PODCASTS, APP_CHESS, APP_WIKI, APP_MAPS, APP_UPDATE, NAPPS };
+enum { APP_SYSTEM, APP_FILES, APP_READER, APP_ABACUS, APP_SKETCH, APP_SWEEPER, APP_WEB, APP_VIDEO, APP_NETWORK, APP_RECYCLE, APP_MUSIC, APP_SOLITAIRE, APP_PINBALL, APP_RECORDER, APP_CALENDAR, APP_PICTURES, APP_HELP, APP_WELCOME, APP_WEATHER, APP_CAMERA, APP_REVERSI, APP_NEWS, APP_RADIO, APP_PODCASTS, APP_CHESS, APP_WIKI, APP_MAPS, APP_UPDATE, APP_THEMES, APP_CHAT, APP_BOOKS, NAPPS };
 #define APP_INBOX APP_READER
 #define APP_NOTES APP_READER
 extern const App *const apps[NAPPS];
@@ -81,19 +81,19 @@ u32  ui_uptime_s(void);
 extern int ui_clock24;
 extern char ui_user[24];
 /* The look (System > Look): indexes into the palettes below, the name, and a picture's path */
-#define LOOK_WALLS 4
+#define LOOK_WALLS 6
 #define LOOK_DESKS 6
 #define LOOK_ACCENTS 8
-#define LOOK_FACES 5
+#define LOOK_FACES 7
 #define LOOK_TEXTS 6
 #define LOOK_LABELS 3
 typedef struct { u8 wall, desk, accent, face, text, label, clock12; char user[24]; char pic[128];
                  char boot[128], shut[128]; u8 startico; char startlbl[12]; u8 post_off, audio; char icons[160]; u8 sol_draw3, sw_level, pin_mute, saver_wait; char saver[48]; u8 welcome_off;
-                 u16 alarm_hm; u8 alarm_on, alarm_daily, bright, rv_level; u8 world[5]; char alarm_radio[36]; u8 ch_level, wiki_lang; u8 upd_off; u32 upd_day; char upd_new[16]; } UiLook;   /* updates: alerts off, the day last looked (yyyymmdd), a newer version seen */   /* world: city numbers, Here first */   /* alarm: minutes after midnight; bright: 0..4 */
+                 u16 alarm_hm; u8 alarm_on, alarm_daily, bright, rv_level; u8 world[5]; char alarm_radio[36]; u8 ch_level, wiki_lang; u8 upd_off; u32 upd_day; char upd_new[16]; u8 style; char theme[32]; u16 col_on, col[10]; } UiLook;   /* style: 0 classic, 1 silver, 2 glass; theme: its folder in /halcyon/themes ("" = built in) */   /* updates: alerts off, the day last looked (yyyymmdd), a newer version seen */   /* world: city numbers, Here first */   /* alarm: minutes after midnight; bright: 0..4 */
 /* screen savers (saver.c) */
 int saver_on(void); void saver_begin(void); void saver_end(void); void saver_draw(void); u32 saver_wait_ms(void);
 int saver_count(void); const char *saver_choice_name(int i); int saver_choice_of(const char *saved); void saver_set_choice(int i); const char *saver_wait_name(void); void saver_scan(void);   /* audio: 0 automatic, 1 speakers, 2 headphones */
-#define HALCYON_VER "1.0.3"
+#define HALCYON_VER "1.1.0"
 void post_run(void);                            /* the hardware check before the startup screen */   /* boot/shut: pictures for those screens */
 void ui_draw_boot(int pct);                     /* the startup screen (default or the chosen picture) */
 const u16 *apps_screen(int shutdown, int fresh); /* the chosen startup/shutdown picture, 400x240, or 0 */
@@ -102,5 +102,6 @@ int  apps_start_icon(int x, int y, int draw);   /* the Start button's icon: 1 if
 void ui_preview_screen(int shutdown);           /* show that screen until a tap or a few seconds pass */
 extern UiLook ui_look;
 extern const char *const look_wall_names[], *const look_desk_names[], *const look_accent_names[], *const look_face_names[], *const look_text_names[], *const look_label_names[];
+void ui_look_palette(int desk, int accent, int face, int text, u16 *o);   /* desk1 desk2 title1 title2 face light shadow dark paper text */
 void ui_look_apply(void);                       /* colours, wallpaper and name from ui_look */
 #endif

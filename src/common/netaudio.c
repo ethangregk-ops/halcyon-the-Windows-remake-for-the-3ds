@@ -8,6 +8,7 @@
 #include "aac.h"
 #include "music.h"
 #include "netaudio.h"
+#include "dsp.h"
 
 #define RING 65536u                                   /* sound ring, frames */
 #define LEAD 22050u                                   /* keep about half a second decoded ahead */
@@ -29,7 +30,7 @@ const char *na_why(void) { return why; }
 int na_live(void) { return live; }
 u32 na_total_ms(void) { return total && kbps ? (u32)((unsigned long long)total * 8 / (u32)kbps) : 0; }
 u32 na_pos_bytes(void) { return played_bytes; }
-static void fail(const char *m) { state = NA_ERROR; { int k = 0; for (; m[k] && k < 159; k++) why[k] = m[k]; why[k] = 0; } if (ring) { plat_stream_stop(); ring = 0; } http_stream_close(); ui_dirty(); }
+static void fail(const char *m) { state = NA_ERROR; { int k = 0; for (; m[k] && k < 159; k++) why[k] = m[k]; why[k] = 0; } if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; } http_stream_close(); ui_dirty(); }
 /* what happened while connecting: shown by Details */
 static char nlog[12288]; static u32 nlog_n; static char cur_host[100];
 const char *na_log(void) { return nlog; }
@@ -48,7 +49,7 @@ static void fail_at(const char *what) {               /* "what" plus the server 
     if (last_err[0]) { cat_(m, ": "); int k = strlen_(m); for (int i = 0; last_err[i] && k < 78; i++) m[k++] = last_err[i]; m[k] = 0; }
     log_add("Stopped: ", m);
     int k = 0; for (; m[k] && k < 159; k++) why[k] = m[k]; why[k] = 0;
-    state = NA_ERROR; if (ring) { plat_stream_stop(); ring = 0; } http_stream_close(); ui_dirty();
+    state = NA_ERROR; if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; } http_stream_close(); ui_dirty();
 }
 static int split(const char *u, char *host, u16 *port, char *path, int *secure) {
     *secure = 0; *port = 80;
@@ -88,7 +89,7 @@ static int open_at(u32 from) {                        /* connect (following redi
     fail("Too many redirections"); return 0;
 }
 void na_stop(void) {
-    if (ring) { plat_stream_stop(); ring = 0; }
+    if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; }
     http_stream_close(); if (state != NA_ERROR) state = NA_OFF; ui_netaudio = 0; ui_dirty();
 }
 void na_step(void);
@@ -138,6 +139,7 @@ static int decode_one(void) {                         /* frames of sound into pc
     return 0;
 }
 static void put(int n) {
+    eq_apply(pcm, n, ch, hz);
     for (int i = 0; i < n; i++) { u32 at = (aw + (u32)i) % RING; if (ch == 2) { ring[at] = pcm[i * 2]; ring[RING + at] = pcm[i * 2 + 1]; } else ring[at] = pcm[i]; }
     aw += (u32)n;
 }
@@ -160,6 +162,7 @@ void na_step(void) {
         if (hz < 8000) { fail("Unusual MP3 (not playable)"); return; }
         if (!ring) { ring = plat_stream_start((u32)hz, ch == 2, RING, volume); if (!ring) { fail("No sound"); return; } aw = az = 0; }
         else aw = az = plat_stream_pos();
+        viz_source(ring, RING, ch == 2, hz); viz_line1[0] = 0; cat_(viz_line1, title); viz_line2[0] = 0; cat_(viz_line2, live ? "Radio" : "Podcast"); viz_art = 0;
         put(n); state = NA_PLAYING; ui_dirty();
     }
     u32 pos = plat_stream_pos(); int guard = 0;
@@ -173,7 +176,7 @@ void na_step(void) {
     while (az < aw + RING / 4) { u32 at = az % RING; ring[at] = 0; if (ch == 2) ring[RING + at] = 0; az++; }
     plat_stream_commit();
     if (pos >= aw) {                                     /* ran dry */
-        if (!http_stream_state() && in_pos >= in_n) { if (ring) { plat_stream_stop(); ring = 0; } state = live ? NA_ERROR : NA_ENDED; if (live) { why[0] = 0; cat_(why, "The station stopped"); } ui_netaudio = 0; ui_dirty(); return; }
+        if (!http_stream_state() && in_pos >= in_n) { if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; } state = live ? NA_ERROR : NA_ENDED; if (live) { why[0] = 0; cat_(why, "The station stopped"); } ui_netaudio = 0; ui_dirty(); return; }
         underruns++; state = NA_BUFFERING; ui_dirty();     /* wait for more, then carry on */
     }
     static u32 last; u32 s = plat_ms() / 1000; if (s != last) { last = s; ui_dirty(); }
@@ -181,7 +184,7 @@ void na_step(void) {
 void na_pause(void) {
     if (state == NA_PLAYING || state == NA_BUFFERING) {
         if (live) { na_stop(); state = NA_PAUSED; return; }   /* a station: stop; Play reconnects */
-        u32 at = played_bytes; if (ring) { plat_stream_stop(); ring = 0; } http_stream_close(); state = NA_PAUSED; played_bytes = at; ui_netaudio = 0; ui_dirty();
+        u32 at = played_bytes; if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; } http_stream_close(); state = NA_PAUSED; played_bytes = at; ui_netaudio = 0; ui_dirty();
     } else if (state == NA_PAUSED) {
         char u[300] = "", t[80] = ""; cat_(u, url); cat_(t, title);
         na_play(u, t, live ? 0 : played_bytes);

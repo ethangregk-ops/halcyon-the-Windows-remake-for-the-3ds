@@ -1,6 +1,7 @@
 /* POP3 over TLS: log in, count, read the headers of the newest messages (TOP n 0), and read one
  * message (RETR n), turned into plain text: headers decoded (=?utf-8?B/Q?...?=), the text part of
  * a multipart message, base64 / quoted-printable undone, HTML reduced to its text. */
+#include "text.h"
 #include "platform.h"
 #include "net.h"
 #include "tls.h"
@@ -165,25 +166,10 @@ static u32 unqp(const char *s, u32 n, char *o, int header) {
     }
     return k;
 }
-static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
-static void latin1(char *s, u32 n) {                     /* ISO-8859-1 / Windows-1252 bytes -> plain letters, in place */
-    for (u32 i = 0; i < n; i++) { u8 c = (u8)s[i]; if (c < 0x80) continue;
-        s[i] = c >= 0xC0 ? latin[c - 0xC0] : c == 0x91 || c == 0x92 ? '\'' : c == 0x93 || c == 0x94 ? '"' : c == 0x96 || c == 0x97 ? '-' : c == 0xA0 ? ' ' : '?'; }
-}
+static void latin1(char *s, u32 n) { latin1_to_font(s, n); }
 static int ieq(const char *a, const char *b, int n);
 static int is_utf8(const char *cs) { for (; *cs; cs++) if (ieq(cs, "utf-8", 5) || ieq(cs, "utf8", 4)) return 1; return 0; }
-static void ascii(char *s) {                              /* UTF-8 -> what the font has: common letters, else '?' */
-    u8 *p = (u8 *)s, *o = (u8 *)s;
-    while (*p) {
-        if (*p < 0x80) { *o++ = *p++; continue; }
-        u32 cp = 0; int n = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC0 ? 1 : 0;
-        cp = *p++ & (0x3F >> n); for (int i = 0; i < n && (*p & 0xC0) == 0x80; i++) cp = cp << 6 | (*p++ & 0x3F);
-        char c = cp == 0x2018 || cp == 0x2019 ? '\'' : cp == 0x201C || cp == 0x201D ? '"' : cp == 0x2013 || cp == 0x2014 ? '-' : cp == 0x2026 ? '.' : cp == 0xA0 ? ' ' :
-                 (cp >= 0xC0 && cp <= 0xFF) ? latin[cp - 0xC0] : '?';
-        *o++ = (u8)c;
-    }
-    *o = 0;
-}
+static void ascii(char *s) { text_to_font(s, (u32)strlen_(s)); }     /* UTF-8 -> what the font has */
 static void decode_words(const char *in, char *out, int max) {   /* =?charset?B?...?= and =?charset?Q?...?= */
     int k = 0;
     for (int i = 0; in[i] && k < max - 1;) {
@@ -258,8 +244,14 @@ static u32 strip_html(char *s, u32 n) {
         if (s[i] == '<') { tag = 1; if (i + 3 < n && (s[i + 1] | 32) == 'b' && (s[i + 2] | 32) == 'r') s[k++] = '\n'; if (i + 2 < n && (s[i + 1] | 32) == 'p') s[k++] = '\n'; continue; }
         if (s[i] == '>') { tag = 0; continue; }
         if (tag) continue;
-        if (s[i] == '&' && i + 5 < n && !mem_cmp(s + i, "&nbsp;", 6)) { s[k++] = ' '; i += 5; continue; }
-        if (s[i] == '&' && i + 4 < n && !mem_cmp(s + i, "&amp;", 5)) { s[k++] = '&'; i += 4; continue; }
+        if (s[i] == '&') {                                    /* &eacute; &#233; &#xE9; -> UTF-8, never longer */
+            u32 e = i + 1; while (e < n && e < i + 10 && s[e] != ';' && (u8)s[e] > ' ') e++;
+            u32 v = 0;
+            if (e < n && s[e] == ';') { if (s[i + 1] == '#') { int hx = (s[i + 2] | 32) == 'x'; for (u32 j = i + 2 + (u32)hx; j < e; j++) v = v * (hx ? 16 : 10) + (u32)(hexv(s[j]) < 0 ? 0 : hexv(s[j])); } else v = html_entity(s + i + 1, (int)(e - i - 1)); }
+            if (v == 0xA0) v = ' ';
+            if (v && v < 0x80) { s[k++] = (char)v; i = e; continue; }
+            if (v) { char t[4]; int m = font_put(v, t); for (int j = 0; j < m; j++) { char u[4]; int q = font_utf8((u8)t[j], u); for (int z = 0; z < q; z++) s[k++] = u[z]; } i = e; continue; }
+        }
         s[k++] = s[i];
     }
     s[k] = 0; return k;
@@ -293,8 +285,8 @@ static u32 body_text(char *msg, u32 n, char *out, u32 max) {
     if (ieq(cte, "base64", 6)) k = unb64(body, bn, out); else if (ieq(cte, "quoted-printable", 16)) k = unqp(body, bn, out, 0);
     else { k = bn < max - 1 ? bn : max - 1; memcpy(out, body, k); }
     if (k >= max) k = max - 1; out[k] = 0;
-    if (ieq(ct, "text/html", 9)) k = strip_html(out, k);
     { char *cs = 0; for (char *p = ct; *p; p++) if (ieq(p, "charset=", 8)) { cs = p + 8; break; } if (cs && !is_utf8(cs)) latin1(out, k); }
+    if (ieq(ct, "text/html", 9)) k = strip_html(out, k);
     ascii(out); return (u32)strlen_(out);
 }
 static void raw_keep(int num, const char *raw, u32 n); static void msg_fill(int num, const char *raw, u32 n, u32 hb);

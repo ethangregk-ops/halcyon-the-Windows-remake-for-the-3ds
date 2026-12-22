@@ -43,6 +43,7 @@ static u32 last_click_ms, now, boot_ms, last_sec = 0xffffffff;
 static int last_click_x, last_click_y;
 static u16 *wallpaper;
 static int speed_mul = 2;
+static void fmt_time(char *o);
 static u16 tcol1 = C_TITLE1, tcol2 = C_TITLE2;
 static RtcTime rtc;
 int ui_clock24 = 1;
@@ -138,7 +139,7 @@ void ui_close(int a) { if (a >= 0 && a < NAPPS && win[a].open) close_win(a); }
 /* ---- wallpaper: calm horizon at dusk (original artwork, procedural) ---- */
 /* ---- the look (System > Look): palettes ---- */
 UiLook ui_look = { 0, 0, 0, 0, 0, 0, 0, "Guest", "", .alarm_hm = 7 * 60, .alarm_daily = 1, .bright = 2, .rv_level = 1, .world = { 7, 11, 12, 24, 26 } };
-const char *const look_wall_names[LOOK_WALLS] = { "Horizon", "Plain", "Grid", "Picture" };
+const char *const look_wall_names[LOOK_WALLS] = { "Horizon", "Plain", "Grid", "Picture", "Violet sky", "Daylight" };
 const char *const look_desk_names[LOOK_DESKS] = { "Indigo", "Teal", "Black", "Forest", "Wine", "Grey" };
 static const u16 desk_c[LOOK_DESKS][2] = { { RGB(38,52,84), RGB(46,64,100) }, { RGB(0,128,128), RGB(0,110,110) }, { RGB(0,0,0), RGB(30,30,30) },
     { RGB(30,70,40), RGB(40,90,52) }, { RGB(90,24,40), RGB(110,36,54) }, { RGB(110,110,116), RGB(126,126,132) } };
@@ -146,13 +147,15 @@ const char *const look_accent_names[LOOK_ACCENTS] = { "Ember", "Jade", "Plum", "
 static const u16 accent_c[LOOK_ACCENTS][2] = { { RGB(196,92,36), RGB(236,170,64) }, { RGB(30,110,90), RGB(90,190,140) },
     { RGB(96,48,120), RGB(176,110,190) }, { RGB(40,70,140), RGB(110,160,220) }, { RGB(170,46,90), RGB(236,128,164) },
     { RGB(160,110,20), RGB(232,196,80) }, { RGB(56,56,66), RGB(140,140,152) }, { RGB(0,0,128), RGB(16,132,208) } };
-const char *const look_face_names[LOOK_FACES] = { "Sand", "Classic grey", "Slate", "Mint", "Night" };
+const char *const look_face_names[LOOK_FACES] = { "Sand", "Classic grey", "Slate", "Mint", "Night", "Silver", "Frost" };
 static const u16 face_c[LOOK_FACES][5] = {                 /* face, light, shadow, dark, paper */
     { RGB(216,203,176), RGB(246,238,220), RGB(134,118,92), RGB(54,44,32), RGB(255,252,244) },
     { RGB(192,192,192), RGB(255,255,255), RGB(128,128,128), RGB(0,0,0), RGB(255,255,255) },
     { RGB(170,182,198), RGB(230,236,246), RGB(96,106,124), RGB(30,36,48), RGB(248,250,255) },
     { RGB(184,214,192), RGB(232,246,236), RGB(104,140,114), RGB(28,52,36), RGB(250,255,250) },
-    { RGB(62,64,74), RGB(112,114,126), RGB(34,34,40), RGB(10,10,14), RGB(40,42,48) } };
+    { RGB(62,64,74), RGB(112,114,126), RGB(34,34,40), RGB(10,10,14), RGB(40,42,48) },
+    { RGB(236,236,238), RGB(255,255,255), RGB(160,160,166), RGB(70,70,76), RGB(255,255,255) },
+    { RGB(240,242,246), RGB(255,255,255), RGB(158,166,178), RGB(60,70,84), RGB(255,255,255) } };
 const char *const look_text_names[LOOK_TEXTS] = { "Brown", "Black", "Navy", "Green", "White", "Amber" };
 static const u16 text_c[LOOK_TEXTS] = { RGB(30,24,18), RGB(0,0,0), RGB(20,30,100), RGB(20,90,40), RGB(240,240,240), RGB(250,200,110) };
 const char *const look_label_names[LOOK_LABELS] = { "White", "Black", "Yellow" };
@@ -176,6 +179,31 @@ static void wall_depth(int style) {
     }
     if (style == 0) for (int i = 0; i < 30; i++) wall_z[((i * 53) % 110) * 400 + (i * 131) % 400] = -100;   /* stars: farthest */
 }
+/* the themes' own skies: ribbons of light, drawn with a fine dither so the colours blend smoothly */
+static int wave(int a) { a &= 255; int s = a < 128 ? 1 : -1; a &= 127; return s * (a * (128 - a)) >> 6; }      /* a sine, near enough: -64..64 */
+static void sky(int day) {
+    static const u8 bay[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) {
+        int r, g, b, Y = y > 239 ? 239 + (y - 239) / 3 : y;
+        if (!day) {                                                   /* violet dusk, brighter low down */
+            int t = Y; r = 26 + t * 150 / 320; g = 10 + t * 50 / 320; b = 62 + t * 96 / 320;
+            for (int k = 0; k < 3; k++) {
+                int c = 70 + k * 46 + wave(x * (3 + k) / 5 + k * 90) / 3 + wave(x * 2 + k * 40) / 9, d = Y - c, l = d < 0 ? 40 + d * 40 / (44 + k * 10) : 40 - d * 5;
+                if (l > 0) { r += l * (k == 1 ? 3 : 2); g += l * (k == 2 ? 2 : 1); b += l * 3; }
+            }
+        } else {                                                      /* a clear blue, lit from the middle */
+            int dx = (x - 200) / 2, dy = (Y - 130), d = (dx * dx + dy * dy) / 70; if (d > 255) d = 255;
+            r = 104 - d * 94 / 255; g = 190 - d * 128 / 255; b = 238 - d * 96 / 255;
+            for (int k = 0; k < 4; k++) {
+                int c = 250 - x * (3 + k) / 9 + wave(x * 3 / 5 + k * 34) / 2 - k * 12, e = Y - c, l = e < 0 ? 26 + e : 26 - e * 6;
+                if (l > 0) { r += l; g += l * 6 / 5; b += l / 2; }
+            }
+        }
+        int q = bay[y & 3][x & 3]; r += q / 2; g += q / 4; b += q / 2; if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+        gfx_fb[y * VW + x] = RGB(r, g, b);
+    }
+    if (!day) for (int i = 0; i < 70; i++) { int sx = (i * 131) % 400, sy = (i * 71) % 150; gfx_tint(sx, sy, 1, 1, C_WHITE, 10 + i % 20); if (i % 9 == 0) { gfx_tint(sx - 1, sy, 3, 1, C_WHITE, 8); gfx_tint(sx, sy - 1, 1, 3, C_WHITE, 8); } }
+}
 static void build_wallpaper(void) {
     u16 *save = gfx_fb; gfx_fb = wallpaper; gfx_noclip();
     int style = ui_look.wall;
@@ -187,6 +215,7 @@ static void build_wallpaper(void) {
         else style = 1;
     }
     if (style == 3) {}
+    else if (style >= 4) sky(style == 5);
     else if (style == 1) { gfx_fill(0, 0, VW, VH, desk1); }
     else if (style == 2) {
         gfx_fill(0, 0, VW, VH, desk1);
@@ -216,18 +245,25 @@ static void build_wallpaper(void) {
     gfx_fb = save;
 }
 
+void ui_look_palette(int desk, int accent, int face, int text, u16 *o) {
+    o[0] = desk_c[desk][0]; o[1] = desk_c[desk][1]; o[2] = accent_c[accent][0]; o[3] = accent_c[accent][1];
+    for (int i = 0; i < 5; i++) o[4 + i] = face_c[face][i];
+    o[9] = face == 4 && text <= 3 ? RGB(236,236,240) : text_c[text];            /* dark windows need light text */
+}
 void ui_look_apply(void) {
     plat_audio_out(ui_look.audio);
     desk_from_look();
     UiLook *L = &ui_look;
     if (L->wall >= LOOK_WALLS) L->wall = 0; if (L->desk >= LOOK_DESKS) L->desk = 0; if (L->accent >= LOOK_ACCENTS) L->accent = 0;
     if (L->face >= LOOK_FACES) L->face = 0; if (L->text >= LOOK_TEXTS) L->text = 0; if (L->label >= LOOK_LABELS) L->label = 0;
-    desk1 = desk_c[L->desk][0]; desk2 = desk_c[L->desk][1];
-    tcol1 = accent_c[L->accent][0]; tcol2 = accent_c[L->accent][1]; g_sel = tcol1;
-    g_face = face_c[L->face][0]; g_light = face_c[L->face][1]; g_shadow = face_c[L->face][2]; g_dark = face_c[L->face][3]; g_paper = face_c[L->face][4];
-    g_text = text_c[L->text];
-    if (L->face == 4 && L->text <= 3) g_text = RGB(236,236,240);            /* dark windows need light text */
+    u16 pal[10]; ui_look_palette(L->desk, L->accent, L->face, L->text, pal);
+    for (int k = 0; k < 10; k++) if (L->col_on >> k & 1) pal[k] = L->col[k];
+    desk1 = pal[0]; desk2 = pal[1]; tcol1 = pal[2]; tcol2 = pal[3]; g_sel = tcol1;
+    g_face = pal[4]; g_light = pal[5]; g_shadow = pal[6]; g_dark = pal[7]; g_paper = pal[8]; g_text = pal[9];
     lab_fg = label_c[L->label][0]; lab_bg = label_c[L->label][1];
+    if (L->style > 2) L->style = 0; g_style = L->style;
+    if (g_style == 1) { g_sel = L->accent == 6 && !(L->col_on & 12) ? RGB(56,112,206) : tcol1; if (L->accent == 6 && !(L->col_on & 12)) { tcol1 = RGB(74,120,196); tcol2 = RGB(120,168,232); } }
+    if (g_style == 2) { g_sel = gfx_mix(tcol2, RGB(60,150,240), 10); }
     ui_clock24 = !L->clock12;
     int i = 0; while (L->user[i] && i < 23) { ui_user[i] = L->user[i]; i++; } ui_user[i] = 0; if (!i) { ui_user[0] = 'G'; ui_user[1] = 'u'; ui_user[2] = 'e'; ui_user[3] = 's'; ui_user[4] = 't'; ui_user[5] = 0; }
     build_wallpaper();
@@ -266,19 +302,26 @@ static u32 last_input;                        /* the last button, tap or Circle 
 static int kb_open;
 u32 ui_last_input_ms(void) { return last_input; }
 int ui_quiet(u32 ms) { return plat_ms() - last_input >= ms && !kb_open && !dlg_open && !ui_full; }   /* nothing touched for ms, no keyboard, dialog or full-screen game */
-static void close_btn(int a, int *x, int *y) { *x = win[a].x + win_w(a) - 3 - 13; *y = win[a].y + 5; }
-static void max_btn(int a, int *x, int *y) { *x = win[a].x + win_w(a) - 3 - 26; *y = win[a].y + 5; }
-static void min_btn(int a, int *x, int *y) { *x = win[a].x + win_w(a) - 3 - 39; *y = win[a].y + 5; }
+/* the title bar's buttons, where each style puts them: k = 1 close, 2 minimise, 3 maximise */
+typedef struct { int x, y, w, h; } Box;
+static Box win_btn(int a, int k) {
+    int x = win[a].x, y = win[a].y, r = x + win_w(a); Box b;
+    if (g_style == 1) { b.x = x + (k == 1 ? 5 : k == 2 ? 18 : 31); b.y = y + 3; b.w = 12; b.h = 12; }
+    else if (g_style == 2) { b.x = k == 1 ? r - 29 : k == 3 ? r - 44 : r - 59; b.y = y + 1; b.w = k == 1 ? 25 : 15; b.h = 12; }
+    else { b.x = r - 3 - (k == 1 ? 13 : k == 3 ? 26 : 39); b.y = y + 5; b.w = 11; b.h = 9; }
+    return b;
+}
+static int on_btn(int a, int k, int x, int y) { Box b = win_btn(a, k); return in(x, y, b.x, b.y, b.w, b.h); }
 
 /* the desktop's icons: your choice (SELECT adds or removes them), kept in LOOK.CFG as icons= */
 static const char *const app_key[NAPPS] = { "system", "files", "inbox", "abacus", "sketch", "sweeper", "web", "video",
-                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts" };
+                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books" };
 static const int desk_default[] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 static int desk_apps[NAPPS + 1] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 #define DESK_ROWS 4                        /* icons per column on the desktop */
 #define DESK_DX 64
 #define DESK_DY 57
-static void desk_pos(int k, int *ix, int *iy) { *ix = 6 + (k / DESK_ROWS) * DESK_DX; *iy = 6 + (k % DESK_ROWS) * DESK_DY; }
+static void desk_pos(int k, int *ix, int *iy) { *ix = 6 + (k / DESK_ROWS) * DESK_DX; *iy = g_style == 1 ? 14 + (k % DESK_ROWS) * 55 : 6 + (k % DESK_ROWS) * DESK_DY; }
 static void desk_from_look(void) {           /* icons= "system,network,..." (empty: the usual set) */
     const char *p = ui_look.icons; int n = 0;
     if (!p[0]) { for (; desk_default[n] >= 0; n++) desk_apps[n] = desk_default[n]; desk_apps[n] = -1; return; }
@@ -319,7 +362,7 @@ static void desk_toggle(int a) {
 static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
 #define NMENU 13
 static const char *const folder_name[3] = { "Accessories", "Entertainment", "Games" };
-static const int folder_items[3][9] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
+static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
 static int sub_open = -1, sub_hot = -1, menu_pick;     /* pick: the next tap puts a program on (or off) the desktop */
 #define SUB_W 124
 static int menu_h(void) { int h = 6; for (int i = 0; i < NMENU; i++) h += menu_items[i] < 0 ? 6 : ITEM_H; return h; }
@@ -334,7 +377,7 @@ static int menu_hit(int x, int y) {
     }
     return -1;
 }
-static int sub_n(int f) { int n = 0; while (n < 8 && folder_items[f][n] >= 0) n++; return n; }
+static int sub_n(int f) { int n = 0; while (n < 11 && folder_items[f][n] >= 0) n++; return n; }
 static void sub_rect(int *x, int *y, int *w, int *h) {
     int my = menu_y() + 3;
     for (int i = 0; i < NMENU; i++) { if (menu_items[i] == 200 + sub_open) break; my += menu_items[i] < 0 ? 6 : ITEM_H; }
@@ -360,10 +403,20 @@ static int menu_hot_app(void) {                 /* the program the pointer is on
     return -1;
 }
 /* task buttons */
-static int task_list(int *list) { int n = 0; for (int a = 0; a < NAPPS; a++) if (win[a].open) list[n++] = a; return n; }
+static int task_list(int *list) {
+    int n = 0;
+    if (g_style == 1) {                                  /* the dock: favourites first, open or not, then what else is open */
+        static const u8 fav[5] = { APP_FILES, APP_INBOX, APP_WEB, APP_MUSIC, APP_THEMES };
+        for (int i = 0; i < 5; i++) list[n++] = fav[i];
+        for (int a = 0; a < NAPPS; a++) { int f = 0; for (int i = 0; i < 5; i++) f |= fav[i] == a; if (win[a].open && !f) list[n++] = a; }
+        return n;
+    }
+    for (int a = 0; a < NAPPS; a++) if (win[a].open) list[n++] = a;
+    return n;
+}
 static const char *start_label(void) { return ui_look.startlbl[0] ? ui_look.startlbl : "Start"; }
-static int start_w(void) { int w = (apps_start_icon(0, 0, 0) ? 22 : 8) + gfx_textw(start_label()) + 6; return w < 54 ? 54 : w > 100 ? 100 : w; }
-static int task_w(int n) { int avail = BOT_W - (start_w() + 4) - TRAY_W - 2 - 4; int w = n ? avail / n : 0; return w > 64 ? 64 : w; }
+static int start_w(void) { if (g_style) return 24; int w = (apps_start_icon(0, 0, 0) ? 22 : 8) + gfx_textw(start_label()) + 6; return w < 54 ? 54 : w > 100 ? 100 : w; }
+static int task_w(int n) { int avail = BOT_W - (start_w() + 4) - TRAY_W - 2 - 4; int w = n ? avail / n : 0, most = g_style == 1 ? 22 : 64; return w > most ? most : w; }
 
 #define DLG_W 200
 #define DLG_H 74
@@ -472,11 +525,12 @@ static void kb_type(int k) {
     else if (k == 112) { for (u32 i = 0; i < clip_n && n < kb_max; i++) { char c = clip[i]; if (c == '\n' || c == '\r') { if (n && kb_buf[n - 1] == ' ') continue; c = ' '; } if ((u8)c < 32) continue; kb_buf[n++] = c; } kb_buf[n] = 0; }   /* Paste: one line */
     sound_play(SND_CLICK);
 }
+static void frame(int x, int y, int w, int h, int active, int round);
 static void draw_keyboard(void) {
+    if (g_style) gfx_tint(BOT_X0, BOT_Y0, BOT_W, VH - BOT_Y0, C_BLACK, 13); else
     for (int y = BOT_Y0; y < VH; y++) for (int x = BOT_X0 + (y & 1); x < BOT_X0 + BOT_W; x += 2) gfx_fb[y * VW + x] = C_BLACK;
-    gfx_fill(KB_X, KB_Y, KB_W, KB_H, C_FACE); gfx_bevel(KB_X, KB_Y, KB_W, KB_H, 0);
-    gfx_hgrad(KB_X + 3, KB_Y + 3, KB_W - 6, TITLE_H, tcol1, tcol2);
-    gfx_clip(KB_X + 3, KB_Y + 3, KB_W - (clip_n ? 112 : 64), TITLE_H); gfx_text(KB_X + 7, KB_Y + 6, kb_title, C_WHITE); gfx_noclip();
+    frame(KB_X, KB_Y, KB_W, KB_H, 1, 1);
+    gfx_clip(KB_X + 3, KB_Y + 3, KB_W - (clip_n ? 112 : 64), TITLE_H); gfx_text(KB_X + 7, KB_Y + 5 + !g_style, kb_title, !g_style || g_text > 0xC000 ? C_WHITE : RGB(20,26,40)); gfx_noclip();
     gfx_button(KB_X + KB_W - 58, KB_Y + 3, 54, 13, kb_hot == 110, kb_live ? "Done" : "Cancel");
     if (clip_n) gfx_button(KB_X + KB_W - 106, KB_Y + 3, 46, 13, kb_hot == 112, "Paste");
     /* text field */
@@ -555,6 +609,7 @@ static void press(int x, int y, int btn) {
         for (int i = 0; i < n; i++)
             if (in(x, y, BOT_X0 + start_w() + 6 + i * w, TB_Y + 2, w - 2, TB_H - 4)) {
                 int a = list[i];
+                if (!win[a].open) { ui_open(a, -1); return; }   /* a favourite in the dock */
                 if (a == top_app() && !win[a].min) { win[a].min = 1; sound_play(SND_MINIMIZE); } else raise(a);
                 return;
             }
@@ -565,10 +620,7 @@ static void press(int x, int y, int btn) {
         int a = zorder[i]; if (win[a].min) continue;
         if (!in(x, y, win[a].x, win[a].y, win_w(a), win_h(a))) continue;
         raise(a);
-        int bx, by;
-        close_btn(a, &bx, &by); if (btn == 0 && in(x, y, bx, by, 11, 9)) { press_btn = a * 4 + 1; return; }
-        min_btn(a, &bx, &by);   if (btn == 0 && in(x, y, bx, by, 11, 9)) { press_btn = a * 4 + 2; return; }
-        max_btn(a, &bx, &by);   if (btn == 0 && in(x, y, bx, by, 11, 9)) { press_btn = a * 4 + 3; return; }
+        if (btn == 0) for (int k = 1; k <= 3; k++) if (on_btn(a, k, x, y)) { press_btn = a * 4 + k; return; }
         if (btn == 0 && grip_at(a, x, y)) { size_win = a; size_dx = win[a].x + win_w(a) - x; size_dy = win[a].y + win_h(a) - y; return; }
         if (btn == 0 && in(x, y, win[a].x + 3, win[a].y + 3, win_w(a) - 6, TITLE_H)) {
             if (dbl) { toggle_max(a); dirty = 1; return; }           /* double-tap the title bar: maximise / restore */
@@ -598,10 +650,8 @@ static void release(int x, int y) {
         dlg_hot = -1; dirty = 1;
     }
     if (press_btn >= 0) {
-        int a = press_btn / 4, k = press_btn % 4, bx, by;
-        if (k == 1) { close_btn(a, &bx, &by); if (in(x, y, bx, by, 11, 9)) close_win(a); }
-        else if (k == 3) { max_btn(a, &bx, &by); if (in(x, y, bx, by, 11, 9)) toggle_max(a); }
-        else { min_btn(a, &bx, &by); if (in(x, y, bx, by, 11, 9)) { win[a].min = 1; sound_play(SND_MINIMIZE); } }
+        int a = press_btn / 4, k = press_btn % 4;
+        if (on_btn(a, k, x, y)) { if (k == 1) close_win(a); else if (k == 3) toggle_max(a); else { win[a].min = 1; sound_play(SND_MINIMIZE); } }
         press_btn = -1; dirty = 1;
     }
     if (capture >= 0 && apps[capture]->release) { apps[capture]->release(); dirty = 1; }
@@ -720,6 +770,8 @@ int ui_step(const Input *inp, u32 now_ms) {
     if (ui_media) ui_media();
     if (ui_music) ui_music();
     { extern void (*ui_netaudio)(void); if (ui_netaudio) ui_netaudio(); }   /* Radio, Podcasts */
+    { void chat_step(void); chat_step(); }
+    { void viz_step(void); viz_step(); }                              /* the visualizations, while something plays */
     if (ui_media_extra) ui_media_extra();
     if (ui_full && !kb_open && !dlg_open) {  /* full-screen program: it gets the input */
         u32 fh = inp->held | (inp->touch ? BTN_A : 0), fd = fh & ~prev, fu = prev & ~fh;
@@ -873,7 +925,7 @@ static void icon2x(int x, int y, const char *const *art) {
 /* an app's icon: a picture from /halcyon/icons when there is one, else its drawing */
 static void app_icon(int a, int x, int y, int big) {
     const u16 *p = apps_icon_pic(a);
-    if (!p) { if (big) icon2x(x, y, apps_icon_art(a)); else gfx_icon(x, y, apps_icon_art(a)); return; }
+    if (!p) { if (big && g_style) gfx_icon_smooth(x, y, apps_icon_art(a)); else if (big) icon2x(x, y, apps_icon_art(a)); else gfx_icon(x, y, apps_icon_art(a)); return; }
     if (big) { for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) { u16 c = p[j * 32 + i]; if (c != ICON_CLEAR) gfx_pixel(x + i, y + j, c); } return; }
     for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) {          /* 2x2 average for the small size */
         int r = 0, g = 0, b = 0, n = 0;
@@ -901,27 +953,116 @@ static void draw_desktop_icons(void) {
         desk_label(ix + 26, iy + 35, apps[a]->name, sel_icon == a);
     }
 }
-static void draw_window(int a, int active) {
-    int x = win[a].x, y = win[a].y, w = win_w(a), h = win_h(a), bx, by;
-    gfx_fill(x, y, w, h, C_FACE);
-    gfx_bevel(x, y, w, h, 0);
-    if (active) gfx_hgrad(x + 3, y + 3, w - 6, TITLE_H, tcol1, tcol2);
-    else gfx_hgrad(x + 3, y + 3, w - 6, TITLE_H, C_ITITLE1, C_ITITLE2);
-    gfx_clip(x + 3, y + 3, w - 48, TITLE_H);
-    app_icon(a, x + 4, y + 1, 0);
-    gfx_text(x + 22, y + 6, win[a].title, active ? C_WHITE : C_FACE);
+/* ---- window frames, one per style ---- */
+#define FRAME_T (TITLE_H + 4)                                    /* the title bar with its edge */
+static const u8 round_in[4] = { 4, 2, 1, 1 };                    /* how far each corner row is cut in */
+static u16 corner_px[32];
+static void corners(int put, int x, int y, int w, int h, int bottom, u16 edge) {   /* keep what's behind the corners; put it back */
+    int n = 0;
+    for (int e = 0; e < (bottom ? 2 : 1); e++) for (int j = 0; j < 4; j++) for (int side = 0; side < 2; side++) {
+        int py = e ? y + h - 1 - j : y + j;
+        for (int i = 0; i < round_in[j]; i++, n++) {
+            int px = side ? x + w - 1 - i : x + i; if (px < 0 || px >= VW || py < 0 || py >= VH) continue;
+            if (put) gfx_fb[py * VW + px] = corner_px[n]; else corner_px[n] = gfx_fb[py * VW + px];
+        }
+        if (put) { gfx_pixel(side ? x + w - 1 - round_in[j] : x + round_in[j], py, edge); if (!j) gfx_pixel(side ? x + w - 4 : x + 3, e ? py - 1 : py + 1, edge); }
+    }
+}
+static void shadow(int x, int y, int w, int h, int strong) {     /* soft, falling downwards */
+    static const u8 k[6] = { 11, 8, 6, 4, 2, 1 };
+    for (int d = 0; d < 6; d++) { int a = strong ? k[d] : k[d] / 2, X = x - d - 1, Y = y - d + 1, W = w + 2 * d + 2, H = h + 2 * d; if (!a) continue;
+        gfx_tint(X + 2, Y, W - 4, 1, C_BLACK, a); gfx_tint(X + 2, Y + H, W - 4, 1, C_BLACK, a); gfx_tint(X, Y + 2, 1, H - 3, C_BLACK, a); gfx_tint(X + W - 1, Y + 2, 1, H - 3, C_BLACK, a); }
+}
+static void glass(int x, int y, int w, int h, u16 c, int k) {    /* what's behind, frosted and coloured, with a shine across it */
+    gfx_blur(x, y, w, h, 4); gfx_tint(x, y, w, h, c, k);
+    for (int j = 0; j < h / 2; j++) gfx_tint(x, y + j, w, 1, C_WHITE, 11 - j * 7 / (h / 2 + 1));
+    for (int j = 0; j < h; j++) { gfx_tint(x + 34 + h - j, y + j, 26, 1, C_WHITE, 4); gfx_tint(x + 70 + h - j, y + j, 9, 1, C_WHITE, 4); if (w > 200) gfx_tint(x + w - 90 + h - j, y + j, 18, 1, C_WHITE, 4); }
+}
+static u16 glass_c(void) { return gfx_mix(tcol2, tcol1, 10); }
+static void frame(int x, int y, int w, int h, int active, int round) {   /* everything but the title and the buttons */
+    if (!g_style) {
+        gfx_fill(x, y, w, h, C_FACE); gfx_bevel(x, y, w, h, 0);
+        if (active) gfx_hgrad(x + 3, y + 3, w - 6, TITLE_H, tcol1, tcol2); else gfx_hgrad(x + 3, y + 3, w - 6, TITLE_H, C_ITITLE1, C_ITITLE2);
+        return;
+    }
+    if (round) { shadow(x, y, w, h, active); corners(0, x, y, w, h, g_style == 2, 0); }
+    int night = g_text > 0xC000;
+    if (g_style == 1) {
+        gfx_fill(x, y + FRAME_T, w, h - FRAME_T, C_FACE);
+        if (night) gfx_vgrad(x, y, w, FRAME_T, active ? RGB(104,106,116) : RGB(76,78,86), active ? RGB(62,64,72) : RGB(60,62,68));
+        else gfx_vgrad(x, y, w, FRAME_T, active ? RGB(222,222,224) : RGB(246,246,246), active ? RGB(170,170,174) : RGB(226,226,228));
+        u16 e = active ? RGB(104,104,110) : RGB(160,160,166); gfx_hline(x, y + 1, w, night ? RGB(140,142,152) : C_WHITE); gfx_hline(x, y + FRAME_T - 1, w, e); gfx_rect(x, y, w, h, e);
+        if (round) corners(1, x, y, w, h, 0, e);
+    } else {
+        u16 gc = glass_c(); int k = active ? 15 : 9;
+        gfx_clip(x, y, w, h);
+        glass(x, y, w, FRAME_T, gc, k);
+        gfx_noclip();
+        gfx_tint(x, y + FRAME_T, 3, h - FRAME_T, gc, 20); gfx_tint(x + w - 3, y + FRAME_T, 3, h - FRAME_T, gc, 20); gfx_tint(x + 3, y + h - 3, w - 6, 3, gc, 20);
+        gfx_fill(x + 3, y + FRAME_T, w - 6, h - FRAME_T - 3, C_FACE);
+        u16 e = active ? RGB(28,40,58) : RGB(90,100,116);
+        gfx_rect(x, y, w, h, e); gfx_tint(x + 1, y + 1, w - 2, 1, C_WHITE, 24); gfx_tint(x + 1, y + 2, 1, h - 3, C_WHITE, 16); gfx_tint(x + w - 2, y + 2, 1, h - 3, C_WHITE, 16);
+        if (round) corners(1, x, y, w, h, 1, e);
+    }
+}
+static void title_text(int x, int y, int w, const char *t, int active, int a) {   /* a: the program's icon, -1 none; w: the room for both */
+    int tw = gfx_textw(t), ic = a >= 0 ? 18 : 0;
+    if (g_style == 1) {                                        /* in the middle, pressed into the metal */
+        int tx = x + (w - tw - ic) / 2; if (tx < x + 46) tx = x + 46; gfx_clip(x + 45, y, w - 48, FRAME_T);
+        if (a >= 0) app_icon(a, tx, y, 0); tx += ic; int night = g_text > 0xC000;
+        gfx_text(tx, y + 6, t, night ? RGB(30,30,34) : RGB(250,250,250)); gfx_text(tx, y + 5, t, night ? (active ? C_WHITE : RGB(170,172,180)) : active ? RGB(40,40,46) : RGB(130,130,138));
+    } else {
+        gfx_clip(x + 3, y + 1, w - (g_style ? 64 : 48), g_style ? FRAME_T : TITLE_H + 2);
+        if (a >= 0) app_icon(a, x + 4, y + 1, 0); int tx = x + 4 + ic;
+        if (g_style == 2) { for (int d = 0; d < 4; d++) gfx_tint(tx - 5 + d, y + 3 + (d > 1), tw + 10 - 2 * d, 12 - 2 * (d > 1), C_WHITE, active ? 7 : 4);   /* the glow */
+                            gfx_text(tx, y + 5, t, active ? RGB(10,16,30) : RGB(60,68,84)); }
+        else gfx_text(tx, y + 6, t, active ? C_WHITE : C_FACE);
+    }
     gfx_noclip();
-    close_btn(a, &bx, &by);
-    gfx_button(bx, by, 11, 9, press_btn == a * 4 + 1, 0);
-    gfx_line(bx + 3, by + 2, bx + 7, by + 6, C_TEXT); gfx_line(bx + 7, by + 2, bx + 3, by + 6, C_TEXT);
-    max_btn(a, &bx, &by);
-    gfx_button(bx, by, 11, 9, press_btn == a * 4 + 3, 0);
-    if (!win[a].max) { gfx_rect(bx + 2, by + 1, 7, 6, C_TEXT); gfx_hline(bx + 2, by + 2, 7, C_TEXT); }   /* maximise: one box */
-    else { gfx_rect(bx + 4, by + 1, 5, 4, C_TEXT); gfx_hline(bx + 4, by + 2, 5, C_TEXT);               /* restore: two boxes */
-           gfx_fill(bx + 2, by + 3, 5, 4, C_FACE); gfx_rect(bx + 2, by + 3, 5, 4, C_TEXT); gfx_hline(bx + 2, by + 4, 5, C_TEXT); }
-    min_btn(a, &bx, &by);
-    gfx_button(bx, by, 11, 9, press_btn == a * 4 + 2, 0);
-    gfx_hline(bx + 3, by + 6, 5, C_TEXT);
+}
+static void win_button(int a, int k, int active) {
+    Box b = win_btn(a, k); int down = press_btn == a * 4 + k, x = b.x, y = b.y;
+    if (g_style == 1) {                                        /* three drops of glass */
+        static const u16 c[4] = { 0, RGB(236,88,76), RGB(242,184,60), RGB(98,190,76) };
+        u16 col = active ? c[k] : RGB(196,196,200); if (down) col = gfx_mix(col, C_BLACK, 9);
+        gfx_disc(x + 5, y + 5, 5, gfx_mix(col, C_BLACK, 13)); gfx_disc(x + 5, y + 5, 4, col); gfx_tint(x + 3, y + 7, 5, 2, C_WHITE, 12); gfx_tint(x + 3, y + 2, 5, 2, C_WHITE, 22);
+        if (down) { u16 m = gfx_mix(col, C_BLACK, 22); gfx_hline(x + 3, y + 5, 5, m); if (k == 3) gfx_vline(x + 5, y + 3, 5, m); if (k == 1) { gfx_line(x + 3, y + 3, x + 7, y + 7, m); gfx_line(x + 7, y + 3, x + 3, y + 7, m); } }
+        return;
+    }
+    if (g_style == 2) {
+        u16 t = k == 1 && active ? RGB(214,74,54) : gfx_mix(glass_c(), C_WHITE, 14); if (down) t = gfx_mix(t, C_BLACK, 9);
+        gfx_vgrad(x, y, b.w, 6, gfx_mix(t, C_WHITE, 20), gfx_mix(t, C_WHITE, 8)); gfx_vgrad(x, y + 6, b.w, 6, gfx_mix(t, C_BLACK, 6), gfx_mix(t, C_WHITE, 6));
+        gfx_vline(x - 1, y, 11, RGB(50,60,78)); gfx_hline(x, y + 12, b.w - (k == 1), RGB(50,60,78)); if (k == 1) gfx_vline(x + b.w - 1, y, 11, RGB(50,60,78));
+        int mx = x + b.w / 2 - 3, my = y + 2; u16 o = RGB(40,46,60);
+        for (int p = 1; p >= 0; p--) { u16 c = p ? o : C_WHITE; int X = mx + p, Y = my + p;
+            if (k == 1) for (int d = 0; d < 2; d++) { gfx_line(X + d, Y, X + 6 + d, Y + 6, c); gfx_line(X + 6 + d, Y, X + d, Y + 6, c); }
+            else if (k == 2) gfx_fill(X, Y + 5, 7, 2, c);
+            else if (!win[a].max) { gfx_rect(X, Y, 7, 7, c); gfx_hline(X, Y + 1, 7, c); }
+            else { gfx_rect(X + 2, Y, 5, 5, c); gfx_rect(X, Y + 2, 5, 5, c); } }
+        return;
+    }
+    gfx_button(x, y, 11, 9, down, 0);
+    if (k == 1) { gfx_line(x + 3, y + 2, x + 7, y + 6, C_TEXT); gfx_line(x + 7, y + 2, x + 3, y + 6, C_TEXT); }
+    else if (k == 2) gfx_hline(x + 3, y + 6, 5, C_TEXT);
+    else if (!win[a].max) { gfx_rect(x + 2, y + 1, 7, 6, C_TEXT); gfx_hline(x + 2, y + 2, 7, C_TEXT); }   /* maximise: one box */
+    else { gfx_rect(x + 4, y + 1, 5, 4, C_TEXT); gfx_hline(x + 4, y + 2, 5, C_TEXT);               /* restore: two boxes */
+           gfx_fill(x + 2, y + 3, 5, 4, C_FACE); gfx_rect(x + 2, y + 3, 5, 4, C_TEXT); gfx_hline(x + 2, y + 4, 5, C_TEXT); }
+}
+/* menus: a panel, and the bar under the chosen line (the colour its text needs) */
+static void panel(int x, int y, int w, int h) {
+    if (!g_style) { gfx_fill(x, y, w, h, C_FACE); gfx_bevel(x, y, w, h, 0); return; }
+    shadow(x, y, w, h, 1); gfx_blur(x, y, w, h, 5); gfx_tint(x, y, w, h, gfx_mix(C_FACE, C_PAPER, 20), 28); gfx_rect(x, y, w, h, gfx_mix(C_SHADOW, C_DARK, 10));
+}
+static u16 hot_bar(int x, int y, int w, int h) {
+    if (g_style == 1) { gfx_vgrad(x, y, w, h, gfx_mix(g_sel, C_WHITE, 8), g_sel); return C_WHITE; }
+    if (g_style == 2) { gfx_vgrad(x + 1, y + 1, w - 2, h - 2, gfx_mix(g_sel, C_WHITE, 27), gfx_mix(g_sel, C_WHITE, 18)); gfx_rect(x, y, w, h, gfx_mix(g_sel, C_WHITE, 9)); return RGB(10,16,30); }
+    gfx_fill(x, y, w, h, tcol1); return C_WHITE;
+}
+static void draw_window(int a, int active) {
+    int x = win[a].x, y = win[a].y, w = win_w(a), h = win_h(a);
+    frame(x, y, w, h, active, !win[a].max);
+    title_text(x, y, w, win[a].title, active, a);
+    for (int k = 1; k <= 3; k++) win_button(a, k, active);
     int cx = x + 3, cy = y + 3 + TITLE_H + 1, cw, ch; ui_client_size(a, &cw, &ch);
     cx += cl_dx(a); cy += cl_dy(a);
     gfx_clip(cx, cy, cw, ch);
@@ -946,16 +1087,46 @@ static void fmt_time(char *o) {
     if (rtc.min < 10) cat_(o, "0"); itoa_(rtc.min, t); cat_(o, t);
     if (!ui_clock24) cat_(o, rtc.hour < 12 ? "a" : "p");
 }
+static const char *const *icon_sun_(void) { extern const char *const icon_sun[]; return icon_sun; }
 static void draw_taskbar(void) {
+    u16 C = C_TEXT;                                          /* what the tray is drawn in */
+    int list[NAPPS], n = task_list(list), w = task_w(n), ta = top_app(), sw = start_w();
+    int tx = BOT_X0 + BOT_W - TRAY_W - 2;
+    if (g_style == 1) {                                      /* a dock: a shelf of glass with the programs standing on it */
+        gfx_blur(BOT_X0, TB_Y, BOT_W, TB_H, 3); gfx_tint(BOT_X0, TB_Y, BOT_W, TB_H, C_WHITE, 12);
+        gfx_vgrad(BOT_X0, TB_Y + 9, BOT_W, TB_H - 9, RGB(206,212,224), RGB(150,158,176)); gfx_tint(BOT_X0, TB_Y, BOT_W, 1, C_WHITE, 20); gfx_hline(BOT_X0, TB_Y + 9, BOT_W, RGB(236,240,248));
+        gfx_tint(tx, TB_Y + 2, TRAY_W, TB_H - 3, C_WHITE, 18); C = RGB(30,32,40);
+        if (!apps_start_icon(BOT_X0 + 6, TB_Y, 1)) gfx_icon(BOT_X0 + 6, TB_Y, icon_sun_());
+        if (menu_open) gfx_tint(BOT_X0 + 4, TB_Y, 20, 17, C_BLACK, 7);
+        gfx_vline(BOT_X0 + sw + 3, TB_Y + 4, 11, RGB(120,126,142));
+        for (int i = 0; i < n; i++) {
+            int a = list[i], bx = BOT_X0 + sw + 6 + i * w + (w - 16) / 2;
+            app_icon(a, bx, TB_Y - (a == ta), 0); if (win[a].open && win[a].min) gfx_tint(bx, TB_Y, 16, 16, RGB(180,186,200), 14);
+            if (win[a].open) gfx_disc(bx + 8, TB_Y + 16, 1, a == ta ? RGB(120,220,255) : RGB(70,90,120));        /* it's running */
+        }
+    } else if (g_style == 2) {                               /* a strip of glass, and a round, glowing Start button */
+        gfx_clip(BOT_X0, TB_Y, BOT_W, TB_H); gfx_blur(BOT_X0, TB_Y, BOT_W, TB_H, 4); gfx_tint(BOT_X0, TB_Y, BOT_W, TB_H, gfx_mix(tcol1, C_BLACK, 12), 17);
+        gfx_tint(BOT_X0, TB_Y, BOT_W, 8, C_WHITE, 5); gfx_hline(BOT_X0, TB_Y, BOT_W, RGB(20,30,46)); gfx_tint(BOT_X0, TB_Y + 1, BOT_W, 1, C_WHITE, 14);
+        for (int d = 0; d < 9; d++) gfx_disc(BOT_X0 + 13, TB_Y + 9 + (d > 4), 9 - d, d == 0 ? RGB(14,26,46) : gfx_mix(gfx_mix(tcol1, C_BLACK, 8), menu_open ? C_WHITE : tcol2, 6 + d * (menu_open ? 2 : 3)));
+        gfx_tint(BOT_X0 + 7, TB_Y + 3, 13, 5, C_WHITE, 11);
+        if (!apps_start_icon(BOT_X0 + 5, TB_Y + 1, 1)) gfx_icon(BOT_X0 + 5, TB_Y + 1, icon_sun_());
+        gfx_noclip(); C = C_WHITE;
+        for (int i = 0; i < n; i++) {
+            int a = list[i], bx = BOT_X0 + sw + 6 + i * w, on = a == ta;
+            gfx_tint(bx + 1, TB_Y + 2, w - 4, TB_H - 3, C_WHITE, on ? 15 : 6); gfx_tint(bx + 1, TB_Y + 2, w - 4, 7, C_WHITE, on ? 10 : 5);
+            gfx_rect(bx, TB_Y + 1, w - 2, TB_H - 1, RGB(24,34,52)); if (on) gfx_tint(bx + 1, TB_Y + TB_H - 4, w - 4, 3, RGB(150,230,255), 16);
+            gfx_clip(bx + 2, TB_Y + 1, w - 6, TB_H - 1); app_icon(a, bx + 2, TB_Y + 1, 0);
+            gfx_text(bx + 21, TB_Y + 6, apps[a]->name, RGB(16,24,40)); gfx_text(bx + 20, TB_Y + 5, apps[a]->name, C_WHITE); gfx_noclip();
+        }
+    } else {
     gfx_fill(BOT_X0, TB_Y, BOT_W, TB_H, C_FACE);
     gfx_hline(BOT_X0, TB_Y, BOT_W, C_LIGHT);
-    int sw = start_w(), ic = apps_start_icon(BOT_X0 + 4 + menu_open, TB_Y + 1 + menu_open, 0);
+    int ic = apps_start_icon(BOT_X0 + 4 + menu_open, TB_Y + 1 + menu_open, 0);
     gfx_button(BOT_X0 + 2, TB_Y + 2, sw, TB_H - 4, menu_open, 0);
     gfx_clip(BOT_X0 + 4, TB_Y + 2, sw - 4, TB_H - 4);
     apps_start_icon(BOT_X0 + 4 + menu_open, TB_Y + 1 + menu_open, 1);
     { const char *l = start_label(); int tw = gfx_textw(l), lx = ic ? BOT_X0 + 22 : BOT_X0 + 2 + (sw - tw) / 2; gfx_text(lx + menu_open, TB_Y + 5 + menu_open, l, C_TEXT); }
     gfx_noclip();
-    int list[NAPPS], n = task_list(list), w = task_w(n), ta = top_app();
     for (int i = 0; i < n; i++) {
         int a = list[i], bx = BOT_X0 + sw + 6 + i * w, on = a == ta;
         gfx_button(bx, TB_Y + 2, w - 2, TB_H - 4, on, 0);
@@ -964,16 +1135,16 @@ static void draw_taskbar(void) {
         gfx_text(bx + 4 + on, TB_Y + 5 + on, apps[a]->name, C_TEXT);
         gfx_noclip();
     }
-    /* tray */
-    int tx = BOT_X0 + BOT_W - TRAY_W - 2;
     gfx_fill(tx, TB_Y + 2, TRAY_W, TB_H - 4, C_FACE);
     gfx_bevel(tx, TB_Y + 2, TRAY_W, TB_H - 4, 1);
+    }
+    /* tray */
     if (TRAY_UPD) {                                  /* a newer Halcyon: the sun with an arrow down (tap it) */
         int ux = tx + 9, uy = TB_Y + 9; gfx_disc(ux, uy, 5, RGB(240, 150, 50)); gfx_vline(ux, uy - 3, 6, C_WHITE); gfx_vline(ux + 1, uy - 3, 6, C_WHITE);
         gfx_hline(ux - 2, uy + 1, 6, C_WHITE); gfx_hline(ux - 1, uy + 2, 4, C_WHITE); tx += TRAY_UPD;
     }
     {   /* sound: a speaker, or headphones; a dot when the choice is fixed (not automatic) */
-        int sx = tx + 3, sy = TB_Y + 5; u16 c = C_TEXT;
+        int sx = tx + 3, sy = TB_Y + 5; u16 c = C;
         if (plat_audio_out(-1) == 2) {
             gfx_hline(sx + 2, sy, 6, c); gfx_pixel(sx + 1, sy + 1, c); gfx_pixel(sx + 8, sy + 1, c);
             gfx_vline(sx, sy + 2, 4, c); gfx_vline(sx + 9, sy + 2, 4, c);
@@ -991,13 +1162,13 @@ static void draw_taskbar(void) {
           gfx_line(ex, ey, ex + 6, ey + 5, RGB(20, 60, 160)); gfx_line(ex + 12, ey, ex + 6, ey + 5, RGB(20, 60, 160));
       } else
       for (int b = 0; b < 3; b++)                     /* Wi-Fi: blue bars when online, grey when not */
-          gfx_fill(tx + 4 + b * 4, TB_Y + 12 - b * 3, 3, 2 + b * 3, net_cfg.up ? RGB(60, 110, 200) : C_SHADOW); }
+          gfx_fill(tx + 4 + b * 4, TB_Y + 12 - b * 3, 3, 2 + b * 3, net_cfg.up ? (g_style == 2 ? RGB(150,220,255) : RGB(60, 110, 200)) : C_SHADOW); }
     tx += 14;
     int bat = plat_battery();
-    gfx_rect(tx + 4, TB_Y + 6, 12, 7, C_TEXT); gfx_vline(tx + 16, TB_Y + 8, 3, C_TEXT);
+    gfx_rect(tx + 4, TB_Y + 6, 12, 7, C); gfx_vline(tx + 16, TB_Y + 8, 3, C);
     if (bat >= 0) gfx_fill(tx + 5, TB_Y + 7, (bat * 10 + 50) / 100, 5, bat < 20 ? RGB(200, 50, 40) : RGB(70, 160, 80));
     char t[12] = ""; fmt_time(t);
-    gfx_text(tx + 22, TB_Y + 5, t, C_TEXT);
+    gfx_text(tx + 22, TB_Y + 5, t, C);
 }
 /* A short message in a balloon above the tray (e.g. joining Wi-Fi at start-up). */
 static char note_text[44]; static int note_ok; static u32 note_until;
@@ -1044,9 +1215,8 @@ static void draw_note(void) {
 }
 static void draw_menu(void) {
     int y0 = menu_y(), h = menu_h();
-    gfx_fill(BOT_X0, y0, MENU_W, h, C_FACE);
-    gfx_bevel(BOT_X0, y0, MENU_W, h, 0);
-    gfx_vgrad(BOT_X0 + 3, y0 + 3, 18, h - 6, tcol2, tcol1);
+    panel(BOT_X0, y0, MENU_W, h);
+    if (g_style == 1) gfx_hgrad(BOT_X0 + 1, y0 + 1, 20, h - 2, RGB(150,152,160), RGB(196,198,204)); else gfx_vgrad(BOT_X0 + 3, y0 + 3, 18, h - 6, tcol2, tcol1);
     /* vertical wordmark, drawn letter by letter */
     const char *wm = "HALCYON";
     for (int i = 0; i < 7; i++) { char s[2] = { wm[i], 0 }; gfx_text(BOT_X0 + 9, y0 + h - 4 - (7 - i) * 10, s, C_WHITE); }
@@ -1055,24 +1225,24 @@ static void draw_menu(void) {
         int it = menu_items[i];
         if (it < 0) { gfx_hline(BOT_X0 + 24, my + 2, MENU_W - 28, C_SHADOW); gfx_hline(BOT_X0 + 24, my + 3, MENU_W - 28, C_LIGHT); my += 6; continue; }
         int hot = menu_hot == i;
-        if (hot) gfx_fill(BOT_X0 + 22, my, MENU_W - 25, ITEM_H, tcol1);
+        u16 hc = hot ? hot_bar(BOT_X0 + 22, my, MENU_W - 25, ITEM_H) : C_TEXT;
         if (it >= 200 && sub_open == it - 200 && !hot) gfx_fill(BOT_X0 + 22, my, MENU_W - 25, ITEM_H, C_LIGHT);
         const char *label = it == 100 ? "Power..." : it >= 200 ? folder_name[it - 200] : apps[it]->name;
         if (it == 100) gfx_icon(BOT_X0 + 25, my + 1, icon_power); else if (it >= 200) gfx_icon(BOT_X0 + 25, my + 1, icon_folder); else app_icon(it, BOT_X0 + 25, my + 1, 0);
-        gfx_text(BOT_X0 + 46, my + 5, label, hot ? C_WHITE : C_TEXT);
-        if (it >= 200) for (int k = 0; k < 4; k++) gfx_vline(BOT_X0 + MENU_W - 12 + k, my + 5 + k, 8 - 2 * k, hot ? C_WHITE : C_TEXT);   /* the arrow */
-        else if (it < NAPPS && desk_has(it)) gfx_fill(BOT_X0 + MENU_W - 10, my + 8, 3, 3, hot ? C_WHITE : C_SHADOW);                 /* on the desktop */
+        gfx_text(BOT_X0 + 46, my + 5, label, hc);
+        if (it >= 200) for (int k = 0; k < 4; k++) gfx_vline(BOT_X0 + MENU_W - 12 + k, my + 5 + k, 8 - 2 * k, hc);   /* the arrow */
+        else if (it < NAPPS && desk_has(it)) gfx_fill(BOT_X0 + MENU_W - 10, my + 8, 3, 3, hot ? hc : C_SHADOW);                 /* on the desktop */
         my += ITEM_H;
     }
     if (sub_open >= 0) {                          /* the folder's programs */
         int sx, sy, sw, sh; sub_rect(&sx, &sy, &sw, &sh);
-        gfx_fill(sx, sy, sw, sh, C_FACE); gfx_bevel(sx, sy, sw, sh, 0);
+        panel(sx, sy, sw, sh);
         for (int i = 0; i < sub_n(sub_open); i++) {
             int a = folder_items[sub_open][i], yy = sy + 3 + i * ITEM_H, h2 = sub_hot == i;
-            if (h2) gfx_fill(sx + 3, yy, sw - 6, ITEM_H, tcol1);
+            u16 hc = h2 ? hot_bar(sx + 3, yy, sw - 6, ITEM_H) : C_TEXT;
             app_icon(a, sx + 6, yy + 1, 0);
-            gfx_text(sx + 26, yy + 5, apps[a]->name, h2 ? C_WHITE : C_TEXT);
-            if (desk_has(a)) gfx_fill(sx + sw - 9, yy + 8, 3, 3, h2 ? C_WHITE : C_SHADOW);
+            gfx_text(sx + 26, yy + 5, apps[a]->name, hc);
+            if (desk_has(a)) gfx_fill(sx + sw - 9, yy + 8, 3, 3, h2 ? hc : C_SHADOW);
         }
     }
     if (menu_pick || menu_hot_app() >= 0) {      /* a hint above the menu */
@@ -1081,11 +1251,10 @@ static void draw_menu(void) {
     }
 }
 static void draw_dialog(void) {
-    /* dim the bottom screen with a checker */
+    /* dim the bottom screen: with a checker, or softly */
+    if (g_style) gfx_tint(BOT_X0, BOT_Y0, BOT_W, VH - BOT_Y0, C_BLACK, 13); else
     for (int y = BOT_Y0; y < VH; y++) for (int x = BOT_X0 + (y & 1); x < BOT_X0 + BOT_W; x += 2) gfx_fb[y * VW + x] = C_BLACK;
-    gfx_fill(DLG_X, DLG_Y, DLG_W, DLG_H, C_FACE); gfx_bevel(DLG_X, DLG_Y, DLG_W, DLG_H, 0);
-    gfx_hgrad(DLG_X + 3, DLG_Y + 3, DLG_W - 6, TITLE_H, tcol1, tcol2);
-    gfx_text(DLG_X + 7, DLG_Y + 6, "Power", C_WHITE);
+    frame(DLG_X, DLG_Y, DLG_W, DLG_H, 1, 1); title_text(DLG_X, DLG_Y, DLG_W, "Power", 1, -1);
     gfx_icon(DLG_X + 10, DLG_Y + 22, icon_power);
     gfx_text(DLG_X + 32, DLG_Y + 26, "What should Halcyon do?", C_TEXT);
     const char *l[3] = { "Power off", "Restart", "Cancel" };
@@ -1157,7 +1326,11 @@ void ui_render(void) {
     if (ui_top_draw) ui_top_draw();
     /* status line on the top screen (not over a video) */
     char line[48] = "Halcyon  |  "; cat_(line, ui_user);
-    if (!ui_top_draw || ui_top_draw != ui_top_plain) gfx_text(VW - gfx_textw(line) - 6 + z_dx(50), 4, line, RGB(230, 220, 240));
+    if (g_style == 1 && !ui_top_draw) {                 /* a menu bar: the program in front, you, and the time */
+        int f = top_app(); const char *fn = f >= 0 ? apps[f]->name : "Desktop"; gfx_blur(0, 0, VW, 12, 3); gfx_tint(0, 0, VW, 12, C_WHITE, 24); gfx_tint(0, 12, VW, 1, C_BLACK, 12);
+        gfx_disc(9, 6, 4, RGB(240,150,50)); gfx_text(20, 2, fn, RGB(20,20,24)); gfx_text(21, 2, fn, RGB(20,20,24));
+        char r_[48] = ""; cat_(r_, ui_user); cat_(r_, "   "); fmt_time(r_); gfx_text(VW - gfx_textw(r_) - 6, 2, r_, RGB(20,20,24));
+    } else if (!ui_top_draw || ui_top_draw != ui_top_plain) gfx_text(VW - gfx_textw(line) - 6 + z_dx(50), 4, line, RGB(230, 220, 240));
     int ta = top_app();
     for (int i = 0; i < nz; i++) { int a = zorder[i]; if (win[a].min) continue;
         int pop = eye && win[a].y + win_h(a) <= BOT_Y0 ? z_dx(35) : 0;   /* 3D: windows wholly on the top screen stand out */

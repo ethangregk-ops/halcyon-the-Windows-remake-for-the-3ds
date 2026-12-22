@@ -3,11 +3,12 @@
 # The TUN tests need root (they create the htun0 interface).
 cd "$(dirname "$0")/.." || exit 1
 make -s build/font_data.c >/dev/null
-C="gcc -O2 -Wno-misleading-indentation -fno-builtin -Isrc/common"
-G="src/common/crypto.c src/common/gfx.c build/font_data.c"
+C="gcc -O2 -funsigned-char -Wno-misleading-indentation -fno-builtin -Isrc/common"
+G="src/common/crypto.c src/common/gfx.c src/common/text.c build/font_data.c"
 PK="src/common/x509.c src/common/pk.c src/common/roots.c src/common/inflate.c"
 mkdir -p build/sim
 $C -o build/sim/cryptotest sim/cryptotest.c $G || exit 1
+$C -o build/sim/texttest sim/texttest.c $G || exit 1
 $C -o build/sim/pktest sim/pktest.c src/common/pk.c $G || exit 1
 $C -o build/sim/x509test sim/x509test.c $PK $G || exit 1
 $C -Wno-format-overflow -o build/sim/htmltest sim/htmltest.c src/common/html.c $G || exit 1
@@ -27,6 +28,7 @@ t() { name=$1; shift; out=$("$@" 2>&1); rc=$?; last=$(printf '%s\n' "$out" | gre
       if [ $rc -eq 0 ] && ! printf '%s\n' "$out" | grep -q -E "FAIL"; then echo "ok    $name: $last"; else echo "FAIL  $name"; printf '%s\n' "$out" | grep FAIL | head -5; fails=$((fails+1)); fi; }
 t crypto     ./build/sim/cryptotest
 t html       ./build/sim/htmltest
+t text       ./build/sim/texttest
 t pk         python3 tools/test_pk.py build/sim/pktest
 t x509       python3 tools/test_x509.py
 t inflate    python3 tools/test_inflate.py build/sim/inflatetest

@@ -286,6 +286,7 @@ int main(int argc, char **argv) {
         if (!strncmp(line, "webopen", 7)) { char u[256]; sscanf(line + 7, "%255s", u); void web_test_open(const char *, int); web_test_open(u, 0); continue; }
         if (!strncmp(line, "kbtype ", 7)) { void ui_kb_type(const char *); { char *e = strchr(line, 10); if (e) *e = 0; } ui_kb_type(line + 7); continue; }
         if (!strncmp(line, "webback", 7)) { void web_test_open(const char *, int); web_test_open("", 1); continue; }
+        if (!strncmp(line, "open ", 5)) { const char *n = line + 5; for (int k = 0; k < NAPPS; k++) if (!strncmp(apps[k]->name, n, strlen(apps[k]->name))) { ui_open(k, 0); break; } continue; }
         if (!strncmp(line, "home", 4)) { sim_events |= EVT_HOME; ms += 16; ui_step(&cur, ms); continue; }
         if (!strncmp(line, "power", 5)) { sim_events |= strstr(line, "hold") ? EVT_POWER_HELD : EVT_POWER_PRESS; ms += 16; ui_step(&cur, ms); continue; }
         if (!strncmp(line, "lid", 3)) { sim_events |= strstr(line, "open") ? EVT_LID_OPEN : EVT_LID_CLOSE; ms += 16; ui_step(&cur, ms); continue; }
@@ -302,7 +303,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(t, "LEFT")) b |= BTN_LEFT; else if (!strcmp(t, "RIGHT")) b |= BTN_RIGHT;
         }
         cur.held = b;
-        for (int i = 0; i < frames; i++) { ms += 16; ui_step(&cur, ms);
+        for (int i = 0; i < frames; i++) { ms += 16; { static int need; need |= ui_step(&cur, ms); if (getenv("SIM_LIVE") && (i & 1)) { if (!(need & 1) && (need & 2) && ui_render_top()) ; else if (need) ui_render(); need = 0; } }
             if (getenv("SIM_PINLOG") && i % 60 == 0) { void pin_debug(int *, int *, int *, int *); int x, y, sc, bl; pin_debug(&x, &y, &sc, &bl); printf("ball %d,%d score %d balls %d\n", x, y, sc, bl); } }
         cur.held = 0;
     }

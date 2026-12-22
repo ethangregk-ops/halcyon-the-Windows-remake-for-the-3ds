@@ -43,6 +43,9 @@ $(B)/o11/js.o: src/common/js.c src/common/js.h | $(B)
 $(B)/o11/aac.o: src/common/aac.c src/common/aac.h src/common/aac_tables.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
+$(B)/o11/dsp.o: src/common/dsp.c $(wildcard src/common/*.h) | $(B)
+	@mkdir -p $(B)/o11
+	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/mp3_vfp.o: src/common/mp3.c src/common/mp3.h src/common/minimp3.h | $(B)
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ src/common/mp3.c
 # ARM11: one object per source file, so the linker can place whole files. Code and constants
@@ -77,7 +80,7 @@ halcyon.firm: $(B)/arm9.bin $(B)/arm11.bin $(B)/fcode.bin $(B)/hsys.bin.c tools/
 # Host simulator: renders scripted sessions to PPM screenshots
 sim: $(B)/sim/sim
 $(B)/sim/sim: sim/sim.c $(COMMON) $(GEN)
-	gcc -O2 -Wall -Wno-misleading-indentation -fno-builtin -Isrc/common -o $@ sim/sim.c $(COMMON) $(GEN)
+	gcc -O2 -funsigned-char -Wall -Wno-misleading-indentation -fno-builtin -Isrc/common -o $@ sim/sim.c $(COMMON) $(GEN)
 
 clean:
 	rm -rf $(B) halcyon.firm

@@ -2,6 +2,7 @@
  * Radio: stations (RADIO.TXT, "Name|address" a line). Podcasts: podcast feeds (PODCASTS.TXT),
  * their episodes, each played from where you left it (PODPOS.TXT). Both keep playing while you
  * use other programs; closing the window stops it. */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "fat.h"
@@ -115,11 +116,11 @@ static int jstr(const char *s, const char *e, const char *key, char *out, int ma
         const char *q = p + 2 + L; while (q < e && (*q == ' ' || *q == ':')) q++;
         int k = 0;
         if (*q == '"') { for (q++; q < e && *q != '"' && k < max - 1; q++) {
-            if (*q == '\\' && q + 1 < e) { q++; if (*q == 'u' && q + 4 < e) { u32 cp = 0; for (int i = 1; i <= 4; i++) { char c = q[i]; cp = cp * 16 + (u32)(c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0'); } q += 4; out[k++] = cp < 128 ? (char)cp : (cp >= 0xC0 && cp <= 0xFF) ? "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy"[cp - 0xC0] : '?'; continue; }
+            if (*q == '\\' && q + 1 < e) { q++; if (*q == 'u' && q + 4 < e) { u32 cp = 0; for (int i = 1; i <= 4; i++) { char c = q[i]; cp = cp * 16 + (u32)(c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0'); } q += 4; { char f = font_ch(cp); if (f) out[k++] = f; } continue; }
                                     out[k++] = *q == 'n' ? ' ' : *q; continue; }
             out[k++] = *q; } }
         else while (q < e && *q != ',' && *q != '}' && k < max - 1) out[k++] = *q++;
-        out[k] = 0; return 1;
+        out[k] = 0; text_to_font(out, (u32)k); return 1;
     }
     out[0] = 0; return 0;
 }
@@ -127,13 +128,12 @@ static void r_say(const char *m) { r_status[0] = 0; int k = 0; for (; m[k] && k 
 static void r_find(const char *q) {
     if (!net_cfg.up) { r_say("Not online: join Wi-Fi first"); sound_play(SND_ERROR); return; }
     static char path[200]; static const char *const hosts[3] = { "de1.api.radio-browser.info", "nl1.api.radio-browser.info", "at1.api.radio-browser.info" };
-    static const char hx[] = "0123456789ABCDEF";
     if (na_state() != NA_OFF) na_stop();                 /* one connection at a time: the search needs it */
     u32 hs; u8 *b = (u8 *)plat_heap(&hs) + (16u << 20); u32 n = 0; int st = 0;
     int other = 0;                                        /* found, but in a format Halcyon can't play */
     for (int pass = 0; pass < 1; pass++) {
         path[0] = 0; cat_(path, "/json/stations/search?limit=60&hidebroken=true&order=clickcount&reverse=true&name=");
-        int k = strlen_(path); for (const char *c = q; *c && k < 190; c++) { u8 v = (u8)*c; if ((v >= 'A' && v <= 'Z') || (v >= 'a' && v <= 'z') || (v >= '0' && v <= '9') || v == '.' || v == '-') path[k++] = (char)v; else { path[k++] = '%'; path[k++] = hx[v >> 4]; path[k++] = hx[v & 15]; } } path[k] = 0;
+        int k = strlen_(path); for (const char *c = q; *c && k < 190; c++) { u8 v = (u8)*c; if ((v >= 'A' && v <= 'Z') || (v >= 'a' && v <= 'z') || (v >= '0' && v <= '9') || v == '.' || v == '-') path[k++] = (char)v; else k += font_url(v, path + k); } path[k] = 0;
         r_say("Looking for stations...");
         for (int h = 0; h < 3; h++) { st = http_get(hosts[h], 443, path, b, (1u << 20) - 1, &n, 1, 0); http_close(); if (st == 200) break; }
         if (st != 200) { char m[48] = "The station directory didn't answer ("; char t[8]; itoa_(st, t); cat_(m, t); cat_(m, ")"); r_say(m); sound_play(SND_ERROR); return; }
@@ -308,7 +308,7 @@ static int ep_saved(int i); static void ep_file(const char *title, char *out, co
 static void p_play(int i) {
     if (ep_saved(i)) {                                  /* saved: Music plays it from the card */
         keep_position(); if (source == 2) na_stop(); p_playing = i;
-        char f[160]; ep_file(eps[i].title, f, ".mp3"); if (!music_open_file(f)) { p_say("Music couldn't open the saved file"); sound_play(SND_ERROR); }
+        char f[160]; ep_file(eps[i].title, f, ".mp3"); if (!music_open_file(f)) { p_say("Media Player couldn't open the saved file"); sound_play(SND_ERROR); }
         return;
     }
     dl_pause();

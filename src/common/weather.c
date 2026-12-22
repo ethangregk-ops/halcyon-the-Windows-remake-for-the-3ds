@@ -1,6 +1,7 @@
 /* Weather: the forecast for a place you choose, from Open-Meteo (a free service, no account).
  * Now: the weather at the moment and the next 24 hours; Week: the next 7 days. Icons are
  * Halcyon's own, drawn from shapes. The place and the units are kept in WEATHER.CFG. */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "fat.h"
@@ -61,7 +62,7 @@ static int arrstr(const char *j, const char *end, const char *key, char *out, in
 }
 static int str(const char *j, const char *end, const char *key, char *out, int max) {
     const char *p = find_key(j, end, key); if (!p || *p != '"') { out[0] = 0; return 0; }
-    p++; int k = 0; while (p < end && *p != '"' && k < max - 1) out[k++] = *p++; out[k] = 0; return 1;
+    p++; int k = 0; while (p < end && *p != '"' && k < max - 1) out[k++] = *p++; out[k] = 0; text_to_font(out, (u32)k); return 1;
 }
 static const char *section(const char *j, const char *end, const char *key, const char **send) {   /* "key": { ... } */
     const char *p = find_key(j, end, key); if (!p || *p != '{') return 0;
@@ -136,8 +137,8 @@ static void load(void) {
 static void wlog(int ok, const char *m) { (void)ok; status[0] = 0; int k = 0; for (; m[k] && k < 62; k++) status[k] = m[k]; status[k] = 0; ui_draw_now(); }
 
 /* ---- fetching ---- */
-static void urlenc(char *o, const char *s) { static const char hx[] = "0123456789ABCDEF"; int k = strlen_(o);
-    for (; *s; s++) { u8 c = (u8)*s; if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.') o[k++] = (char)c; else { o[k++] = '%'; o[k++] = hx[c >> 4]; o[k++] = hx[c & 15]; } } o[k] = 0; }
+static void urlenc(char *o, const char *s) { int k = strlen_(o);
+    for (; *s; s++) { u8 c = (u8)*s; if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.') o[k++] = (char)c; else k += font_url(c, o + k); } o[k] = 0; }
 static u8 *reply(u32 *n) { u32 hs; u8 *h = plat_heap(&hs); (void)hs; *n = 0; return h + (16u << 20); }
 static int get(const char *host, const char *path, u32 *n) {
     if (!net_cfg.up) { wlog(0, "Not online: join Wi-Fi first"); return 0; }

@@ -399,7 +399,9 @@ void tcp_input(const u8 *ip, const u8 *s, u16 n) {
     else if (seq != T.rcv_nxt) need_ack = 1;   /* an empty probe (keep-alive / window probe): answer with our state */
     if (need_ack) tcp_out(TF_ACK, T.snd_nxt, 0, 0);
 }
+void (*net_line_hook)(void);
 int tcp_connect(const u8 ip[4], u16 port, u32 timeout_ms) {
+    if (net_line_hook) { void (*f)(void) = net_line_hook; net_line_hook = 0; f(); }      /* Chat had the connection */
     memset(&T, 0, sizeof T); memset(ooo, 0, sizeof ooo);
     if (!net_cfg.up) { terr = "not online"; return 0; }
     memcpy(T.rip, ip, 4);

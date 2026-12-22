@@ -1,6 +1,7 @@
 /* Calendar: a month at a time; tap a day to see its notes, add one with the keyboard, or delete
  * one. Notes are kept in CALENDAR.TXT next to LOOK.CFG ("2026-12-25|Lunch with Sam" lines). On
  * a day that has notes, a balloon shows them when Halcyon starts and when the day begins. */
+#include "text.h"
 #include "platform.h"
 #include "ui.h"
 #include "fat.h"
@@ -88,15 +89,14 @@ static const char *jfind(const char *s, const char *e, const char *key) {      /
     for (const char *p = s; p + L + 2 < e; p++) if (*p == '"' && !mem_cmp(p + 1, key, L) && p[1 + L] == '"') { p += L + 2; while (p < e && (*p == ' ' || *p == ':' || *p == '\n' || *p == '\r' || *p == '\t')) p++; return p; }
     return 0;
 }
-static const char fold_[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";   /* Latin-1 letters without accents */
 static void junesc(const char *p, const char *e, char *o, int max) {        /* a JSON string, ASCII-ish */
     int k = 0; if (p >= e || *p != '"') { o[0] = 0; return; } p++;
     while (p < e && *p != '"' && k < max - 1) {
         char c = *p++;
-        if (c == '\\' && p < e) { char x = *p++; if (x == 'n' || x == 't' || x == 'r') c = ' '; else if (x == 'u' && p + 4 <= e) { int v = 0; for (int i = 0; i < 4; i++) { char h = *p++; v = v * 16 + (h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } c = v < 128 ? (char)v : v == 0x2019 || v == 0x2018 ? '\'' : v == 0x2013 || v == 0x2014 ? '-' : v >= 0xC0 && v < 0x100 ? fold_[v - 0xC0] : '?'; } else c = x; }
+        if (c == '\\' && p < e) { char x = *p++; if (x == 'n' || x == 't' || x == 'r') c = ' '; else if (x == 'u' && p + 4 <= e) { int v = 0; for (int i = 0; i < 4; i++) { char h = *p++; v = v * 16 + (h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } c = font_ch((u32)v); if (!c) continue; } else c = x; }
         o[k++] = c;
     }
-    o[k] = 0;
+    o[k] = 0; text_to_font(o, (u32)k);
 }
 static void g_fetch(void) {
     if (!net_cfg.up) { g_say("Google: join Wi-Fi first", 0); return; }

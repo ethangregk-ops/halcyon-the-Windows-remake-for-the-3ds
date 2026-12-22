@@ -60,7 +60,40 @@ void gfx_vgrad(int x, int y, int w, int h, u16 a, u16 b) {
 void gfx_hgrad(int x, int y, int w, int h, u16 a, u16 b) {
     for (int i = 0; i < w; i++) gfx_vline(x + i, y, h, mix(a, b, i, w > 1 ? w - 1 : 1));
 }
+/* ---- the themes' effects: blending, blur, rounded buttons ---- */
+int g_style;                                                   /* 0 classic, 1 silver, 2 glass (System > Themes) */
+static u16 mk(u16 a, u16 b, int k) { return mix(a, b, k, 32); }
+u16 gfx_mix(u16 a, u16 b, int k) { return mix(a, b, k, 32); }  /* k = 0 (a) .. 32 (b) */
+void gfx_tint(int x, int y, int w, int h, u16 c, int k) {       /* k/32 of colour c over what's there */
+    int x1 = x + w, y1 = y + h;
+    if (x < clip.x0) x = clip.x0; if (y < clip.y0) y = clip.y0; if (x1 > clip.x1) x1 = clip.x1; if (y1 > clip.y1) y1 = clip.y1;
+    u32 cs = ((c | (u32)c << 16) & 0x07E0F81F) * (u32)k; u32 m = 32 - (u32)k;
+    for (; y < y1; y++) { u16 *p = gfx_fb + y * VW; for (int i = x; i < x1; i++) { u32 v = (p[i] | (u32)p[i] << 16) & 0x07E0F81F; v = ((v * m + cs) >> 5) & 0x07E0F81F; p[i] = (u16)(v | v >> 16); } }
+}
+void gfx_blur(int x, int y, int w, int h, int r) {              /* a box blur across, then down: frosted glass */
+    int x1 = x + w, y1 = y + h; static u16 ln[VH];
+    if (x < clip.x0) x = clip.x0; if (y < clip.y0) y = clip.y0; if (x1 > clip.x1) x1 = clip.x1; if (y1 > clip.y1) y1 = clip.y1;
+    w = x1 - x; h = y1 - y; if (w < 2 || h < 2) return;
+    for (int pass = 0; pass < 2; pass++) {
+        int n = pass ? h : w, m = pass ? w : h, st = pass ? VW : 1, q = 65536 / (2 * r + 1);
+        for (int j = 0; j < m; j++) {
+            u16 *p = gfx_fb + (pass ? y * VW + x + j : (y + j) * VW + x); int R = 0, G = 0, B = 0;
+            for (int i = 0; i < n; i++) ln[i] = p[i * st];
+            for (int i = -r; i <= r; i++) { u16 c = ln[i < 0 ? 0 : i >= n ? n - 1 : i]; R += c >> 11; G += c >> 5 & 63; B += c & 31; }
+            for (int i = 0; i < n; i++) {
+                p[i * st] = (u16)((R * q >> 16) << 11 | (G * q >> 16) << 5 | (B * q >> 16));
+                u16 a = ln[i - r < 0 ? 0 : i - r], b = ln[i + r + 1 >= n ? n - 1 : i + r + 1];
+                R += (b >> 11) - (a >> 11); G += (b >> 5 & 63) - (a >> 5 & 63); B += (b & 31) - (a & 31);
+            }
+        }
+    }
+}
 void gfx_bevel(int x, int y, int w, int h, int sunken) {
+    if (g_style) {                                             /* flat, thin lines */
+        gfx_rect(x, y, w, h, sunken ? mk(C_SHADOW, C_FACE, 8) : C_SHADOW);
+        if (!sunken) { gfx_hline(x + 1, y + 1, w - 2, C_LIGHT); gfx_vline(x + 1, y + 1, h - 2, C_LIGHT); }
+        return;
+    }
     u16 tl = sunken ? C_SHADOW : C_LIGHT, br = sunken ? C_LIGHT : C_DARK;
     gfx_hline(x, y, w, tl); gfx_vline(x, y, h, tl);
     gfx_hline(x, y + h - 1, w, br); gfx_vline(x + w - 1, y, h, br);
@@ -68,14 +101,25 @@ void gfx_bevel(int x, int y, int w, int h, int sunken) {
     else { gfx_hline(x + 1, y + 1, w - 2, C_DARK); gfx_vline(x + 1, y + 1, h - 2, C_DARK); }
 }
 void gfx_button(int x, int y, int w, int h, int pressed, const char *label) {
+    if (g_style) {                                             /* rounded and glossy */
+        int half = h / 2; u16 f = C_FACE, hi = mk(f, C_WHITE, g_text > 0xC000 ? 5 : 26), edge = mk(C_SHADOW, C_DARK, 8);
+        u16 a = hi, b = mk(f, C_WHITE, 6), c = mk(f, C_SHADOW, g_style == 1 ? 3 : 7), d = g_style == 1 ? mk(f, C_WHITE, 14) : mk(f, C_SHADOW, 4);
+        if (pressed) { a = mk(a, g_sel, 12); b = mk(b, g_sel, 14); c = mk(c, g_sel, 20); d = mk(d, g_sel, 12); edge = mk(g_sel, C_DARK, 12); }
+        gfx_vgrad(x + 1, y + 1, w - 2, half, a, b); gfx_vgrad(x + 1, y + 1 + half, w - 2, h - 2 - half, c, d);
+        gfx_hline(x + 2, y, w - 4, edge); gfx_hline(x + 2, y + h - 1, w - 4, edge); gfx_vline(x, y + 2, h - 4, edge); gfx_vline(x + w - 1, y + 2, h - 4, edge);
+        gfx_pixel(x + 1, y + 1, edge); gfx_pixel(x + w - 2, y + 1, edge); gfx_pixel(x + 1, y + h - 2, edge); gfx_pixel(x + w - 2, y + h - 2, edge);
+        if (label) gfx_textc(x, y + (h - 8) / 2, w, label, C_TEXT);
+        return;
+    }
     gfx_fill(x, y, w, h, C_FACE);
     gfx_bevel(x, y, w, h, pressed);
     if (label) gfx_textc(x + pressed, y + (h - 8) / 2 + pressed, w, label, C_TEXT);
 }
 static int glyph(int x, int y, char ch, u16 c, int s) {
-    if (ch < 32 || ch > 127) ch = '?';
-    const u8 *g = font5x8[ch - 32];
-    for (int r = 0; r < 8; r++)
+    u8 k = (u8)ch; if (k < 32) k = '?';
+    const u8 *g = k < 128 ? font5x8[k - 32] : font_ext[k - 128]; int n = k < 128 ? 8 : 10;
+    if (k >= 128) y -= 2 * s;                                 /* room for the accents */
+    for (int r = 0; r < n; r++)
         for (int b = 0; b < 5; b++)
             if (g[r] & (0x10 >> b)) {
                 if (s == 1) gfx_pixel(x + b, y + r, c);
@@ -83,8 +127,10 @@ static int glyph(int x, int y, char ch, u16 c, int s) {
             }
     return 6 * s;
 }
+const u8 *gfx_glyph(u8 k, int *rows, int *up) { if (k < 32) k = '?'; *rows = k < 128 ? 8 : 10; *up = k < 128 ? 0 : 2; return k < 128 ? font5x8[k - 32] : font_ext[k - 128]; }      /* for Books' larger letters */
 int gfx_text(int x, int y, const char *s, u16 c) {
     int x0 = x;
+    if (c == g_shadow && g_text > 0xC000) c = mix(g_light, g_text, 14, 32);      /* dim text on dark windows */
     for (; *s; s++) { if (*s == '\n') { y += 10; x = x0; continue; } x += glyph(x, y, *s, c, 1); }
     return x;
 }
@@ -111,6 +157,20 @@ void gfx_icon(int x, int y, const char *const *art) {
     for (int j = 0; j < 16; j++)
         for (int i = 0; i < 16 && art[j][i]; i++)
             if (art[j][i] != '.') gfx_pixel(x + i, y + j, icon_col(art[j][i]));
+}
+/* 16x16 art at 32x32 with its edges smoothed (Scale2x), a soft shadow and a shine: the themes' desktop icons */
+void gfx_icon_smooth(int x, int y, const char *const *art) {
+    #define AT(i, j) ((i) < 0 || (j) < 0 || (i) > 15 || (j) > 15 ? '.' : art[j][i])
+    for (int sh = 1; sh >= 0; sh--) for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) {
+        char E = AT(i, j), B = AT(i, j - 1), D = AT(i - 1, j), F = AT(i + 1, j), H = AT(i, j + 1), o[4] = { E, E, E, E };
+        if (B != H && D != F) { if (D == B) o[0] = D; if (B == F) o[1] = F; if (D == H) o[2] = D; if (H == F) o[3] = F; }
+        for (int q = 0; q < 4; q++) if (o[q] != '.') {
+            int px = x + 2 * i + (q & 1), py = y + 2 * j + (q >> 1);
+            if (sh) { gfx_tint(px + 1, py + 2, 1, 1, C_BLACK, 10); continue; }
+            u16 c = icon_col(o[q]); int yy = 2 * j + (q >> 1); gfx_pixel(px, py, yy < 16 ? mix(c, C_WHITE, 9 - yy / 2, 32) : mix(c, C_BLACK, (yy - 16) / 4, 32));
+        }
+    }
+    #undef AT
 }
 void gfx_disc(int cx, int cy, int r, u16 c) {
     for (int dy = -r; dy <= r; dy++) {

@@ -1,6 +1,7 @@
 /* News: headlines from news feeds (RSS and Atom). Choose a feed, tap a headline to read its
  * summary in Inbox; [1] there opens the whole article in Web. The feeds are kept in NEWS.TXT
  * (one "Name|address" a line): a few to start with, and any you add. */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "fat.h"
@@ -54,12 +55,6 @@ static void say(const char *m) { status[0] = 0; int k = 0; for (; m[k] && k < 62
 /* text of XML: CDATA kept, entities decoded, tags dropped (summaries are often HTML), UTF-8 to plain letters */
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static int ieq(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) if (lower((u8)a[i]) != lower((u8)b[i])) return 0; return 1; }
-static u32 utf8(u32 cp, char *o) {                           /* a code point to what the font has */
-    char c = cp == 0x2018 || cp == 0x2019 ? '\'' : cp == 0x201C || cp == 0x201D ? '"' : cp == 0x2013 || cp == 0x2014 ? '-' : cp == 0x2026 ? '.' : cp == 0xA0 ? ' ' :
-             (cp >= 0xC0 && cp <= 0xFF) ? "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy"[cp - 0xC0] : cp == 0xB0 ? '\x7F' : cp < 0x80 ? (char)cp : '?';
-    if (cp == 0x2026) { o[0] = o[1] = o[2] = '.'; return 3; }
-    o[0] = c; return 1;
-}
 u32 news_clean(const char *s, u32 n, char *o, u32 max, int strip_tags);
 static u32 clean(const char *s, u32 n, char *o, u32 max, int strip_tags) { return news_clean(s, n, o, max, strip_tags); }
 u32 news_clean(const char *s, u32 n, char *o, u32 max, int strip_tags) {
@@ -79,10 +74,7 @@ u32 news_clean(const char *s, u32 n, char *o, u32 max, int strip_tags) {
             if (e < n && s[e] == ';') {
                 const char *t = s + i + 1; u32 L = e - i - 1; u32 cp = 0;
                 if (L && t[0] == '#') { if (L > 1 && (t[1] | 32) == 'x') for (u32 j = 2; j < L; j++) { int h = t[j]; cp = cp * 16 + (u32)(h >= 'a' ? h - 'a' + 10 : h >= 'A' ? h - 'A' + 10 : h - '0'); } else for (u32 j = 1; j < L; j++) cp = cp * 10 + (u32)(t[j] - '0'); }
-                else if (L == 3 && !mem_cmp(t, "amp", 3)) cp = '&'; else if (L == 2 && !mem_cmp(t, "lt", 2)) cp = '<'; else if (L == 2 && !mem_cmp(t, "gt", 2)) cp = '>';
-                else if (L == 4 && !mem_cmp(t, "quot", 4)) cp = '"'; else if (L == 4 && !mem_cmp(t, "apos", 4)) cp = '\''; else if (L == 4 && !mem_cmp(t, "nbsp", 4)) cp = ' ';
-                else if (L == 5 && (!mem_cmp(t, "rsquo", 5) || !mem_cmp(t, "lsquo", 5))) cp = '\''; else if (L == 5 && (!mem_cmp(t, "rdquo", 5) || !mem_cmp(t, "ldquo", 5))) cp = '"';
-                else if (L == 5 && !mem_cmp(t, "mdash", 5)) cp = '-'; else if (L == 5 && !mem_cmp(t, "ndash", 5)) cp = '-'; else if (L == 6 && !mem_cmp(t, "hellip", 6)) cp = 0x2026;
+                else cp = html_entity(t, (int)L);
                 if (cp) {
                     if (cp == '<' && strip_tags) {   /* an escaped tag inside an escaped HTML summary: drop it (a paragraph or line: a break) */
                         u32 g = e + 1; while (g + 3 < n && mem_cmp(s + g, "&gt;", 4)) g++;
@@ -95,14 +87,13 @@ u32 news_clean(const char *s, u32 n, char *o, u32 max, int strip_tags) {
                             i = g + 3; continue;
                         }
                     }
-                    char u[4]; u32 m = utf8(cp, u); for (u32 j = 0; j < m; j++) o[k++] = u[j]; i = e; space = 0; continue;
+                    char u[4]; u32 m = (u32)font_put(cp, u); for (u32 j = 0; j < m; j++) o[k++] = u[j]; i = e; space = 0; continue;
                 }
             }
         }
         if ((u8)c >= 0x80) {                                   /* UTF-8 */
-            u32 cp = 0; int more = (u8)c >= 0xF0 ? 3 : (u8)c >= 0xE0 ? 2 : (u8)c >= 0xC0 ? 1 : 0; cp = (u8)c & (0x3F >> more);
-            for (int j = 0; j < more && i + 1 < n; j++) cp = cp << 6 | ((u8)s[++i] & 0x3F);
-            char u[4]; u32 m = utf8(cp, u); for (u32 j = 0; j < m; j++) o[k++] = u[j]; space = 0; continue;
+            const char *q = s + i; u32 cp = utf8_get(&q, s + n); i = (u32)(q - s) - 1;
+            char u[4]; u32 m = (u32)font_put(cp, u); for (u32 j = 0; j < m; j++) o[k++] = u[j]; space = 0; continue;
         }
         if (c == '\r') continue;
         if (c == ' ' || c == '\t' || c == '\n') { if (!space && k && o[k - 1] != '\n') o[k++] = ' '; space = 1; continue; }

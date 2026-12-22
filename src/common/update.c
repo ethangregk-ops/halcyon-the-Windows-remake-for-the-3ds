@@ -6,6 +6,7 @@
  * Alerts: once a day, when nothing else is going on, it looks by itself; a balloon and an icon
  * in the tray say when there is a newer one. /halcyon/UPDATE.CFG ("repo=owner/name") points it
  * at another repository; UPDATE.LOG is the history. */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "tls.h"
@@ -43,8 +44,8 @@ static u32 jstr(const char *p, const char *e, char *o, u32 max) {     /* a JSON 
     u32 k = 0; if (p >= e || *p != '"') { o[0] = 0; return 0; } p++;
     while (p < e && *p != '"' && k + 1 < max) {
         char c = *p++;
-        if (c == '\\' && p < e) { char x = *p++; c = x == 'n' ? '\n' : x == 'r' ? '\r' : x == 't' ? ' ' : x == 'u' ? (p += 4, '?') : x; }
-        else if ((u8)c >= 0x80) { while (p < e && ((u8)*p & 0xC0) == 0x80) p++; c = '?'; }
+        if (c == '\\' && p < e) { char x = *p++; c = x == 'n' ? '\n' : x == 'r' ? '\r' : x == 't' ? ' ' : x; if (x == 'u' && p + 4 <= e) { u32 v = 0; for (int i = 0; i < 4; i++) { char h = *p++; v = v * 16 + (u32)(h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } c = font_ch(v); if (!c) continue; } }
+        else if ((u8)c >= 0x80) { p--; c = font_ch(utf8_get(&p, e)); if (!c) continue; }
         if (c != '\r') o[k++] = c;
     }
     o[k] = 0; return k;
@@ -89,6 +90,7 @@ static void quiet_line(void) {                                    /* the one con
     int a = na_state(); if (a != NA_OFF && a != NA_PAUSED) { if (na_before_sleep) na_before_sleep(); na_stop(); }
     http_stream_take();
 }
+static void (*get_tick)(u32);
 static int get(const char *url, u8 *b, u32 max, u32 *n, int show) {   /* follows redirects; the HTTP status, 0 or less: no connection */
     static char u[1024], path[1024]; int k = 0; for (; url[k] && k < 1023; k++) u[k] = url[k]; u[k] = 0;
     static char ref[256]; memcpy(ref, http_stream_referer, 256); http_stream_referer[0] = 0;   /* a video's page is nobody's business */
@@ -113,10 +115,11 @@ static int get(const char *url, u8 *b, u32 max, u32 *n, int show) {   /* follows
         if (r > 0) { *n += (u32)r; last = plat_ms(); }
         else if (r == 0) break;
         else if (r == -1 || plat_ms() - last > 20000) { http_stream_close(); return 0; }
-        if (show && plat_ms() - drawn > 200) { drawn = plat_ms(); have = *n; ui_draw_now(); }
+        if (show && plat_ms() - drawn > 200) { drawn = plat_ms(); have = *n; if (get_tick) get_tick(*n); else ui_draw_now(); }
     }
     http_stream_close(); have = *n; return st;
 }
+int update_get(const char *url, u8 *b, u32 max, u32 *n, void (*tick)(u32)) { quiet_line(); u32 h = have; get_tick = tick; int st = get(url, b, max, n, tick != 0); get_tick = 0; have = h; return st; }     /* for Books */
 /* the latest release -> latest, rel_name, notes, firm_url, firm_size. 1 ok, else why is filled in */
 static int ask_github(char *why) {
     load_cfg(); latest[0] = 0; firm_url[0] = 0; notes[0] = 0; rel_name[0] = 0; firm_size = 0; why[0] = 0;
@@ -169,7 +172,7 @@ void update_bg_tick(void) {
     u32 d = today(); static u32 done_up; static int done;
     if (d ? ui_look.upd_day == d : done && now - done_up < 86400000u) return;
     extern int video_busy(void); int ui_quiet(u32 ms);
-    if (state == 5 || video_busy() || http_stream_state() == 1 || na_state() == NA_PLAYING || na_state() == NA_BUFFERING || !apps_sd() || !ui_quiet(15000)) return;
+    if (state == 5 || video_busy() || net_line_hook || http_stream_state() == 1 || na_state() == NA_PLAYING || na_state() == NA_BUFFERING || !apps_sd() || !ui_quiet(15000)) return;
     int keep = state; static char why[128];
     if (!ask_github(why)) { next = plat_ms() + 30 * 60000; if (keep == 2) state = 0; return; }   /* couldn't: again in half an hour */
     done = 1; done_up = plat_ms();

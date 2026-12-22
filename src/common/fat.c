@@ -1,4 +1,5 @@
 /* Halcyon FAT16/FAT32: reading with long file names; writing limited to small files (fat_save). No exFAT. */
+#include "text.h"
 #include "fat.h"
 #include "platform.h"
 
@@ -161,7 +162,7 @@ static int walk_dir(u32 clus, EntFn fn, void *ctx) {
                 u8 sum = 0; for (int i = 0; i < 11; i++) sum = (u8)(((sum & 1) << 7) + (sum >> 1) + d[i]);
                 int has_lfn = lfn_ok && sum == lfn_sum;
                 if (has_lfn) {
-                    for (int i = 0; i < 260 && lfn[i] && lfn[i] != 0xFFFF && n < 63; i++) e.name[n++] = lfn[i] < 128 ? (char)lfn[i] : '?';
+                    for (int i = 0; i < 260 && lfn[i] && lfn[i] != 0xFFFF && n < 63; i++) { char f = lfn[i] < 127 ? (char)lfn[i] : font_ch(lfn[i]); e.name[n++] = f ? f : '?'; }
                 } else {
                     /* byte 12 case flags (bit 3: lowercase name, bit 4: lowercase extension) */
                     int lb = d[12] & 0x08, le = d[12] & 0x10;
@@ -433,7 +434,7 @@ static int name_83(const char *n, u8 out[11], u8 *flags) {
 }
 static int lfn_ok(const char *n) {
     int L = strlen_(n); if (!L || L > 63 || n[L - 1] == '.' || n[L - 1] == ' ') return 0;
-    for (int i = 0; n[i]; i++) { unsigned char c = (unsigned char)n[i]; if (c < 32 || c >= 127 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return 0; }
+    for (int i = 0; n[i]; i++) { unsigned char c = (unsigned char)n[i]; if (c < 32 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return 0; }
     return 1;
 }
 static void make_alias(const char *n, int num, u8 out[11]) {        /* "My notes.txt", 1 -> "MYNOTE~1TXT" */
@@ -517,7 +518,7 @@ static int dir_add(u32 dclus, const char *name, const u8 *tmpl, u32 clus, u32 si
         if (i < nl) {
             int ord = nl - i; memset(e, 0, 32);
             e[0] = (u8)(ord | (i == 0 ? 0x40 : 0)); e[11] = 0x0F; e[13] = sum;
-            for (int j = 0; j < 13; j++) { int ci = (ord - 1) * 13 + j; u16 ch = ci < L ? (u8)name[ci] : ci == L ? 0 : 0xFFFF; e[pos[j]] = (u8)ch; e[pos[j] + 1] = (u8)(ch >> 8); }
+            for (int j = 0; j < 13; j++) { int ci = (ord - 1) * 13 + j; u16 ch = ci < L ? (u16)font_cp((u8)name[ci]) : ci == L ? 0 : 0xFFFF; e[pos[j]] = (u8)ch; e[pos[j] + 1] = (u8)(ch >> 8); }
         } else {
             memcpy(e, tmpl, 32); memcpy(e, nm, 11); e[12] = flags;
             put16(e + 20, fat32 ? clus >> 16 : 0); put16(e + 26, clus & 0xFFFF); put32(e + 28, size);

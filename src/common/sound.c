@@ -59,6 +59,9 @@ static u32 wav_to_mono16(const u8 *d, u32 n, s16 *dst, u32 room, u32 *rate) {
     return 0;
 }
 static u8 *area; static u32 area_size, area_used;
+/* the built-in sounds again (a theme changed) */
+static __typeof__(snd[0]) base[NSND];
+void sound_reset(void) { plat_sound_flush(); for (int i = 0; i < NSND; i++) snd[i] = base[i]; area_used = 0; }
 /* A sound from the SD card replaces one of the scheme's. 1 = ok. */
 int sound_set_custom(int id, const u8 *wav, u32 len) {
     if (id < 0 || id >= NSND) return 0;
@@ -85,7 +88,7 @@ void sound_init(void) {
         int k = hsys_find(f); if (k < 0) continue;
         u32 n; const u8 *d = (const u8 *)hsys_data(k, &n), *pcm = 0; u32 bytes = 0, rate = 0;
         if (!parse_wav(d, n, &pcm, &bytes, &rate)) continue;
-        snd[i].pcm = plat_sound_prepare(pcm, bytes); snd[i].bytes = bytes; snd[i].rate = rate;
+        snd[i].pcm = plat_sound_prepare(pcm, bytes); snd[i].bytes = bytes; snd[i].rate = rate; base[i] = snd[i];
     }
 }
 int sound_play_wav(const u8 *wav, u32 len) {

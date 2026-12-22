@@ -192,7 +192,7 @@ static void tns_data(Bits *b, Chan *c) {
         if (!c->tns_nfilt[w]) continue;
         int coef_res = gb1(b);
         for (int f = 0; f < c->tns_nfilt[w]; f++) {
-            c->tns_len[w][f] = (int)gb(b, sh ? 4 : 6); int order = (int)gb(b, sh ? 3 : 5); c->tns_order[w][f] = order;
+            c->tns_len[w][f] = (int)gb(b, sh ? 4 : 6); int order = (int)gb(b, sh ? 3 : 5); if (order > 20) { b->bad = 1; order = 0; } c->tns_order[w][f] = order;      /* 20 is the most there can be: a damaged file */
             if (!order) continue;
             c->tns_dir[w][f] = gb1(b); int compress = gb1(b), cbits = coef_res + 3 - compress;
             float parcor[20];

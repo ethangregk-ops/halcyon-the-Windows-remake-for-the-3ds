@@ -35,6 +35,7 @@ extern u16 g_face, g_light, g_shadow, g_dark, g_paper, g_text, g_sel;
 typedef struct { s16 x0, y0, x1, y1; } Rect;   /* x1/y1 exclusive */
 
 extern u16 *gfx_fb;            /* VW*VH RGB565 back buffer */
+extern const u8 font_ext[128][10];   /* 0x80..0xFF (text.h), from two rows above */
 extern const u8 font5x8[96][8];   /* 32..126, and 127: the degree sign */
 
 void gfx_clip(int x, int y, int w, int h);
@@ -47,6 +48,11 @@ void gfx_rect(int x, int y, int w, int h, u16 c);
 void gfx_line(int x0, int y0, int x1, int y1, u16 c);
 void gfx_vgrad(int x, int y, int w, int h, u16 a, u16 b);
 void gfx_hgrad(int x, int y, int w, int h, u16 a, u16 b);
+extern int g_style;                                           /* the theme's style: 0 classic, 1 silver, 2 glass */
+u16  gfx_mix(u16 a, u16 b, int k);                             /* k = 0 (a) .. 32 (b) */
+void gfx_tint(int x, int y, int w, int h, u16 c, int k);       /* k/32 of c over what's there */
+void gfx_blur(int x, int y, int w, int h, int r);
+void gfx_icon_smooth(int x, int y, const char *const *art);    /* 32x32, smoothed */
 void gfx_bevel(int x, int y, int w, int h, int sunken);
 void gfx_button(int x, int y, int w, int h, int pressed, const char *label);
 int  gfx_text(int x, int y, const char *s, u16 c);           /* returns end x */

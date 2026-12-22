@@ -28,6 +28,7 @@ icons/          Your own icons. Name a picture after a program and it
                    VIDEO  NETWORK  MUSIC  SOLITAIRE  PINBALL  RECORDER
                    CALENDAR  PICTURES  HELP  WELCOME  WEATHER  CAMERA
                    REVERSI  NEWS  RADIO  PODCASTS  CHESS  WIKIPEDIA  MAPS
+                   THEMES  CHAT  BOOKS  UPDATES
                    RECYCLE (empty bin)  RECYCLEF (full bin)
                    START (the Start button: pick "Your picture" in
                           System > Screens)
@@ -60,9 +61,23 @@ sounds/          Your own sounds: WAV files named
   NEWS.TXT       News's feeds          MAPS.CFG      where Maps was looking
   maps/          the map squares Maps has shown (they work without Wi-Fi;
                  safe to delete to free space)
+  MEDIA.CFG      Media Player's settings
+  MUSPOS.TXT     where you are in podcasts and other long files
+  BOOKPOS.TXT    your page in each book
+  books/         books made ready to read (safe to delete)
+  CHAT.CFG       Chat's nickname, room, and the people you ignore
+
+themes/          Your own themes, a folder each: THEME.TXT (made by Themes >
+                 Save mine), and if you like a picture, icons/ and sounds/.
+
+skins/           Media Player skins: NAME.TXT with two lines,
+                   name=My skin
+                   colors=RRGGBB,RRGGBB,... (ten: body top, body bottom,
+                     edge, display, text, dim text, button top, button
+                     bottom, button marks, bars)
 
 Outside this folder Halcyon also makes /Podcasts (saved episodes), /Music
-(put MP3s here), /Notes, /Pictures (camera photos) and /Recordings.
+(put MP3, M4A, AAC or WAV files here), /Playlists, /Books (EPUB, TXT), /Notes, /Pictures (camera photos) and /Recordings.
 
 Your Wi-Fi chip's firmware (the NWM file you dumped with GodMode9, a .app
 file) can also go in this folder.

@@ -1,10 +1,11 @@
-# Halcyon 1.0.3
+# Halcyon 1.1.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
 bootable `halcyon.firm` that drives the screens, buttons, touchscreen, sound,
 SD card, cameras and Wi-Fi itself, and comes with its own programs: a web
-browser, email, internet radio, maps, Wikipedia, games and more.
+browser, email, chat, internet radio, a media player, a book reader, maps, Wikipedia,
+games and more.
 
 ![Halcyon desktop on both screens](docs/screenshot-1.0.png)
 
@@ -24,6 +25,7 @@ browser, email, internet radio, maps, Wikipedia, games and more.
 - Two-screen desktop: windows and the pointer move between the top and bottom screens.
 - Windows you can drag, resize, maximise, minimise and close, plus a taskbar, a Start menu with folders, and desktop icons.
 - Stylus, Circle Pad, D-pad and buttons; on-screen keyboard; copy, paste and Undo.
+- **Themes**: complete looks in one tap, from classic grey to blurred glass or brushed silver with a shelf of favourites. Save your own and share them.
 - Make it yours: wallpapers (or your own picture), colours, title bars, your own icons, sounds, startup and shutdown pictures, screen savers (including animated GIFs) and brightness.
 - Sleep with the lid or POWER, battery warnings, screenshots, and a freeze catcher that names a stuck program.
 - **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub (keeping the old one), and lets you know once a day if there is one.
@@ -35,13 +37,20 @@ browser, email, internet radio, maps, Wikipedia, games and more.
 - **Radio**: internet radio (MP3 and AAC); find stations by name; sleep timer; wake to radio.
 - **Podcasts**: episodes from any RSS feed; carries on where you stopped; saves episodes to the card for offline listening.
 - **News** (RSS/Atom), **Weather** (Open-Meteo), **Wikipedia** (linked articles, five languages), **Maps** (OpenStreetMap, place search, offline cache).
+- **Chat**: IRC rooms over TLS, with ignore and private messages off by default.
 - **Calendar** with your own notes and your Google Calendar (read only).
 - **Video**: Flash video (.flv) from web pages or the SD card.
 
 **Programs**
-- Files (copy, rename, new folder, Recycle Bin), Pictures (slideshow, zoom, set as wallpaper), Music (MP3/WAV), Sound Recorder, Camera (inner and outer, effects, self-timer, 640 x 480), Sketch, Abacus (scientific), and System > Clock (alarm, timer, stopwatch, world clocks).
+- **Media Player**: MP3, M4A, AAC and WAV; visualizations on the top screen, an 8-band equalizer, playlists, skins, album pictures; long files carry on where you stopped.
+- **Books**: EPUB and text books on both screens, with chapters, text sizes and night pages; free classics from Project Gutenberg.
+- Files (copy, rename, new folder, Recycle Bin), Pictures (slideshow, zoom, set as wallpaper), Sound Recorder, Camera (inner and outer, effects, self-timer, 640 x 480), Sketch, Abacus (scientific), and System > Clock (alarm, timer, stopwatch, world clocks).
 - Games: **Chess**, **Reversi**, **Solitaire**, **Pinball** and **Sweeper**, all with Halcyon's own artwork.
 - **Help** with topics and Find, and a Welcome window with tips.
+
+![Media Player](docs/media-1.1.png) ![Themes](docs/glass-1.1.png)
+
+![Violet Silver](docs/silver-1.1.png) ![Books](docs/books-1.1.png)
 
 ![Chess](docs/chess-1.0.png)
 
@@ -56,7 +65,7 @@ Everything is Halcyon's own: the font, icons, artwork, sounds, games and code (s
 
 ## Install
 
-Download from the [1.0.0 release](../../releases/tag/v1.0.0):
+Download from the [latest release](../../releases/latest):
 - `halcyon.firm`: the operating system.
 - `halcyon-sdcard.zip`: the `halcyon` folder for your SD card (wallpapers, the Gmail setup page, and folders for your own icons, sounds and pictures).
 
@@ -130,6 +139,6 @@ Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.
 - The AAC tables (Huffman codebooks, scalefactor bands, TNS limits) are the values from ISO/IEC 14496-3, taken from FFmpeg's `aactab.c` (LGPL 2.1+).
 
-Maps shows map data (c) OpenStreetMap contributors (ODbL). Wikipedia text is under CC BY-SA 4.0. Weather data is from Open-Meteo, and radio stations come from the Radio Browser directory.
+Maps shows map data (c) OpenStreetMap contributors (ODbL). Wikipedia text is under CC BY-SA 4.0. Weather data is from Open-Meteo, and radio stations come from the Radio Browser directory. Books come from Project Gutenberg; check the copyright laws where you live before downloading.
 
 Nintendo 3DS is a trademark of Nintendo. Halcyon is an independent project, not affiliated with or endorsed by Nintendo, Microsoft, Google or the Wikimedia Foundation.

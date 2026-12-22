@@ -39,7 +39,10 @@ int main(void) {
     int sr = url_split("https://example.org/x", host, 96, &port, path, 256); sprintf(u, "%d %s %u %s", sr, host, port, path); eq("url_split https", u, "2 example.org 443 /x");
     static const char ent[] = "<p>LG&#8217;s &#8220;AI&#8221; &#x2014; caf\xc3\xa9 \xe2\x80\x9cquote\xe2\x80\x9d &#169;</p>";
     html_to_text((const unsigned char *)ent, sizeof ent - 1, out, sizeof out);
-    eq("numeric entities and UTF-8 folded to ASCII", out, "LG's \"AI\" - cafe \"quote\" ?\n\n");
+    eq("numeric entities and UTF-8 to the font", out, "LG's \"AI\" - caf\xe9 \"quote\" \xa9\n\n");
+    static const char old[] = "<p>\xc9t\xe9 &eacute;&Ouml;&szlig;&nbsp;&hellip;&#146;&bogus; \x93x\x94 \xc5\x82&#x10D;</p>";      /* a Windows-1252 page */
+    html_to_text((const unsigned char *)old, sizeof old - 1, out, sizeof out);
+    eq("Windows letters, named entities, Polish and Czech", out, "\xc9t\xe9 \xe9\xd6\xdf .'&bogus; \"x\" \x88\x82\n\n");
     static const char adj[] = "<p><a href=\"/a\">One</a><a href=\"/b\">Two</a> end</p>";
     html_to_text((const unsigned char *)adj, sizeof adj - 1, out, sizeof out);
     eq("adjacent links separated", out, "One[1] Two[2] end\n\n");

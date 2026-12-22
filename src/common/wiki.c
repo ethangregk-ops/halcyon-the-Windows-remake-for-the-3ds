@@ -1,6 +1,7 @@
 /* Wikipedia: search, then read articles as plain text in Inbox (the lead picture on top).
  * Words that link to other articles carry a [n]: tap it to read that one; "< Back [1]" goes back.
  * Uses the MediaWiki API (action=query: search, extracts, pageimages, links). */
+#include "text.h"
 #include "ui.h"
 #include "net.h"
 #include "sound.h"
@@ -21,18 +22,6 @@ static char query[64], status[80];
 static char res_t[NRES][80], res_s[NRES][120]; static int nres, top, hot = -1;
 
 /* ---- text: UTF-8 and JSON escapes to what the font has ---- */
-static const char lat1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
-static const char latA[] = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiJjJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
-static int fold(u32 cp, char *o) {
-    if (cp < 0x80) { o[0] = (char)cp; return 1; }
-    if (cp == 0x2026) { o[0] = o[1] = o[2] = '.'; return 3; }
-    char c = cp == 0x2018 || cp == 0x2019 || cp == 0x2032 ? '\'' : cp == 0x201C || cp == 0x201D || cp == 0xAB || cp == 0xBB ? '"' :
-             cp == 0x2010 || cp == 0x2011 || cp == 0x2012 || cp == 0x2013 || cp == 0x2014 || cp == 0x2212 ? '-' : cp == 0xA0 || cp == 0x2009 || cp == 0x200A || cp == 0x202F ? ' ' :
-             cp == 0xB0 ? '\x7F' : cp == 0xD7 ? 'x' : cp == 0xB7 || cp == 0x2022 ? '*' : (cp >= 0xC0 && cp <= 0xFF) ? lat1[cp - 0xC0] : (cp >= 0x100 && cp <= 0x17F) ? latA[cp - 0x100] :
-             cp == 0x200B || cp == 0x200E || cp == 0x200F || cp == 0xAD ? 0 : '?';
-    if (!c) return 0;
-    o[0] = c; return 1;
-}
 static u32 hex4(const char *p) { u32 v = 0; for (int i = 0; i < 4; i++) { char h = p[i]; v = v * 16 + (u32)(h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } return v; }
 /* a JSON string at p (its opening quote) into o; returns the length. *end: just past the closing quote */
 static u32 jstring(const char *p, const char *e, char *o, u32 max, const char **end) {
@@ -45,11 +34,8 @@ static u32 jstring(const char *p, const char *e, char *o, u32 max, const char **
             else if (x == 'u' && p + 4 <= e) { cp = hex4(p); p += 4; if (cp >= 0xD800 && cp < 0xDC00 && p + 6 <= e && p[0] == '\\' && p[1] == 'u') { p += 6; cp = '?'; } }
             else cp = (u8)x;
         } else if (c < 0x80) { cp = c; p++; }
-        else {                                                   /* UTF-8 */
-            int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0; cp = c & (0x3F >> n); p++;
-            for (int i = 0; i < n && p < e; i++) cp = cp << 6 | ((u8)*p++ & 0x3F);
-        }
-        char t[4]; int m = fold(cp, t);
+        else cp = utf8_get(&p, e);
+        char t[4]; int m = font_put(cp, t);
         for (int i = 0; i < m && k + 1 < max; i++) o[k++] = t[i];
     }
     o[k] = 0; if (end) *end = p < e ? p + 1 : p;
@@ -71,11 +57,11 @@ static void strip_tags(char *s) {                                 /* search snip
     *o = 0;
 }
 static void urlenc(char *o, const char *s) {
-    static const char hx[] = "0123456789ABCDEF"; int k = strlen_(o);
+    int k = strlen_(o);
     for (; *s && k < 380; s++) { u8 c = (u8)*s;
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') o[k++] = (char)c;
         else if (c == ' ') o[k++] = '_';
-        else { o[k++] = '%'; o[k++] = hx[c >> 4]; o[k++] = hx[c & 15]; } }
+        else k += font_url(c, o + k); }
     o[k] = 0;
 }
 static void say(const char *m) { status[0] = 0; int k = 0; for (; m[k] && k < 78; k++) status[k] = m[k]; status[k] = 0; ui_draw_now(); }

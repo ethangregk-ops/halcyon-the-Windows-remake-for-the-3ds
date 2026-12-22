@@ -50,7 +50,7 @@ Change the wallpaper and colours in System > Look.
 # Files and the SD card
 Files shows the SD card and HSYS, Halcyon's own built-in volume (read only).
 
-Tap a file to select it, double-tap to open it. Pictures open in Pictures, music in Music, videos in Video and text in Inbox.
+Tap a file to select it, double-tap to open it. Pictures open in Pictures, music in Media Player, videos in Video and text in Inbox.
 
 The buttons along the top: Delete (to the Recycle Bin), Rename, New folder, Copy and Paste. Copy works on whole folders too.
 
@@ -131,9 +131,41 @@ Halcyon remembers the network in WIFI.CFG. It keeps a key made from your passwor
 
 Halcyon uses WPA2 or open networks.
 
-# Music, Video and Pictures
-Music plays MP3 and WAV files from /Music. It keeps playing while you use other programs.
+# Media Player
+Media Player (Start > Entertainment) plays MP3, M4A, AAC and WAV files from /Music (folders are fine). Tap a song to choose it, tap again to play. It keeps playing while you use other programs; closing it stops the sound. Tap the long bar to jump. The two buttons after Next are shuffle and repeat (all, then one).
 
+Playlists: choose a song, tap Add to..., then a playlist or "A new playlist". < and > above the songs go through All music, Podcasts and your playlists; Take out removes the chosen song from a playlist (the file stays). They are M3U files in /Playlists.
+
+Equalizer: pick a sound (Rock, Bass, Voice...) or move the sliders. Visuals: what the top screen shows while something plays. Both work for Radio and Podcasts too.
+
+Long files, like podcasts and audio books, carry on where you left them; |< goes back to the start.
+
+Album pictures come from the file, or from cover.jpg or folder.jpg next to it.
+
+Your own skins: a text file in /halcyon/skins with two lines, name=My skin and colors= with ten colours as RRGGBB, commas between: body top, body bottom, edge, display, display text, dim text, button top, button bottom, button marks, bars. Use - to keep one of Halcyon's.
+
+# Books
+Books (Start > Accessories) reads EPUB and TXT files from /Books on the SD card. The first time a book opens takes a moment.
+
+Reading: tap the right side of the bottom screen for the next page and the left side to go back (or L and R, the D-pad or the Circle Pad). Tap the middle, or press X, for the menu: text size, paper colour, the bar to move through the book, and its chapters. B closes the book. Your page is remembered.
+
+Get books: free classics from Project Gutenberg. Tap one to put it in /Books, or Search for a title or an author. Books with copy protection can't be opened.
+
+# Chat
+Chat (Start > Accessories) joins IRC chat rooms. Choose a nickname and tap Connect, then a room from the list - or type its name under Room. Tap the box at the bottom to write. People shows who is there, Rooms finds another room (up to five at once), Leave leaves this one and Quit goes offline.
+
+Stay safe: rooms are public, and anyone can be there. Don't use your real name, and never give your address, school, phone number, photos or passwords. Others may see your Internet address. Private messages are off unless you turn them on. If someone bothers you: People, tap the name, Ignore - or just Leave.
+
+Halcyon has one Internet connection. When another program uses it, Chat pauses, and goes back into its rooms when you return to it.
+
+You can also type /me waves, /nick name, /join room, /msg name text, /ignore name, /leave and /quit.
+
+# Themes
+Themes (Start > Accessories, or System > Look) changes everything at once: windows, colours, taskbar, wallpaper, and icons and sounds if the theme has them. Tap one to see it, then Use it.
+
+Save mine keeps the look you've made in System > Look as a theme, in /halcyon/themes. To share it, copy that folder; to use someone else's, put their folder there. A theme can have its own icons and sounds folders, with the same names as your own.
+
+# Video and Pictures
 Video plays videos from the card or the web.
 
 Pictures shows a picture on the top screen, with its controls on the bottom screen: Previous and Next, Slideshow, Zoom, Wallpaper and Edit (in Sketch).
@@ -235,6 +267,8 @@ Stopwatch: Start, Stop, Lap (the last six laps are shown) and Reset.
 World: the time in five cities. The first is Here - choose the city your 3DS clock is set to, with < and > - then four more of your choice. Summer time is worked out for each one.
 
 # Making it yours
+Themes (in Accessories) changes the whole look at once.
+
 System > Look: wallpaper (or your own picture), colours, title bars, icon labels and your name.
 
 System > Screens: your own pictures for the startup and shutdown screens, the Start button's icon and label, the screen saver, and the screens' brightness (Dim to Brightest).
@@ -282,7 +316,11 @@ PINBALL.HI     Pinball's high scores
 WEATHER.CFG    Weather's place and units
 NEWS.TXT       News's feeds
 RADIO.TXT      Radio's stations
+THEMES, SKINS  your themes and Media Player skins
+MEDIA.CFG      Media Player's settings (MUSPOS.TXT: where you are in long files)
+BOOKPOS.TXT    your page in each book (and /halcyon/books: books made ready to read)
+CHAT.CFG       your Chat nickname, room and the people you ignore
 MAPS.CFG       where Maps was looking (and /halcyon/maps: the map squares kept)
 PODCASTS.TXT   your podcasts (PODPOS.TXT: where you are in each episode)
 
-Your own files: /Notes, /Pictures, /Music, /Recordings, /Screenshots.
+Your own files: /Notes, /Pictures, /Music, /Playlists, /Books, /Recordings, /Screenshots.

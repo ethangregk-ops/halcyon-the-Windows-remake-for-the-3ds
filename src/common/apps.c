@@ -1,4 +1,5 @@
 /* Halcyon built-in applications */
+#include "text.h"
 #include "ui.h"
 #include "hsys.h"
 #include "sound.h"
@@ -121,7 +122,8 @@ static int ext_is(const char *name, const char *const *list) {
 }
 static const char *const text_ext[] = { "TXT", "INI", "MD", "LOG", "CFG", "CSV", "JSON", "XML", "HTM", "HTML", "C", "H", "S", "PY", "VER", 0 };
 static const char *const wav_ext[] = { "WAV", 0 };
-static const char *const mp3_ext[] = { "MP3", 0 };
+int books_open_file(const char *path); static const char *const epub_ext[] = { "EPUB", 0 };
+static const char *const mp3_ext[] = { "MP3", "M4A", "M4B", "AAC", 0 };
 static const char *const pic_ext[] = { "PNG", "JPG", "JPEG", "GIF", "WEBP", 0 };
 
 static void files_open_sel(void) {
@@ -148,13 +150,13 @@ static void files_open_sel(void) {
     { int notes_open_file(const char *dir, const char *name);
       if (is_text && notes_open_file(sd_path, sd_ents[i].name)) { fstatus("Opened in Inbox", 0); return; } }
     if (is_wav || ext_is(sd_ents[i].name, mp3_ext)) {
-        if (music_open_file(full)) fstatus("Playing in Music", 0); else { fstatus("Can't play this file", 0); sound_play(SND_ERROR); }
+        if (music_open_file(full)) fstatus("Playing in Media Player", 0); else { fstatus("Can't play this file", 0); sound_play(SND_ERROR); }
         return;
     }
     if (!is_text) { fstatus("No program opens this file", 0); sound_play(SND_ERROR); return; }
     u32 got; fstatus("Loading...", 0); ui_draw_now();
     if (!fat_read(full, file_buf, is_text ? 256 * 1024 : FILE_BUF_SZ, &got)) { fstatus("Read error", 0); sound_play(SND_ERROR); return; }
-    if (is_text) { reader_open_text(sd_ents[i].name, (const char *)file_buf, got); fstatus(got < sd_ents[i].size ? "Opened (first 256 KB)" : "Opened", 0); }
+    if (is_text) { got = text_to_font((char *)file_buf, got); reader_open_text(sd_ents[i].name, (const char *)file_buf, got); fstatus(sd_ents[i].size > 256 * 1024 ? "Opened (first 256 KB)" : "Opened", 0); }
     else if (sound_play_wav(file_buf, got)) fstatus(got < sd_ents[i].size ? "Playing (first 2 MB)" : "Playing", 0);
     else { fstatus("WAV must be 16-bit mono PCM", 0); sound_play(SND_ERROR); }
 }
@@ -486,6 +488,8 @@ int notes_open_file(const char *dir, const char *name) {
     if (NT_EDIT && nt_dirty) nt_keep_unsaved();
     if (!fat_read(full, nt_buf, NT_MAX - 1, &got)) return 0;
     u32 o = 0; for (u32 i = 0; i < got; i++) if (nt_buf[i] != '\r' && nt_buf[i]) nt_buf[o++] = nt_buf[i];   /* Windows line ends */
+    if (got >= 3 && !mem_cmp(nt_buf, "\xEF\xBB\xBF", 3)) { memmove(nt_buf, nt_buf + 3, o - 3); o -= 3; }
+    o = text_to_font(nt_buf, o);
     nt_len = o; nt_cur = 0; nt_dirty = 0; nt_listing = 0; sel_on = 0; undo_n = 0;
     int k = 0; for (; dir[k] && k < 159; k++) nt_dir[k] = dir[k]; nt_dir[k] = 0;
     k = 0; for (; name[k] && k < 63; k++) nt_name[k] = name[k]; nt_name[k] = 0;
@@ -581,6 +585,11 @@ static int nt_folder(void) {                          /* /Notes, made the first 
 }
 static int nt_write(const char *dir, const char *name, const char *text, u32 len) {
     u16 fd, ft; fat_now(&fd, &ft);
+    if (text_has_high(text, len)) {                          /* accented letters: UTF-8 in the file */
+        u32 hs, k = 0; char *h = plat_heap(&hs); if (!h || len > (4u << 20)) return 0;
+        h += 16u << 20; for (u32 i = 0; i < len; i++) k += (u32)font_utf8((u8)text[i], h + k);
+        text = h; len = k;
+    }
     return nl_sd() && fat_save(dir, name, text, len, fd, ft);
 }
 static void nt_save(void);
@@ -775,7 +784,7 @@ void mail_bg_tick(void) {
     if (!ml_last_bg) { ml_last_bg = now - every + 90000; return; }          /* the first look: 1.5 minutes after going online */
     if (now - ml_last_bg < every) return;
     extern int video_busy(void); int ui_quiet(u32 ms);
-    if (video_busy() || http_stream_state() == 1 || web_busy || !ui_quiet(20000)) return;   /* not while you're busy, or a download runs */
+    if (video_busy() || http_stream_state() == 1 || net_line_hook || web_busy || !ui_quiet(20000)) return;   /* not while you're busy, or a download runs */
     ml_last_bg = now;
     MailItem it; memset(&it, 0, sizeof it); char uid[80];
     ml_busy = 1; int t = mail_peek(uid, sizeof uid, &it, 0); ml_busy = 0;
@@ -838,6 +847,7 @@ static void ml_att_open(int n) {
     nt_msg[0] = 0; cat_(nt_msg, "Saved in /Mail/"); cat_(nt_msg, name);
     if (ext_is(name, pic_ext)) { ui_draw_now(); if (pictures_load_file(name, full)) return; }
     else if (ext_is(name, mp3_ext) || ext_is(name, wav_ext)) { if (music_open_file(full)) return; }
+    else if (ext_is(name, epub_ext)) { ui_open(APP_BOOKS, 0); books_open_file(full); return; }
     else if (ext_is(name, text_ext)) { int notes_open_file(const char *dir, const char *name); if (notes_open_file("/Mail", name)) return; }
     else { cat_(nt_msg, " (open it from Files)"); }
     sound_play(SND_DING); ui_dirty();
@@ -1673,7 +1683,8 @@ void apps_wake(void) {
 static void look_load(void);
 /* at start-up, before the desktop is first drawn: the saved look, so the default never shows */
 static void rb_load(void); static void apps_icons(void);
-void apps_early(void) { look_load(); if (fat_mounted()) { rb_load(); apps_icons(); } }
+void music_settings(void);
+void apps_early(void) { look_load(); music_settings(); if (fat_mounted()) { rb_load(); apps_icons(); } }
 void apps_boot(void) {
     nl_load_saved();
     if (!saved.have) return;
@@ -2284,7 +2295,7 @@ static void web_follow(int n) {
         cat_(view, "-- Request sent --\n"); cat_(view, web_src_req); cat_(view, "\n-- Reply headers --\n"); cat_(view, web_src_hdr);
         cat_(view, "\n\n-- Page --\n");
         u32 k = (u32)strlen_(view);
-        for (u32 i = 0; i < web_src_len && k + 2 < sizeof view; i++) { u8 c = (u8)web_src[i]; view[k++] = c == '\n' || c == '\t' || (c >= 32 && c < 127) ? (char)c : c == '\r' ? ' ' : '.'; }
+        for (u32 i = 0; i < web_src_len && k + 2 < sizeof view; i++) { u8 c = (u8)web_src[i]; view[k++] = c == '\n' || c == '\t' || c >= 32 ? (char)c : c == '\r' ? ' ' : '.'; }
         view[k] = 0;
         if (!web_src_len) { cat_(view, "(empty: 0 bytes)"); k = (u32)strlen_(view); }
         reader_open_text("Page source", view, k); return;
@@ -2774,6 +2785,7 @@ static void look_scan(void) {
 }
 static int sk_pic_count(void) { if (!look_scanned) look_scan(); return look_npics; }
 static const char *sk_pic_path(int i) { return look_pics[i]; }
+void theme_colors_write(char *o, u16 mask, const u16 *col); void theme_colors_read(const char *p, u16 *mask, u16 *col); void theme_sounds(void); void sound_reset(void);
 static void look_save(void) {
     static char t[3072]; t[0] = 0; char n[8];
     cat_(t, "# Halcyon look (System > Look)\n");
@@ -2793,6 +2805,7 @@ static void look_save(void) {
     cat_(t, "\nalarmday="); cat_(t, ui_look.alarm_daily ? "1" : "0"); cat_(t, "\nalarmradio="); cat_(t, ui_look.alarm_radio); cat_(t, "\nbright="); itoa_(ui_look.bright, n); cat_(t, n);
     cat_(t, "\nreversi="); itoa_(ui_look.rv_level, n); cat_(t, n); cat_(t, "\nchess="); itoa_(ui_look.ch_level, n); cat_(t, n); cat_(t, "\nwiki="); itoa_(ui_look.wiki_lang, n); cat_(t, n);
     cat_(t, "\nupdoff="); cat_(t, ui_look.upd_off ? "1" : "0"); { char d[12]; cat_(t, "\nupday="); itoa_((int)ui_look.upd_day, d); cat_(t, d); } cat_(t, "\nupnew="); cat_(t, ui_look.upd_new);
+    cat_(t, "\nstyle="); itoa_(ui_look.style, n); cat_(t, n); cat_(t, "\ntheme="); cat_(t, ui_look.theme); cat_(t, "\ncolors="); theme_colors_write(t, ui_look.col_on, ui_look.col);
     cat_(t, "\nworld="); for (int i = 0; i < 5; i++) { if (i) cat_(t, ","); itoa_(ui_look.world[i], n); cat_(t, n); }
     cat_(t, "\nsaverwait="); itoa_(ui_look.saver_wait, n); cat_(t, n); cat_(t, "\nsaver="); cat_(t, ui_look.saver);
     cat_(t, "\nwelcome="); cat_(t, ui_look.welcome_off ? "0" : "1"); cat_(t, "\n");
@@ -2828,6 +2841,9 @@ static void look_load(void) {
         else if (!mem_cmp(l, "reversi=", 8)) ui_look.rv_level = (u8)(v & 3);
         else if (!mem_cmp(l, "chess=", 6)) ui_look.ch_level = (u8)(v & 3);
         else if (!mem_cmp(l, "wiki=", 5)) ui_look.wiki_lang = (u8)(v % 5);
+        else if (!mem_cmp(l, "style=", 6)) ui_look.style = (u8)(v <= 2 ? v : 0);
+        else if (!mem_cmp(l, "theme=", 6)) { int k = 0; for (; l[6 + k] && k < 31; k++) ui_look.theme[k] = l[6 + k]; ui_look.theme[k] = 0; }
+        else if (!mem_cmp(l, "colors=", 7)) theme_colors_read(l + 7, &ui_look.col_on, ui_look.col);
         else if (!mem_cmp(l, "updoff=", 7)) ui_look.upd_off = l[7] == '1';
         else if (!mem_cmp(l, "upday=", 6)) { u32 d = 0; for (const char *q = l + 6; *q >= '0' && *q <= '9'; q++) d = d * 10 + (u32)(*q - '0'); ui_look.upd_day = d; }
         else if (!mem_cmp(l, "upnew=", 6)) { int k = 0; for (; l[6 + k] > ' ' && k < 15; k++) ui_look.upd_new[k] = l[6 + k]; ui_look.upd_new[k] = 0; }
@@ -2878,11 +2894,13 @@ static void look_draw(int cx, int cy) {
     else gfx_text(cx + 8, y + 19, "Put PNG or JPG files in /wallpapers on the SD card", C_SHADOW);
     gfx_noclip(); gfx_clip(cx, cy, 270, 196);
     gfx_button(cx + 2, cy + 178, 60, 16, sys_hot == 32, "Defaults");
-    gfx_button(cx + 66, cy + 178, 60, 16, sys_hot == 35, "Rescan");
-    gfx_text(cx + 132, cy + 182, look_msg, C_TEXT);
+    gfx_button(cx + 66, cy + 178, 54, 16, sys_hot == 35, "Rescan");
+    gfx_button(cx + 124, cy + 178, 66, 16, sys_hot == 36, "Themes...");
+    gfx_text(cx + 196, cy + 182, look_msg, C_TEXT);
 }
 static void look_name_done(int ok) { (void)ok; ui_look_apply(); look_save(); }
 void apps_save_look(void) { look_save(); }
+void apps_theme_files(void);
 static void look_press(int x, int y) {                     /* every change is saved at once */
     for (int r = 0; r < LOOK_ROWS; r++) {
         int ry = 20 + r * 18, n = look_count(r); u8 *f = look_field(r);
@@ -2894,6 +2912,7 @@ static void look_press(int x, int y) {                     /* every change is sa
             if (look_npics) { look_pick = 0; int k = 0; for (; look_pics[0][k] && k < 127; k++) ui_look.pic[k] = look_pics[0][k]; ui_look.pic[k] = 0; }
             else if (last_pic_path[0]) { int k = 0; for (; last_pic_path[k] && k < 127; k++) ui_look.pic[k] = last_pic_path[k]; ui_look.pic[k] = 0; }
         }
+        ui_look.col_on &= (u16)~(r == 1 ? 3 : r == 2 ? 12 : r == 3 ? 0x1F0 : r == 4 ? 0x200 : 0);   /* the theme's own colours give way */
         ui_draw_now(); ui_look_apply(); look_save(); return;
     }
     int y2 = 20 + LOOK_ROWS * 18;
@@ -2906,11 +2925,11 @@ static void look_press(int x, int y) {                     /* every change is sa
         ui_look_apply(); look_save(); return;
     }
     if (in(x, y, 2, 178, 60, 16)) {
-        sys_hot = 32; char keep[24]; int k = 0; for (; ui_look.user[k]; k++) keep[k] = ui_look.user[k]; keep[k] = 0;
-        memset(&ui_look, 0, sizeof ui_look); for (k = 0; keep[k]; k++) ui_look.user[k] = keep[k];
-        look_pick = -1; ui_look_apply(); look_save();
+        sys_hot = 32; UiLook *L = &ui_look; L->wall = L->desk = L->accent = L->face = L->text = L->label = L->style = 0; L->col_on = 0; L->pic[0] = 0;
+        L->theme[0] = 0; look_pick = -1; ui_look_apply(); apps_theme_files(); look_save();
     }
-    if (in(x, y, 66, 178, 60, 16)) { sys_hot = 35; look_scan(); look_msg[0] = 0; char t[8]; itoa_(look_npics, t); cat_(look_msg, t); cat_(look_msg, " pictures found"); }
+    if (in(x, y, 124, 178, 66, 16)) { sys_hot = 36; ui_open(APP_THEMES, 0); return; }
+    if (in(x, y, 66, 178, 54, 16)) { sys_hot = 35; look_scan(); look_msg[0] = 0; char t[8]; itoa_(look_npics, t); cat_(look_msg, t); cat_(look_msg, " found"); }
 }
 /* ---- Controls: live values; the C-stick chip's bytes are shown raw for now ---- */
 static int ctl_reset;
@@ -3291,7 +3310,7 @@ static const char *const icon_names[NAPPS + 2][4] = {
     { "ABACUS", "CALC", "CALCULATOR", 0 }, { "SKETCH", "PAINT", 0, 0 }, { "SWEEPER", "MINES", 0, 0 },
     { "WEB", "INTERNET", "THE INTERNET", "BROWSER" }, { "VIDEO", "MEDIA", 0, 0 },
     { "NETWORK", "NETWORK NEIGHBORHOOD", "NETHOOD", 0 }, { "RECYCLE", "RECYCLE BIN", "RECYCLE_EMPTY", "BIN" },
-    { "MUSIC", "MEDIA PLAYER", "CD PLAYER", 0 }, { "SOLITAIRE", "CARDS", 0, 0 }, { "PINBALL", 0, 0, 0 }, { "RECORDER", "SOUND RECORDER", "SNDREC", 0 }, { "CALENDAR", "DATE", 0, 0 }, { "PICTURES", "PHOTOS", "VIEWER", 0 }, { "HELP", 0, 0, 0 }, { "WELCOME", 0, 0, 0 }, { "WEATHER", 0, 0, 0 }, { "CAMERA", 0, 0, 0 }, { "REVERSI", 0, 0, 0 }, { "NEWS", 0, 0, 0 }, { "RADIO", 0, 0, 0 }, { "PODCASTS", "PODCAST", 0, 0 }, { "CHESS", 0, 0, 0 }, { "WIKIPEDIA", "WIKI", 0, 0 }, { "MAPS", "MAP", 0, 0 }, { "UPDATES", "UPDATE", 0, 0 },
+    { "MUSIC", "MEDIA PLAYER", "CD PLAYER", 0 }, { "SOLITAIRE", "CARDS", 0, 0 }, { "PINBALL", 0, 0, 0 }, { "RECORDER", "SOUND RECORDER", "SNDREC", 0 }, { "CALENDAR", "DATE", 0, 0 }, { "PICTURES", "PHOTOS", "VIEWER", 0 }, { "HELP", 0, 0, 0 }, { "WELCOME", 0, 0, 0 }, { "WEATHER", 0, 0, 0 }, { "CAMERA", 0, 0, 0 }, { "REVERSI", 0, 0, 0 }, { "NEWS", 0, 0, 0 }, { "RADIO", 0, 0, 0 }, { "PODCASTS", "PODCAST", 0, 0 }, { "CHESS", 0, 0, 0 }, { "WIKIPEDIA", "WIKI", 0, 0 }, { "MAPS", "MAP", 0, 0 }, { "UPDATES", "UPDATE", 0, 0 }, { "THEMES", "THEME", 0, 0 }, { "CHAT", "IRC", 0, 0 }, { "BOOKS", "BOOK", 0, 0 },
     [NAPPS] = { "RECYCLEF", "RECYCLE_FULL", "RECYCLE BIN FULL", "BINFULL" }, [NAPPS + 1] = { "START", "START BUTTON", "STARTBTN", 0 } };   /* fixed places: a new app needs its own row above */
 const char *const *apps_icon_art(int a) {
     if (a == APP_RECYCLE) return rb_n ? icon_recycle_full : icon_recycle;
@@ -3414,18 +3433,24 @@ static int base_is(const char *file, const char *want) {           /* "My Comput
     return a == dot && !*b;
 }
 static int icons_found, sounds_found;
+/* the theme's own icons and sounds come first (its folder in /halcyon/themes) */
+static char th_icons[80], th_sounds[80];
+static void th_dirs(void) {
+    th_icons[0] = th_sounds[0] = 0; if (!ui_look.theme[0]) return;
+    cat_(th_icons, "/halcyon/themes/"); cat_(th_icons, ui_look.theme); cat_(th_sounds, th_icons); cat_(th_icons, "/icons"); cat_(th_sounds, "/sounds");
+}
 static void apps_icons(void) {
-    static FatEnt ents[64]; static const char *const dirs[2] = { "/halcyon/icons", "/icons" };
+    th_dirs(); static FatEnt ents[64]; const char *const dirs[3] = { th_icons, "/halcyon/icons", "/icons" };
     u32 hsz; u8 *h = plat_heap(&hsz); if (!h) return;
-    for (int dk = 0; dk < 2; dk++) {
-        int n = fat_list(dirs[dk], ents, 64);
+    for (int dk = 0; dk < 3; dk++) {
+        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 64) : 0;
         for (int i = 0; i < n; i++) {
             if (ents[i].dir || ents[i].size > (4u << 20) || !ents[i].size) continue;
             for (int a = 0; a <= NAPPS + 1; a++) {
                 if (cic_have[a]) continue;
                 int hit = 0; for (int k = 0; k < 4 && icon_names[a][k]; k++) if (base_is(ents[i].name, icon_names[a][k])) hit = 1;
                 if (!hit) continue;
-                char p[100] = ""; cat_(p, dirs[dk]); cat_(p, "/"); cat_(p, ents[i].name);
+                char p[160] = ""; cat_(p, dirs[dk]); cat_(p, "/"); cat_(p, ents[i].name);
                 u32 got = 0;
                 if (fat_read(p, h, 4u << 20, &got) && icon_load(h, got, cic[a], h + (4u << 20))) { cic_have[a] = 1; icons_found++; }
             }
@@ -3434,24 +3459,31 @@ static void apps_icons(void) {
     image_set_background(0xFFFFFF);
 }
 void apps_sounds(void) {
-    if (!nl_sd()) return;
-    static FatEnt ents[64]; static const char *const dirs[2] = { "/halcyon/sounds", "/sounds" };
+    theme_sounds(); if (!nl_sd()) return;
+    th_dirs(); static FatEnt ents[64]; const char *const dirs[3] = { th_sounds, "/halcyon/sounds", "/sounds" };
     u32 hsz; u8 *h = plat_heap(&hsz); if (!h) return;
     u8 done[NSND] = { 0 };
-    for (int dk = 0; dk < 2; dk++) {
-        int n = fat_list(dirs[dk], ents, 64);
+    for (int dk = 0; dk < 3; dk++) {
+        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 64) : 0;
         for (int i = 0; i < n; i++) {
             if (ents[i].dir || !ents[i].size) continue;
             for (int s = 0; s < NSND; s++) {
                 char want[16] = ""; const char *f = sound_file_name(s); int k = 0; for (; f[k] && f[k] != '.'; k++) want[k] = f[k]; want[k] = 0;
                 if (done[s] || !base_is(ents[i].name, want)) continue;
-                char p[100] = ""; cat_(p, dirs[dk]); cat_(p, "/"); cat_(p, ents[i].name);
+                char p[160] = ""; cat_(p, dirs[dk]); cat_(p, "/"); cat_(p, ents[i].name);
                 u32 got = 0;
                 if (fat_read(p, h, 10u << 20, &got) && sound_set_custom(s, h, got)) { done[s] = 1; sounds_found++; }
             }
         }
     }
 }
+
+/* a new theme: its icons and sounds, or yours again */
+void apps_theme_files(void) {
+    memset(cic_have, 0, sizeof cic_have); icons_found = 0; if (nl_sd()) apps_icons();
+    sounds_found = 0; sound_reset(); apps_sounds();
+}
+void ui_open_look(void) { sys_tab = TAB_LOOK; ui_open(APP_SYSTEM, -1); sys_tab = TAB_LOOK; }
 
 /* ======================== Network Neighborhood ======================== */
 #define NET_H 180
@@ -3463,6 +3495,7 @@ static void net_win_draw(int cx, int cy) {
 }
 static void net_win_press(int x, int y, int btn, int dbl) { nl_press(x, y + 16, btn, dbl); }
 static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, 0, nl_release, 0 };
-extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update;
+extern const App app_chat, app_books;
+extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update, app_themes;
 static const App app_pictures;
-const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update };
+const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update, &app_themes, &app_chat, &app_books };

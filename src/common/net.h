@@ -20,6 +20,7 @@ int  tcp_connect(const u8 ip[4], u16 port, u32 timeout_ms);   /* 1 = established
 int  tcp_send(const u8 *data, u32 n);                         /* bytes sent and acknowledged, -1 on error */
 int  tcp_recv(u8 *buf, u32 max, u32 timeout_ms);              /* >0 bytes, 0 closed by peer, -1 error/timeout */
 void tcp_close(void);
+extern void (*net_line_hook)(void);                           /* told once when another connection is about to replace the open one */
 const char *tcp_error(void);
 /* HTTP/1.1 with keep-alive (one kept connection) and in-memory cookies. Returns the status
  * code (0 on failure); the body (de-chunked, un-gzipped) is copied to buf. */
