@@ -1,4 +1,4 @@
-# Halcyon 1.1.0
+# Halcyon 1.1.1
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -75,7 +75,7 @@ Download from the [latest release](../../releases/latest):
    1. Boot GodMode9, open `[1:] SYSNAND CTRNAND` > `title` > `00040130` > `00002d02` > `content`.
    2. Select the `.app` file, press A, choose the NCCH image options and decrypt it to the SD card (it goes to `SD:/gm9/out/`).
    3. Halcyon finds it there (or at `SD:/halcyon/nwm.app`). Keep it private: it's Nintendo's code.
-4. **Boot it.** Hold START while powering on to open Luma's chainloader and pick `halcyon.firm`. GodMode9 (*Boot FIRM*) and fastboot3DS boot slots work too.
+4. **Boot it.** Hold START while powering on to open Luma's chainloader and pick `halcyon.firm`. GodMode9 (*Boot FIRM*) and fastboot3DS boot slots work too. Restarting from inside Halcyon comes straight back to Halcyon; hold START while it restarts to go through Luma instead.
 
 To go back to your usual system, use Start > Power... > Power off.
 

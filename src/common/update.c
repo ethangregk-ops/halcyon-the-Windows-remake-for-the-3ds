@@ -205,6 +205,19 @@ static void find_target(void) {
     for (int i = 0; c[i]; i++) if (fat_stat(c[i], &e) && !e.dir) { cat_(where, c[i]); return; }
     cat_(where, "/luma/payloads/halcyon.firm");                       /* not found: where Luma's chainloader looks */
 }
+/* for restarting: the Halcyon on the card -> b, checked; its size, or 0. Another name in Luma's folder is found too */
+u32 update_load_firm(u8 *b, u32 max) {
+    u32 n = 0; char why[100] = ""; find_target();
+    if (fat_read(where, b, max, &n) && firm_ok(b, n, why)) return n;
+    static FatEnt l[64]; int c = fat_list("/luma/payloads", l, 64);
+    for (int i = 0; i < c; i++) {
+        int k = strlen_(l[i].name); if (l[i].dir || l[i].size > max || k < 5) continue;
+        const char *x = l[i].name + k - 5; if (x[0] != '.' || (x[1] | 32) != 'f' || (x[2] | 32) != 'i' || (x[3] | 32) != 'r' || (x[4] | 32) != 'm') continue;
+        char p[96] = "/luma/payloads/"; cat_(p, l[i].name); n = 0; why[0] = 0;
+        if (fat_read(p, b, max, &n) && firm_ok(b, n, why)) return n;
+    }
+    return 0;
+}
 static void history_add(void) {
     char l[80] = ""; u32 d = today(); if (d) put_date(l, d); else cat_(l, "(no date)"); cat_(l, "|" HALCYON_VER "|"); cat_(l, latest); cat_(l, "\n");
     char p[48] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "UPDATE.LOG");

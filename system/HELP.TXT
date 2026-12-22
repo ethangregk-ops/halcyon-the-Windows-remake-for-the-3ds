@@ -282,7 +282,7 @@ Your own sounds: WAV files in /halcyon/sounds, named like STARTUP.WAV, DING.WAV 
 # Screenshots, power and battery
 L and R together take a screenshot of both screens, saved in /Screenshots.
 
-Start > Power... switches off or restarts. Press POWER to sleep; hold it for 3 seconds to shut down.
+Start > Power... switches off or restarts. Restart comes straight back to Halcyon; hold START while it restarts to leave through Luma instead. Press POWER to sleep; hold it for 3 seconds to shut down.
 
 The battery shows in the taskbar. Halcyon warns you when it gets low.
 

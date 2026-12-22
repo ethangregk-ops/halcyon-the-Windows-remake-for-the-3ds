@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.1.1
+- Restart comes straight back to Halcyon, without going through Luma: from Start > Power..., after an update and from the blue error screen. Hold START while it restarts for a full restart. If halcyon.firm isn't on the SD card or is damaged, it does a full restart by itself.
+
 1.1.0
 - Themes (Start > Accessories): complete looks in one tap - windows, colours, taskbar, wallpaper, icons and sounds. Seven to begin with, among them Violet Silver (brushed windows with round buttons, a menu bar, and a dock whose icons grow under the stylus) and Daylight Glass (see-through blurred windows, a glass taskbar and a round Start button). Save mine keeps your own look as a theme you can share.
 - Media Player (it was Music): moving pictures of the sound on the top screen (Bars, Waves, Tunnel, Stars, Cover), an 8-band equalizer, playlists, five skins (and your own), album pictures, titles and artists. It plays M4A and AAC files as well as MP3 and WAV, and podcasts and other long files carry on where you left them. The equalizer and the pictures work in Radio and Podcasts too.

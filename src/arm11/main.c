@@ -1,6 +1,7 @@
 /* Halcyon hardware layer for the Nintendo 3DS ARM11 (bare metal). */
 #include "../common/ui.h"
 #include "../common/hsys.h"
+#include "../common/fat.h"
 #include "codec.h"
 #include "wifi.h"
 
@@ -205,6 +206,12 @@ static void mmu_init(void) {
     sctlr &= ~(1u << 13);                                               /* V = 0: vectors at address 0 */
     __asm__ volatile("mcr p15, 0, %0, c1, c0, 0\n" "mcr p15, 0, %1, c7, c5, 4\n" :: "r"(sctlr), "r"(z) : "memory");
 }
+
+/* used by the restart code before their own parts of this file */
+#define GICC 0x17E00100
+#define GICD 0x17E01000
+#define WDT  0x17E00620
+static void stereo(int on);
 
 /* ---------------- timer ---------------- */
 static u32 TICKS_PER_MS = 134056u; /* private timer runs at CPU/2: 134 MHz, or 402 MHz at 804 MHz */
@@ -525,9 +532,58 @@ void plat_sleep(void) {
     plat_present(); plat_present();               /* refill both framebuffers */
 }
 
+/* ---- restart straight into Halcyon ----
+ * A restart by the power controller goes through the console's normal start-up. So Halcyon starts
+ * halcyon.firm from the SD card itself, as a bootloader would: read it, check it, put its parts
+ * in place and jump. The ARM9 stays as it is, so its part has to be the same. Returns if it can't. */
+u32 update_load_firm(u8 *b, u32 max);
+extern const u8 soft_go[], soft_go_end[], arm9_img[], arm9_img_end[];
+#define SOFT_BUF 0x26000000u                      /* the file: above everything a FIRM is loaded to */
+#define SOFT_RUN 0x26F00000u                      /* the list of parts, then the code that copies them */
+static u32 soft_plan(const u8 *f, u32 *t) {       /* the parts to copy -> t; the entry point, or 0 */
+    const u32 *h = (const u32 *)f; u32 entry = h[2], nine = 0, in_ = 0;
+    for (int i = 0; i < 4; i++) {
+        const u32 *s = h + 16 + 12 * i; u32 off = s[0], to = s[1], n = s[2], an = (u32)(arm9_img_end - arm9_img);
+        if (!n) continue;
+        if ((off | to | n) & 31) return 0;
+        if (to >= 0x1FF80000 && n <= 0x1FFF8000 - 0x1FF80000 && to + n <= 0x1FFF8000) {}
+        else if (to >= 0x20000000 && n <= SOFT_BUF - 0x20000000 && to + n <= SOFT_BUF) {}
+        else if (to >> 24 == 0x08 && to == h[3]) {
+            if (n < an) return 0;
+            for (u32 k = 0; k < n; k++) if (f[off + k] != (k < an ? arm9_img[k] : 0)) return 0;
+            nine = 1; continue;
+        } else return 0;
+        if (entry >= to && entry < to + n) in_ = 1;
+        *t++ = (u32)f + off; *t++ = to; *t++ = n;
+    }
+    t[0] = entry; t[1] = t[2] = 0;
+    return nine && in_ ? entry : 0;
+}
+static void soft_restart(void) {
+    SdInfo sd; char e[80];
+    if (!plat_sd_init(&sd) || !fat_mount(sd.sectors, e, sizeof e)) return;
+    if (!update_load_firm((u8 *)SOFT_BUF, 8u << 20)) return;
+    u32 *t = (u32 *)SOFT_RUN; u8 *code = (u8 *)SOFT_RUN + 256;
+    if (!soft_plan((const u8 *)SOFT_BUF, t)) return;
+    memcpy(code, soft_go, (u32)(soft_go_end - soft_go));
+    void plat_cam_stop(void); plat_cam_stop(); if (mic_on) plat_mic_stop();
+    stereo(0);
+    mcu_write(MCU_LCD_PWR, 1 << 0); plat_sleep_ms(100);                  /* screens off, as when sleeping: starting turns them on */
+    __asm__ volatile("cpsid aif" ::: "memory");
+    REG32(WDT + 0x08) = 0; REG32(WDT + 0x0C) = 1;                         /* the freeze watch and every interrupt: off */
+    for (int n = 0; n < 8; n++) { REG32(GICD + 0x180 + n * 4) = 0xFFFFFFFF; REG32(GICD + 0x280 + n * 4) = 0xFFFFFFFF; }
+    REG32(GICC + 0x00) = 0; REG32(GICD + 0x00) = 0;
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n mcr p15, 0, %0, c7, c10, 4\n mcr p15, 0, %0, c7, c5, 0\n mcr p15, 0, %0, c7, c5, 4" :: "r"(0) : "memory");
+    ((void (*)(u32 *))code)(t);
+}
 void plat_power(int reboot) {
+    static int tried;
     for (int c = 0; c < 32; c++) REG16(0x10103400 + c * 0x20) = 0;
     wifi_off();
+    if (reboot && !tried) {                       /* START held: a full restart, through Luma */
+        tried = 1; u32 t0 = plat_ms(); while ((plat_buttons() & BTN_START) && plat_ms() - t0 < 1500) {}
+        if (!(plat_buttons() & BTN_START)) soft_restart();
+    }
     /* Ask the power controller to switch off (bit 0) or restart (bit 2). The
      * write is retried; if the console is somehow still running afterwards,
      * say so instead of freezing on a dark screen. */
@@ -609,8 +665,6 @@ void plat_present_top(void) {                     /* only the top screen changed
  * WRAM, ask the power controller for the 804 MHz mode, and wait (WFI) for its acknowledge
  * interrupt (88), which the interrupt controller is set up to deliver to this core.
  * Holding L at power-on, or cpu_speed=268 in HALCYON.INI, keeps the normal 268 MHz. */
-#define GICC 0x17E00100
-#define GICD 0x17E01000
 #define PDN_SOCMODE 0x10141300
 #define PDN_LGR_CNT 0x10141304
 #define CFG11_GPU_N3DS 0x10140400
@@ -646,7 +700,6 @@ static void splash(int pct) { ui_draw_boot(pct); plat_present(); }
 /* ---- the freeze watch: the MPCore watchdog, as a timer, interrupts 4 times a second ----
  * plat_heartbeat goes up as Halcyon works (each pass of the main loop, each screen update, SD card
  * and Wi-Fi transfers). If it hasn't moved for 10 seconds, "not responding". */
-#define WDT 0x17E00620
 volatile u32 plat_heartbeat;
 static int watch_on; static u32 watch_last, watch_still, watch_ms = 250;
 static void watch_period(u32 ms) { REG32(WDT + 0x00) = TICKS_PER_MS * ms; watch_ms = ms; }
@@ -691,6 +744,7 @@ void irq_entry(u32 *frame) {
 }
 static void run_loop(void) __attribute__((noreturn));
 int main(void) {
+    if ((REG16(SOCINFO) & 4) && (REG16(PDN_SOCMODE) & 7) == 5) { cpu_mhz = 804; TICKS_PER_MS = 402168u; }      /* already fast (restarted) */
     timer_init();
     gfx_fb = backbuf;
     for (u32 i = 0; i < VW * VH; i++) backbuf[i] = 0;

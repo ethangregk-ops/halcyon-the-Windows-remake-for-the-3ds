@@ -115,6 +115,46 @@ exc_common:
     bl      crash_entry                 @ never returns
 1:  b       1b
 
+@ ---- restarting straight into Halcyon: soft_go(table) ----
+@ Runs from a copy outside everything it overwrites, using registers only (no stack). Caches and
+@ MMU off, as a bootloader leaves them; then { from, to, bytes } entries (multiples of 32 bytes)
+@ are copied until bytes = 0, whose "from" is the entry point.
+    .global soft_go, soft_go_end
+    .balign 32
+soft_go:
+    cpsid   aif
+    mov     r12, #0
+    mcr     p15, 0, r12, c7, c14, 0     @ clean and invalidate the data cache
+    mcr     p15, 0, r12, c7, c10, 4     @ DSB
+    mrc     p15, 0, r1, c1, c0, 0
+    bic     r1, r1, #0x5                @ MMU, data cache
+    bic     r1, r1, #0x1800             @ branch prediction, instruction cache
+    mcr     p15, 0, r1, c1, c0, 0
+    mcr     p15, 0, r12, c7, c5, 4      @ flush the prefetch buffer
+    mcr     p15, 0, r12, c7, c7, 0      @ invalidate both caches
+    mcr     p15, 0, r12, c8, c7, 0      @ and the TLB
+    mcr     p15, 0, r12, c7, c10, 4
+1:  ldmia   r0!, {r1, r2, r3}
+    cmp     r3, #0
+    beq     3f
+2:  ldmia   r1!, {r4-r11}
+    stmia   r2!, {r4-r11}
+    subs    r3, r3, #32
+    bhi     2b
+    b       1b
+3:  mcr     p15, 0, r12, c7, c10, 4
+    mcr     p15, 0, r12, c7, c5, 0      @ instruction cache and branch targets
+    mcr     p15, 0, r12, c7, c5, 4
+    bx      r1
+soft_go_end:
+
+@ the ARM9 program this Halcyon came with: a soft restart can't replace it, so it must be the same
+    .global arm9_img, arm9_img_end
+arm9_img:
+    .incbin "build/arm9.bin"
+arm9_img_end:
+    .balign 4
+
 @ after the blue screen: back to the main loop in SVC mode, on a fresh system stack
     .global plat_crash_resume
 plat_crash_resume:

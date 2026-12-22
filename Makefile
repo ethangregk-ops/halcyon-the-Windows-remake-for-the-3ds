@@ -58,7 +58,7 @@ vpath %.c src/arm11 src/common $(B)
 $(B)/o11/%.o: %.c $(wildcard src/common/*.h) src/arm11/codec.h src/arm11/wifi.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(ARM11_CFLAGS) -DHSYS_ADDR=$(HSYS_ADDR) -c -o $@ $<
-$(B)/o11/start.o: src/arm11/start.s | $(B)
+$(B)/o11/start.o: src/arm11/start.s $(B)/arm9.bin | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(ARM11_CFLAGS) -c -o $@ $<
 $(B)/arm11.elf: $(ARM11_OBJ) src/arm11/link.ld
