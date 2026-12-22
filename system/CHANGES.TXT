@@ -1,6 +1,7 @@
 Halcyon release notes
 
 1.1.1
+- Chat: the server's page looked as if it was stuck when you were connected. It now says you're connected and has a Choose a room button, and the list of rooms stays open until you're in one. If the router can't find a server, two public name servers are asked. The server's sign-in messages, which can show your Internet address, are left out.
 - Restart comes straight back to Halcyon, without going through Luma: from Start > Power..., after an update and from the blue error screen. Hold START while it restarts for a full restart. If halcyon.firm isn't on the SD card or is damaged, it does a full restart by itself.
 
 1.1.0

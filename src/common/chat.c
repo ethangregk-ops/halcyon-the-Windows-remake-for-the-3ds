@@ -86,10 +86,14 @@ static void send(const char *a, const char *b, const char *c, const char *d) {  
     o[k++] = '\r'; o[k++] = '\n'; if (tls_send((const u8 *)o, k) < 0) lost("The connection was lost");
 }
 static void slog(int ok, const char *m) { (void)ok; copy(status, m, sizeof status); ui_draw_now(); }
+static int lookup(u8 ip[4]) {                                 /* the server's address: the router first, then two public name servers */
+    static const u8 pub[2][4] = { { 1, 1, 1, 1 }, { 8, 8, 8, 8 } }; if (net_dns(server, ip, 0)) return 1;
+    u8 keep[4]; memcpy(keep, net_cfg.dns, 4); int ok = 0; for (int i = 0; i < 2 && !ok; i++) { memcpy(net_cfg.dns, pub[i], 4); ok = net_dns(server, ip, 0); } memcpy(net_cfg.dns, keep, 4); return ok || net_dns(server, ip, 0);
+}
 static void connect_(void) {
     if (!net_cfg.up) { say("Not online: join Wi-Fi first"); sound_play(SND_ERROR); return; }
     last_try = plat_ms(); u8 ip[4]; http_stream_take(); http_close(); net_line_hook = 0;
-    slog(1, "Connecting..."); if (!net_dns(server, ip, 0) && !net_dns(server, ip, 0)) { say("Can't find that server"); state = nrm ? PAUSED : OFF; return; }
+    slog(1, "Connecting..."); if (!lookup(ip)) { copy(status, "Can't find ", sizeof status); int k = strlen_(status); copy(status + k, server, 40); cat_(status, ". Try Next"); say(status); state = nrm ? PAUSED : OFF; return; }
     if (!tls_connect(server, ip, 6697, 0, slog)) { char m[80] = "No connection: "; int k = strlen_(m); copy(m + k, tls_cert_failed() ? "its certificate isn't trusted" : tls_error(), 60); say(m); sound_play(SND_ERROR); state = nrm ? PAUSED : OFF; return; }
     state = ON; registered = 0; cn = 0; drop_line = 0; last_rx = ping_at = plat_ms(); net_line_hook = taken; if (!nrm) { nrm = 1; memset(&rm[0], 0, sizeof rm[0]); copy(rm[0].name, "Server", 40); cur = 0; }
     copy(nick, want_nick, 18); send("NICK ", nick, 0, 0); send("USER halcyon 0 * :Halcyon", 0, 0, 0); say("Saying hello...");
@@ -113,7 +117,7 @@ static void handle(char *l) {
     for (int i = na; i < 16; i++) arg[i] = (char *)""; char *last = na ? arg[na - 1] : (char *)""; int me = eq(who, nick);
     if (eq(cmd, "PING")) { send("PONG :", last, 0, 0); return; }
     if (eq(cmd, "PRIVMSG") || eq(cmd, "NOTICE")) {
-        if (ignored(who)) return; int note = eq(cmd, "NOTICE"), act = 0; char *t = last;
+        if (ignored(who) || (!registered && *cmd == 'N')) return; int note = eq(cmd, "NOTICE"), act = 0; char *t = last;
         if (*t == 1) { if (note || mem_cmp(t + 1, "ACTION ", 7)) return; t += 8; act = 1; }
         strip(t); if (!*t) return; int r;
         if (isroom(arg[0])) { r = find(arg[0]); if (r < 0) return; }
@@ -133,13 +137,13 @@ static void handle(char *l) {
     int num = cmd[0] >= '0' && cmd[0] <= '9' ? (cmd[0] - '0') * 100 + (cmd[1] - '0') * 10 + cmd[2] - '0' : 0;
     switch (num) {
     case 0: return;
-    case 1: registered = 1; tries = 0; copy(nick, arg[0], 18); say("Connected"); { int any = 0; for (int i = 1; i < nrm; i++) if (isroom(rm[i].name)) { send("JOIN ", rm[i].name, 0, 0); any = 1; } if (!any) { if (room[0]) send("JOIN ", room, 0, 0); else { view = 1; ask_list(); } } } return;
+    case 1: registered = 1; tries = 0; copy(nick, arg[0], 18); say("Connected"); news(0, "Connected to ", server, " as ", nick); { int any = 0; for (int i = 1; i < nrm; i++) if (isroom(rm[i].name)) { send("JOIN ", rm[i].name, 0, 0); any = 1; } if (!any) { if (room[0]) send("JOIN ", room, 0, 0); else { view = 1; ask_list(); } } } return;
     case 433: case 432: case 436: if (registered) { say("That nickname is taken"); return; } { int k = strlen_(nick); u8 r; plat_random(&r, 1); if (k > 13) k = 13; if (num == 432) { copy(nick, "halcyon", 18); k = 7; } nick[k++] = '_'; nick[k++] = (char)('0' + r % 10); nick[k] = 0; send("NICK ", nick, 0, 0); } return;
     case 332: { int r = find(arg[1]); if (r > 0) { strip(last); copy(rm[r].topic, last, 160); } return; }
     case 353: { int r = find(arg[2]); if (r < 0) return; for (char *p = last; *p;) { while (*p == ' ' || *p == '@' || *p == '+' || *p == '%' || *p == '&' || *p == '~') p++; char *e = p; while (*e && *e != ' ') e++; char sv = *e; *e = 0; if (*p) enter(&rm[r], p); *e = sv; p = e; } return; }
     case 322: { if (!listing) return; int n = 0; for (char *p = arg[2]; *p >= '0' && *p <= '9'; p++) n = n * 10 + *p - '0'; strip(last); if (grown_up(arg[1]) || grown_up(last)) return;
         int i = nrl < NLIST ? nrl++ : n > rl[NLIST - 1].n ? NLIST - 1 : -1; if (i < 0) return; while (i > 0 && rl[i - 1].n < n) { rl[i] = rl[i - 1]; i--; } copy(rl[i].name, arg[1], 40); copy(rl[i].topic, last, 100); rl[i].n = n; return; }
-    case 323: listing = 0; say(nrl ? "Tap a room to join it" : "No rooms in the list: type a name"); return;
+    case 323: listing = 0; if (!cur) view = 1; say(view ? nrl ? "Tap a room to join it" : "No rooms in the list: type a name" : ""); return;
     case 372: case 375: case 376: case 366: case 333: case 321: case 2: case 3: case 4: case 5: case 250: case 251: case 252: case 253: case 254: case 255: case 265: case 266: case 396: case 328: return;
     case 401: news(cur, arg[1], " isn't here", 0, 0); return;
     case 404: news(cur, "Not sent: you can't talk in this room", 0, 0, 0); return;
@@ -180,7 +184,7 @@ static void said(int ok) {
     send("PRIVMSG ", rm[cur].name, " :", t); add(cur, 3, nick, t); scroll = 0;
 }
 static void t_nick(int ok) { if (ok) { char n[18]; clean_nick(n, typed); if (n[0]) { copy(want_nick, n, 18); cfg_save(); } } }
-static void t_server(int ok) { if (ok && typed[0]) { copy(server, typed, sizeof server); cfg_save(); } }
+static void t_server(int ok) { char *t = typed; int k = 0; while (*t == ' ') t++; for (; t[k] > ' ' && t[k] != '/' && t[k] != ':'; k++) {} t[k] = 0; if (ok && k) { copy(server, t, sizeof server); cfg_save(); } }
 static void t_room(int ok) { if (ok) { clean_room(room, typed); cfg_save(); } }
 static void t_join(int ok) { if (ok && typed[0]) joinroom(typed); }
 
@@ -204,7 +208,7 @@ static void draw_talk(int cx, int cy) {
     int n = cols(), h = TB - TY, rows = (h - 4) / 10, w = CW - 18 - (people ? 96 : 0); field(cx + 2, cy + TY, w, h); gfx_clip(cx + 3, cy + TY + 1, w - 2, h - 2);
     int left = rows, skip = scroll;                             /* from the newest upwards */
     for (int i = lcount - 1; i >= 0 && left > 0; i--) { const Line *l = &ln[(lhead + i) % LINES]; if (l->room != cur) continue; int r = wrap(l, n, -1, 0, 0, 0), hi = r - skip; if (hi <= 0) { skip -= r; continue; } skip = 0; int lo_ = hi > left ? hi - left : 0; wrap(l, n, cx + 7, cy + TY + 3 + (left - (hi - lo_)) * 10, lo_, hi); left -= hi - lo_; }
-    if (left == rows && scroll) scroll = 0; gfx_noclip();
+    if (left == rows && scroll) scroll = 0; if (!cur && registered) { gfx_button(cx + 82, cy + TY + 40, 124, 24, hot == 16, "Choose a room"); gfx_textc(cx + 2, cy + TY + 72, w, "You're connected. Pick a room to start.", C_TEXT); } gfx_noclip();
     int sx = cx + w + 3; gfx_button(sx, cy + TY, 12, h / 2, 0, 0); gfx_button(sx, cy + TY + h / 2, 12, h - h / 2, 0, 0); for (int k = 0; k < 4; k++) { gfx_hline(sx + 6 - k, cy + TY + h / 4 + k, 2 * k + 1, C_TEXT); gfx_hline(sx + 6 - k, cy + TY + h * 3 / 4 - k, 2 * k + 1, C_TEXT); }
     if (people && cur > 0) {
         Room *r = &rm[cur]; int px = cx + CW - 94, ph = h - 16; field(px, cy + TY, 92, ph); int pr = (ph - 4) / 10; gfx_clip(px + 1, cy + TY + 1, 90, ph - 2);
@@ -215,7 +219,7 @@ static void draw_talk(int cx, int cy) {
 static void draw_rooms(int cx, int cy) {
     field(cx + 2, cy + 18, CW - 18, 157); gfx_clip(cx + 3, cy + 19, CW - 20, 155);
     for (int i = 0; i < 7 && rtop + i < nrl; i++) { int k = rtop + i, y = cy + 21 + i * 22; char c[8]; itoa_(rl[k].n, c); gfx_text(cx + 7, y, rl[k].name, C_TEXT); gfx_text(cx + 8, y, rl[k].name, C_TEXT); gfx_text(cx + CW - 22 - gfx_textw(c), y, c, C_SEL); gfx_text(cx + 13, y + 10, rl[k].topic, C_SHADOW); }
-    if (!nrl) gfx_text(cx + 8, cy + 26, listing ? "Asking the server for its rooms..." : "No list yet. Tap Refresh, or type a name.", C_SHADOW); gfx_noclip();
+    if (!nrl) gfx_text(cx + 8, cy + 26, !registered ? "Signing in to the server..." : listing ? "Asking the server for its rooms..." : "No list yet. Tap Refresh, or type a name.", C_SHADOW); gfx_noclip();
     int sx = cx + CW - 15; gfx_button(sx, cy + 18, 12, 78, 0, 0); gfx_button(sx, cy + 96, 12, 79, 0, 0); for (int k = 0; k < 4; k++) { gfx_hline(sx + 6 - k, cy + 55 + k, 2 * k + 1, C_TEXT); gfx_hline(sx + 6 - k, cy + 138 - k, 2 * k + 1, C_TEXT); }
 }
 static void draw_hello(int cx, int cy) {
@@ -235,7 +239,7 @@ static void c_draw(int cx, int cy) {
     if (view) draw_rooms(cx, cy);
     else { Room *r = &rm[cur]; char t[220] = ""; if (cur && isroom(r->name)) { itoa_(r->n, t); cat_(t, r->n == 1 ? " person  " : r->n >= PEOPLE ? "+ people  " : " people  "); } cat_(t, cur ? r->topic : server); gfx_clip(cx + 4, cy + 18, CW - 8, 12); gfx_text(cx + 5, cy + 20, t, C_SHADOW); gfx_noclip(); draw_talk(cx, cy); }
     int y = cy + 178; if (view) { gfx_button(cx + 2, y, 74, 16, hot == 11, "By name..."); gfx_button(cx + 78, y, 56, 16, hot == 12, "Refresh"); gfx_clip(cx + 138, y, CW - 140, 16); gfx_text(cx + 140, y + 5, status, C_SHADOW); gfx_noclip(); return; }
-    field(cx + 2, y, 168, 16); gfx_clip(cx + 4, y, 164, 16); gfx_text(cx + 7, y + 5, status[0] ? status : cur ? "Tap to write..." : "Tap Rooms to join one", C_SHADOW); gfx_noclip();
+    field(cx + 2, y, 168, 16); gfx_clip(cx + 4, y, 164, 16); gfx_text(cx + 7, y + 5, status[0] ? status : cur ? "Tap to write..." : registered ? "Tap to choose a room" : "Waiting for the server...", C_SHADOW); gfx_noclip();
     gfx_button(cx + 172, y, 44, 16, hot == 13 || people, "People"); gfx_button(cx + 218, y, 40, 16, hot == 14, "Leave"); gfx_button(cx + 260, y, 42, 16, hot == 15, "Quit");
 }
 static void show(int i) { cur = i; view = 0; scroll = 0; ptop = 0; psel = -1; rm[i].unread = rm[i].call = 0; }
@@ -246,13 +250,14 @@ static void c_press(int x, int y, int btn, int dbl) {
         else if (in(x, y, 220, 23, 40, 16)) { hot = 2; int i = 0; while (i < 3 && !eq(servers[i], server)) i++; copy(server, servers[i < 2 ? i + 1 : 0], sizeof server); cfg_save(); } else if (in(x, y, 66, 42, 150, 16)) { copy(typed, room, 40); ui_keyboard("Room to join (empty: a list)", typed, 38, 0, t_room); }
         else if (in(x, y, 220, 42, 40, 16)) { room[0] = 0; cfg_save(); } else if (in(x, y, 62, 60, 236, 17)) { privs = !privs; cfg_save(); sound_play(SND_CLICK); } else if (in(x, y, CW / 2 - 50, 160, 100, 18)) { hot = 4; connect_(); } return;
     }
-    if (y < 17) { if (x >= CW - 52) { hot = 10; view = !view; if (view && !nrl) ask_list(); status[0] = view ? status[0] : 0; return; } int tw = nrm > 1 ? (CW - 56) / (nrm > 4 ? nrm : 4) : (CW - 56) / 4, i = (x - 2) / tw; if (i >= 0 && i < nrm) { show(i); status[0] = 0; } return; }
+    if (y < 17) { if (x >= CW - 52) { hot = 10; view = !view || !cur; if (view && !nrl && !listing && registered) ask_list(); status[0] = view ? status[0] : 0; return; } int tw = nrm > 1 ? (CW - 56) / (nrm > 4 ? nrm : 4) : (CW - 56) / 4, i = (x - 2) / tw; if (i >= 0 && i < nrm) { show(i); if (i || registered) status[0] = 0; } return; }
+    if (!view && !cur && registered && y >= TY && y < TB && x < CW - 18) { hot = 16; view = 1; if (!nrl && !listing) ask_list(); return; }      /* the server's page: anywhere opens the list */
     if (view) {
         if (y >= 178) { if (x < 76) { typed[0] = 0; hot = 11; ui_keyboard("Join which room?", typed, 38, 0, t_join); } else if (x < 134) { hot = 12; ask_list(); } return; }
         if (x >= CW - 16) { rtop += y < 96 ? -6 : 6; if (rtop > nrl - 7) rtop = nrl - 7; if (rtop < 0) rtop = 0; return; } int k = rtop + (y - 20) / 22; if (y >= 20 && k < nrl && k < rtop + 7) joinroom(rl[k].name); return;
     }
     if (y >= 178) {
-        if (x < 171) { status[0] = 0; if (cur) { typed[0] = 0; ui_keyboard(rm[cur].name, typed, 250, 0, said); } else { view = 1; if (!nrl) ask_list(); } }
+        if (x < 171) { status[0] = 0; if (cur) { typed[0] = 0; ui_keyboard(rm[cur].name, typed, 250, 0, said); } else { view = 1; if (!nrl && !listing && registered) ask_list(); } }
         else if (x < 217) { hot = 13; people = !people && cur > 0 && isroom(rm[cur].name); ptop = 0; psel = -1; } else if (x < 259) { hot = 14; if (cur > 0) { if (isroom(rm[cur].name) && rm[cur].joined && state == ON) send("PART ", rm[cur].name, 0, 0); else room_drop(cur); } } else hang_up(); return;
     }
     if (people && cur > 0 && x >= CW - 94) {
