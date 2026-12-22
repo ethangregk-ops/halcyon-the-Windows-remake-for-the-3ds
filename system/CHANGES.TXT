@@ -1,7 +1,7 @@
 Halcyon release notes
 
 1.1.0
-- Themes (Start > Accessories): complete looks in one tap - windows, colours, taskbar, wallpaper, icons and sounds. Seven to begin with, among them Violet Silver (brushed windows with round buttons, a menu bar and a shelf of favourites) and Daylight Glass (see-through blurred windows, a glass taskbar and a round Start button). Save mine keeps your own look as a theme you can share.
+- Themes (Start > Accessories): complete looks in one tap - windows, colours, taskbar, wallpaper, icons and sounds. Seven to begin with, among them Violet Silver (brushed windows with round buttons, a menu bar, and a dock whose icons grow under the stylus) and Daylight Glass (see-through blurred windows, a glass taskbar and a round Start button). Save mine keeps your own look as a theme you can share.
 - Media Player (it was Music): moving pictures of the sound on the top screen (Bars, Waves, Tunnel, Stars, Cover), an 8-band equalizer, playlists, five skins (and your own), album pictures, titles and artists. It plays M4A and AAC files as well as MP3 and WAV, and podcasts and other long files carry on where you left them. The equalizer and the pictures work in Radio and Podcasts too.
 - Books (Start > Accessories): reads EPUB and text books on both screens. Three text sizes, white, sepia or night pages, chapters, and it remembers your page in every book. Get books has 40 free classics from Project Gutenberg, and a search for the rest.
 - Chat (Start > Accessories): IRC chat rooms over a secure connection. Rooms are public: read the note on its first page. Private messages are off until you turn them on, and you can ignore anyone.

@@ -200,7 +200,7 @@ static void preview(int x, int y, int w, int h, const Theme *t) {
     gfx_rect(wx, wy, ww, wh, t->style ? gfx_mix(sh, C_BLACK, 12) : sh);
     gfx_fill(wx + 6, wy + 18, ww - 12, wh - 38, paper); gfx_rect(wx + 6, wy + 18, ww - 12, wh - 38, sh); gfx_text(wx + 11, wy + 22, "Aa Bb 123", text);
     u16 b = t->style ? gfx_mix(face, C_WHITE, night ? 5 : 20) : face; gfx_fill(wx + ww - 36, wy + wh - 15, 30, 11, b); gfx_rect(wx + ww - 36, wy + wh - 15, 30, 11, sh); gfx_text(wx + ww - 27, wy + wh - 13, "OK", text);
-    if (t->style == 1) { gfx_tint(x, y, w, 7, C_WHITE, 24); gfx_tint(x, y + h - 10, w, 10, RGB(200,206,220), 24); for (int i = 0; i < 5; i++) gfx_fill(x + 8 + i * 13, y + h - 13, 9, 9, i & 1 ? t2 : RGB(236,150,70)); }
+    if (t->style == 1) { gfx_tint(x, y, w, 7, C_WHITE, 24); int dw = 84, dx = x + (w - dw) / 2; for (int j = 0; j < 7; j++) gfx_tint(dx + 3 - j / 2, y + h - 7 + j, dw - 6 + j / 2 * 2, 1, RGB(226,230,242), 22); for (int i = 0; i < 6; i++) gfx_fill(dx + 6 + i * 12 + (i > 4) * 3, y + h - 13, 9, 9, i & 1 ? t2 : i > 4 ? RGB(120,130,150) : RGB(236,150,70)); }
     else if (t->style == 2) { gfx_tint(x, y + h - 10, w, 10, gfx_mix(t1, C_BLACK, 12), 18); gfx_tint(x, y + h - 10, w, 4, C_WHITE, 5); gfx_disc(x + 7, y + h - 6, 5, gfx_mix(t1, C_BLACK, 10)); gfx_disc(x + 7, y + h - 5, 3, t2); }
     else { gfx_fill(x, y + h - 10, w, 10, face); gfx_fill(x + 2, y + h - 8, 18, 6, sh); }
 }

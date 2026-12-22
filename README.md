@@ -25,7 +25,7 @@ games and more.
 - Two-screen desktop: windows and the pointer move between the top and bottom screens.
 - Windows you can drag, resize, maximise, minimise and close, plus a taskbar, a Start menu with folders, and desktop icons.
 - Stylus, Circle Pad, D-pad and buttons; on-screen keyboard; copy, paste and Undo.
-- **Themes**: complete looks in one tap, from classic grey to blurred glass or brushed silver with a shelf of favourites. Save your own and share them.
+- **Themes**: complete looks in one tap, from classic grey to blurred glass or brushed silver with a dock. Save your own and share them.
 - Make it yours: wallpapers (or your own picture), colours, title bars, your own icons, sounds, startup and shutdown pictures, screen savers (including animated GIFs) and brightness.
 - Sleep with the lid or POWER, battery warnings, screenshots, and a freeze catcher that names a stuck program.
 - **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub (keeping the old one), and lets you know once a day if there is one.

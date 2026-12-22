@@ -414,6 +414,41 @@ static int task_list(int *list) {
     for (int a = 0; a < NAPPS; a++) if (win[a].open) list[n++] = a;
     return n;
 }
+/* ---- the silver themes' dock: a glass shelf in the middle of the bottom screen, with the programs standing
+ * on it. Its icons are large while the desktop is clear and small while a window needs the room; under the
+ * stylus (or the pointer) they swell and show their names. Sliding along it and letting go opens one. ---- */
+enum { DK_START = NAPPS, DK_SOUND, DK_UPD, DK_SEP, DK_MAX = NAPPS + 8 };
+#define DK_BIG 28
+#define DK_SMALL 15
+#define DK_ZOOM 42
+static int dk_on, dk_touch, dk_size = DK_BIG * 16, dk_z; static u32 dk_ms, dk_hop_t; static int dk_hop = -1;
+static int dk_list(int *l) {
+    int n = 0, list[NAPPS], m = task_list(list); l[n++] = DK_START; for (int i = 0; i < m; i++) if (list[i] != APP_RECYCLE) l[n++] = list[i];
+    l[n++] = DK_SEP; if (update_has_new()) l[n++] = DK_UPD; l[n++] = DK_SOUND; l[n++] = APP_RECYCLE; return n;
+}
+/* where everything is: x (in 1/16 pixels) and size of each item, at rest, then as swollen by the pointer */
+typedef struct { int n, l[DK_MAX], rx[DK_MAX + 1], x[DK_MAX], sz[DK_MAX]; int left, right; } Dock;
+static void dk_layout(Dock *d) {
+    d->n = dk_list(d->l); int S = dk_size, gap = 4 * 16, w = 0, most = (BOT_W - 16) * 16;
+    if ((S + gap) * d->n > most) S = most / d->n - gap;
+    for (int i = 0; i < d->n; i++) w += d->l[i] == DK_SEP ? 8 * 16 : S + gap;
+    int x0 = (BOT_X0 + BOT_W / 2) * 16 - w / 2, x = x0, px = cur_x * 16, tot = 0, before = 0, big = dk_z > 0;
+    for (int i = 0; i < d->n; i++) { d->rx[i] = x; x += d->l[i] == DK_SEP ? 8 * 16 : S + gap; } d->rx[d->n] = x;
+    if (px < x0) px = x0; if (px > x - 1) px = x - 1;
+    for (int i = 0; i < d->n; i++) {
+        int rw = d->rx[i + 1] - d->rx[i], sz = S; if (d->l[i] == DK_SEP) sz = 0;
+        else if (big) { int far = px - (d->rx[i] + rw / 2), R = (S + gap) * 5 / 2; if (far < 0) far = -far; if (far < R) { int k = 256 - far * 16 / (R / 16); sz += (DK_ZOOM * 16 - S) * k / 256 * dk_z / 32; } }
+        d->sz[i] = sz; int nw = sz ? sz + gap : rw; if (px >= d->rx[i + 1]) before += nw; else if (px >= d->rx[i]) before += nw * (px - d->rx[i]) / rw; tot += nw;
+    }
+    int at = big ? px - before : x0; if (at < (BOT_X0 + 6) * 16) at = (BOT_X0 + 6) * 16; if (at + tot > (BOT_X0 + BOT_W - 6) * 16) at = (BOT_X0 + BOT_W - 6) * 16 - tot;
+    d->left = at / 16; for (int i = 0; i < d->n; i++) { d->x[i] = at + gap / 2; at += d->sz[i] ? d->sz[i] + gap : d->rx[i + 1] - d->rx[i]; } d->right = at / 16;
+}
+static int dk_hit(int x, int y) {                            /* the item there (an index), or -1; -2: on the shelf, between them */
+    int top = VH - 4 - (dk_z > 8 ? DK_ZOOM + 14 : dk_size / 16); if (top > TB_Y) top = TB_Y; if (y < top) return -1;
+    static Dock d; dk_layout(&d); if (x < d.left - 6 || x >= d.right + 6) return -1;
+    for (int i = 0; i < d.n; i++) if (x * 16 >= d.rx[i] && x * 16 < d.rx[i + 1]) return d.l[i] == DK_SEP ? -2 : i; return -2;
+}
+static int dk_id(int i) { int l[DK_MAX], n = dk_list(l); return i >= 0 && i < n ? l[i] : -1; }
 static const char *start_label(void) { return ui_look.startlbl[0] ? ui_look.startlbl : "Start"; }
 static int start_w(void) { if (g_style) return 24; int w = (apps_start_icon(0, 0, 0) ? 22 : 8) + gfx_textw(start_label()) + 6; return w < 54 ? 54 : w > 100 ? 100 : w; }
 static int task_w(int n) { int avail = BOT_W - (start_w() + 4) - TRAY_W - 2 - 4; int w = n ? avail / n : 0, most = g_style == 1 ? 22 : 64; return w > most ? most : w; }
@@ -425,6 +460,17 @@ static int task_w(int n) { int avail = BOT_W - (start_w() + 4) - TRAY_W - 2 - 4;
 static int dlg_hit(int x, int y) {
     for (int i = 0; i < 3; i++) if (in(x, y, DLG_X + 10 + i * 62, DLG_Y + DLG_H - 26, 56, 18)) return i;
     return -1;
+}
+
+/* the dock's own movement: it grows and shrinks smoothly */
+static void dk_step(void) {
+    if (g_style != 1 || ui_full) { dk_on = 0; dk_z = 0; dk_ms = now; return; }
+    int dt = (int)(now - dk_ms); dk_ms = now; if (dt > 100) dt = 100;
+    int over = menu_open || kb_open; for (int i = 0; i < nz && !over; i++) { int a = zorder[i]; if (!win[a].min && win[a].y + win_h(a) > VH - DK_BIG - 10) over = 1; }
+    int want = (over ? DK_SMALL : DK_BIG) * 16, step = dt * 2; if (dk_size != want) { if (dk_size < want) { dk_size += step; if (dk_size > want) dk_size = want; } else { dk_size -= step; if (dk_size < want) dk_size = want; } dirty = 1; }
+    int hover = !menu_open && !kb_open && !dlg_open && drag_win < 0 && capture < 0 && size_win < 0 && (dk_on || !dk_touch) && dk_hit(cur_x, cur_y) != -1, z = hover ? 32 : 0;
+    if (dk_z != z) { int q = dt / 4 + 1; if (dk_z < z) { dk_z += q; if (dk_z > z) dk_z = z; } else { dk_z -= q; if (dk_z < z) dk_z = z; } dirty = 1; }
+    if (dk_hop >= 0) { dirty = 1; if (now - dk_hop_t > 700) dk_hop = -1; }
 }
 
 /* ---------------- on-screen keyboard ---------------- */
@@ -568,6 +614,19 @@ static void draw_keyboard(void) {
 }
 
 /* ---------------- input handling ---------------- */
+static void sound_next(void) {                               /* automatic, speakers, headphones */
+    static const char *const m[3] = { "Sound: automatic (headphones when plugged in)", "Sound: always the speakers", "Sound: always the headphones" };
+    ui_look.audio = (u8)((ui_look.audio + 1) % 3); plat_audio_out(ui_look.audio);
+    { void apps_save_look(void); apps_save_look(); }
+    ui_notify(m[ui_look.audio], 1, 4000); sound_play(SND_CLICK);
+}
+static void dk_act(int id) {                                 /* let go on this one */
+    int mail_has_new(void); void mail_open_new(void);
+    if (id == DK_START) { menu_open = 1; menu_hot = -1; sound_play(SND_CLICK); }
+    else if (id == DK_SOUND) sound_next(); else if (id == DK_UPD) { sound_play(SND_CLICK); update_open_new(); }
+    else if (id == APP_INBOX && mail_has_new()) { sound_play(SND_CLICK); mail_open_new(); }
+    else if (id >= 0 && id < NAPPS) { if (!win[id].open) { dk_hop = id; dk_hop_t = now; ui_open(id, -1); } else if (id == top_app() && !win[id].min) { win[id].min = 1; sound_play(SND_MINIMIZE); } else raise(id); }
+}
 static void press(int x, int y, int btn) {
     int dbl = btn == 0 && now - last_click_ms < 450 && (x - last_click_x) * (x - last_click_x) + (y - last_click_y) * (y - last_click_y) < 36;
     if (btn == 0) { last_click_ms = dbl ? 0 : now; last_click_x = x; last_click_y = y; }
@@ -590,17 +649,15 @@ static void press(int x, int y, int btn) {
         }
         if (h == -1) return;
         menu_open = 0; sub_open = -1; menu_pick = 0;
-        if (in(x, y, BOT_X0 + 2, TB_Y + 2, start_w(), TB_H - 4)) return;   /* toggles closed */
+        if (g_style == 1 ? dk_id(dk_hit(x, y)) == DK_START : in(x, y, BOT_X0 + 2, TB_Y + 2, start_w(), TB_H - 4)) return;   /* toggles closed */
     }
+    if (g_style == 1) { if (dk_hit(x, y) != -1) { if (btn == 0) dk_on = 1; return; } }      /* the dock: something happens when the stylus lets go */
     /* taskbar */
-    if (y >= TB_Y) {
+    else if (y >= TB_Y) {
         if (btn != 0) return;
         if (update_has_new() && in(x, y, BOT_X0 + BOT_W - TRAY_W - 2, TB_Y + 2, 16, TB_H - 4)) { sound_play(SND_CLICK); update_open_new(); return; }
         if (in(x, y, BOT_X0 + BOT_W - TRAY_W - 2 + TRAY_UPD, TB_Y + 2, 16, TB_H - 4)) {          /* the sound icon */
-            static const char *const m[3] = { "Sound: automatic (headphones when plugged in)", "Sound: always the speakers", "Sound: always the headphones" };
-            ui_look.audio = (u8)((ui_look.audio + 1) % 3); plat_audio_out(ui_look.audio);
-            { void apps_save_look(void); apps_save_look(); }
-            ui_notify(m[ui_look.audio], 1, 4000); sound_play(SND_CLICK); return;
+            sound_next(); return;
         }
         { int mail_has_new(void); void mail_open_new(void);
           if (mail_has_new() && in(x, y, BOT_X0 + BOT_W - TRAY_W - 2 + TRAY_UPD + 15, TB_Y + 2, 14, TB_H - 4)) { sound_play(SND_CLICK); mail_open_new(); return; } }
@@ -643,6 +700,7 @@ static void press(int x, int y, int btn) {
 }
 
 static void release(int x, int y) {
+    if (dk_on) { int id = dk_id(dk_hit(x, y)); dk_on = 0; dirty = 1; dk_act(id); return; }
     if (kb_hot >= 0) { kb_hot = -1; dirty = 1; }
     if (dlg_open && dlg_hot >= 0) {
         int h = dlg_hit(x, y);
@@ -762,7 +820,7 @@ int ui_step(const Input *inp, u32 now_ms) {
         plat_sleep();
         apps_wake();
         prev = inp->held | (inp->touch ? BTN_A : 0);                  /* ignore buttons held while waking */
-        was_touch = inp->touch; drag_win = -1; capture = -1; press_btn = -1; size_win = -1;
+        was_touch = inp->touch; drag_win = -1; capture = -1; press_btn = -1; size_win = -1; dk_on = 0;
         dirty = 1; return 1;
     }
     depth_update();
@@ -791,6 +849,7 @@ int ui_step(const Input *inp, u32 now_ms) {
     }
     u32 held = inp->held;
     if (inp->touch) held |= BTN_A;           /* the stylus is the primary button */
+    if (inp->touch) dk_touch = 1; else if ((held & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) || inp->cx > 20 || inp->cx < -20 || inp->cy > 20 || inp->cy < -20) dk_touch = 0;
     u32 down = held & ~prev, up = prev & ~held;
 
     /* touch: the pointer jumps to the stylus before any press is processed */
@@ -871,6 +930,7 @@ int ui_step(const Input *inp, u32 now_ms) {
     prev = held;
     if (ui_idle && !held && !kb_open && !dlg_open) { ui_idle(); dirty = 1; }   /* background work between frames, not while a button is held */
 tick:;
+    dk_step();
     {   static int was = -1; int hp = plat_headphones_in();
         if (was >= 0 && hp != was) {
             ui_notify(hp ? (plat_audio_out(-1) == 2 ? "Headphones plugged in" : "Headphones plugged in (sound stays on the speakers)")
@@ -1088,23 +1148,63 @@ static void fmt_time(char *o) {
     if (!ui_clock24) cat_(o, rtc.hour < 12 ? "a" : "p");
 }
 static const char *const *icon_sun_(void) { extern const char *const icon_sun[]; return icon_sun; }
+/* the icons as 32x32 pictures with soft edges, kept, so they can be drawn at any size */
+static u16 dk_rgb[NAPPS + 3][1024]; static u8 dk_al[NAPPS + 3][1024]; static const void *dk_key[NAPPS + 3]; static u8 dk_half[NAPPS + 3];
+static void dk_icon(int id) {
+    if (id == DK_UPD) { gfx_disc(16, 16, 15, RGB(150,80,20)); gfx_disc(16, 15, 14, RGB(240,150,50)); gfx_disc(16, 11, 9, RGB(250,186,96)); for (int k = 0; k < 7; k++) gfx_hline(16 - k, 24 - k, 2 * k + 1, C_WHITE); gfx_fill(14, 7, 5, 11, C_WHITE); }
+    else if (id == DK_SOUND) {                               /* a round button of metal with a speaker, or headphones */
+        gfx_disc(16, 16, 15, RGB(70,74,84)); for (int k = 0; k < 14; k++) gfx_disc(16, 15 + k / 3, 14 - k, gfx_mix(RGB(150,156,170), C_WHITE, k + 4)); u16 c = RGB(44,50,64);
+        if (plat_audio_out(-1) == 2) { for (int k = 0; k < 3; k++) { gfx_hline(11, 7 + k, 11, c); gfx_vline(7 + k, 11, 8, c); gfx_vline(23 + k, 11, 8, c); gfx_line(7 + k, 11, 11, 7 + k, c); gfx_line(23 + k, 11, 21, 7 + k, c); } gfx_fill(6, 17, 6, 8, c); gfx_fill(21, 17, 6, 8, c); }
+        else { gfx_fill(7, 13, 5, 7, c); for (int k = 0; k < 6; k++) gfx_vline(12 + k, 12 - k, 9 + 2 * k, c); gfx_vline(20, 13, 7, c); gfx_vline(21, 13, 7, c); gfx_vline(24, 10, 13, c); gfx_vline(25, 10, 13, c); }
+        if (ui_look.audio) gfx_disc(24, 25, 3, RGB(56,112,206));                                   /* chosen by hand */
+    } else if (id == DK_START) { if (ui_look.startico % 8 == 0 || ui_look.startico % 8 == 6) gfx_icon_smooth(0, 0, icon_sun_()); else { apps_start_icon(0, 0, 1); dk_half[id] = 1; } }
+    else app_icon(id, 0, 0, 1);
+}
+static void dk_sprite(int id) {                              /* drawn on black and on white: the difference is how see-through it is */
+    static const int keys[8] = { 0 }; const void *k = id == DK_SOUND ? (const void *)&keys[(plat_audio_out(-1) == 2) * 2 + !!ui_look.audio] : id == DK_START ? 0 : id == DK_UPD ? (const void *)&keys[7] : apps_icon_pic(id) ? (const void *)apps_icon_pic(id) : (const void *)apps_icon_art(id);
+    static u32 dk_sum[NAPPS + 3]; u32 sum = 0; const u16 *pic = id < NAPPS ? apps_icon_pic(id) : 0; if (pic) for (int i = 0; i < 1024; i += 5) sum = sum * 31 + pic[i];      /* a theme may bring another picture */
+    if (k && dk_key[id] == k && dk_sum[id] == sum) return; dk_key[id] = k; dk_sum[id] = sum; dk_half[id] = 0; static u16 pad[VW * 40]; u16 *fb = gfx_fb; gfx_fb = pad; gfx_noclip();
+    for (int pass = 0; pass < 2; pass++) { for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) pad[y * VW + x] = pass ? C_WHITE : C_BLACK; dk_icon(id); for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { u16 c = pad[y * VW + x]; int i = y * 32 + x; if (!pass) dk_rgb[id][i] = c; else { int a = 63 - ((c >> 5 & 63) - (dk_rgb[id][i] >> 5 & 63)); dk_al[id][i] = (u8)(a > 60 ? 64 : a < 3 ? 0 : a); } } }
+    gfx_fb = fb;
+}
+static void dk_draw_icon(int id, int x, int y, int sz, int fade) {      /* sz pixels square, bottom at y; and its reflection below */
+    dk_sprite(id); if (sz < 4) return; int span = (dk_half[id] ? 16 : 32) * 256, st = span / sz; const u16 *rgb = dk_rgb[id]; const u8 *al = dk_al[id];
+    for (int j = -5; j < sz; j++) {
+        int v = j < 0 ? -1 - j : j, yy = y - 1 - v; if (j < 0) yy = y + v; if (yy < 0 || yy >= VH) continue; int sy = (sz - 1 - v) * st;      /* v: up from the shelf */
+        for (int i = 0; i < sz; i++) {
+            int xx = x + i; if (xx < BOT_X0 || xx >= BOT_X0 + BOT_W) continue; int sx = i * st, R = 0, G = 0, B = 0, A = 0;
+            for (int q = 0; q < 4; q++) { int k = ((sy + (q >> 1) * st / 2 + st / 4) >> 8) * 32 + ((sx + (q & 1) * st / 2 + st / 4) >> 8); u16 c = rgb[k & 1023]; R += c >> 11; G += c >> 5 & 63; B += c & 31; A += al[k & 1023]; }
+            if (!A) continue; if (j < 0) { int f = 4 - v; R = R * f / 14; G = G * f / 14; B = B * f / 14; A = A * f / 14; } else if (fade) { R = R * 3 / 5; G = G * 3 / 5; B = B * 3 / 5; A = A * 3 / 5; }
+            u16 *d = &gfx_fb[yy * VW + xx]; int I = 256 - A; R = (R * 64 + (*d >> 11) * I) >> 8; G = (G * 64 + (*d >> 5 & 63) * I) >> 8; B = (B * 64 + (*d & 31) * I) >> 8; *d = (u16)((R > 31 ? 31 : R) << 11 | (G > 63 ? 63 : G) << 5 | (B > 31 ? 31 : B));
+        }
+    }
+}
+static void draw_dock(void) {
+    static Dock d; dk_layout(&d); gfx_noclip(); int ta = top_app(), hop = 0, H = 10 + dk_size / 16 / 4, y0 = VH - H, base = VH - 5; int mail_has_new(void);
+    gfx_blur(d.left - 6, y0, d.right - d.left + 12, H, 3);
+    for (int j = 0; j < H; j++) {                            /* the shelf, wider towards you */
+        int in_ = (H - 1 - j) * 6 / H, x = d.left - 6 + in_, w = d.right - d.left + 12 - 2 * in_; gfx_tint(x, y0 + j, w, 1, gfx_mix(RGB(250,252,255), RGB(158,166,190), j * 32 / H), j > H - 3 ? 28 : 21);
+        gfx_tint(x, y0 + j, 1, 1, C_WHITE, 18); gfx_tint(x + w - 1, y0 + j, 1, 1, C_WHITE, 18); if (!j || j == H - 2) gfx_tint(x, y0 + j, w, 1, C_WHITE, 20);
+    }
+    if (dk_hop >= 0) { int t = (int)(now - dk_hop_t) % 350; hop = t * (350 - t) * 12 / (175 * 175); }
+    int hot = dk_z > 8 ? dk_hit(cur_x, cur_y) : -1;
+    for (int i = 0; i < d.n; i++) {
+        int id = d.l[i], x = d.x[i] / 16, sz = d.sz[i] / 16;
+        if (id == DK_SEP) { for (int j = 2; j < H - 3; j += 3) gfx_tint(x, y0 + j, 2, 2, RGB(60,66,86), 20); continue; }
+        dk_draw_icon(id, x, base - (id == dk_hop ? hop : 0), sz, (id < NAPPS && win[id].open && win[id].min) || (id == DK_START && menu_open));
+        if (id < NAPPS && win[id].open) { int m = x + sz / 2; gfx_tint(m - 3, VH - 3, 7, 3, RGB(120,220,255), 14); gfx_fill(m - 1, VH - 2, 3, 2, id == ta ? C_WHITE : RGB(170,226,250)); }      /* it's running */
+        if (id == APP_INBOX && mail_has_new()) { int r = sz / 6 + 1; gfx_disc(x + sz - r, base - sz + r, r + 1, C_WHITE); gfx_disc(x + sz - r, base - sz + r, r, RGB(214,40,36)); }
+        if (i == hot) { const char *n = id == DK_START ? start_label() : id == DK_SOUND ? "Sound" : id == DK_UPD ? "New version" : apps[id]->name; int w = gfx_textw(n) + 12, lx = x + sz / 2 - w / 2, ly = base - sz - 17; if (lx < BOT_X0 + 2) lx = BOT_X0 + 2; if (lx + w > BOT_X0 + BOT_W - 2) lx = BOT_X0 + BOT_W - 2 - w;
+            gfx_tint(lx + 1, ly, w - 2, 14, C_BLACK, 20); gfx_tint(lx, ly + 1, 1, 12, C_BLACK, 20); gfx_tint(lx + w - 1, ly + 1, 1, 12, C_BLACK, 20); for (int k = 0; k < 4; k++) gfx_tint(x + sz / 2 - 3 + k, ly + 14 + k, 7 - 2 * k, 1, C_BLACK, 20); gfx_text(lx + 6, ly + 3, n, C_WHITE); }
+    }
+    if (ui_top_draw && d.right < BOT_X0 + BOT_W - 48) { char t[12] = ""; fmt_time(t); int x = BOT_X0 + BOT_W - gfx_textw(t) - 5; gfx_text(x + 1, VH - 11, t, C_BLACK); gfx_text(x, VH - 12, t, C_WHITE); }      /* the menu bar is hidden: the time, down here */
+}
 static void draw_taskbar(void) {
     u16 C = C_TEXT;                                          /* what the tray is drawn in */
     int list[NAPPS], n = task_list(list), w = task_w(n), ta = top_app(), sw = start_w();
     int tx = BOT_X0 + BOT_W - TRAY_W - 2;
-    if (g_style == 1) {                                      /* a dock: a shelf of glass with the programs standing on it */
-        gfx_blur(BOT_X0, TB_Y, BOT_W, TB_H, 3); gfx_tint(BOT_X0, TB_Y, BOT_W, TB_H, C_WHITE, 12);
-        gfx_vgrad(BOT_X0, TB_Y + 9, BOT_W, TB_H - 9, RGB(206,212,224), RGB(150,158,176)); gfx_tint(BOT_X0, TB_Y, BOT_W, 1, C_WHITE, 20); gfx_hline(BOT_X0, TB_Y + 9, BOT_W, RGB(236,240,248));
-        gfx_tint(tx, TB_Y + 2, TRAY_W, TB_H - 3, C_WHITE, 18); C = RGB(30,32,40);
-        if (!apps_start_icon(BOT_X0 + 6, TB_Y, 1)) gfx_icon(BOT_X0 + 6, TB_Y, icon_sun_());
-        if (menu_open) gfx_tint(BOT_X0 + 4, TB_Y, 20, 17, C_BLACK, 7);
-        gfx_vline(BOT_X0 + sw + 3, TB_Y + 4, 11, RGB(120,126,142));
-        for (int i = 0; i < n; i++) {
-            int a = list[i], bx = BOT_X0 + sw + 6 + i * w + (w - 16) / 2;
-            app_icon(a, bx, TB_Y - (a == ta), 0); if (win[a].open && win[a].min) gfx_tint(bx, TB_Y, 16, 16, RGB(180,186,200), 14);
-            if (win[a].open) gfx_disc(bx + 8, TB_Y + 16, 1, a == ta ? RGB(120,220,255) : RGB(70,90,120));        /* it's running */
-        }
-    } else if (g_style == 2) {                               /* a strip of glass, and a round, glowing Start button */
+    if (g_style == 1) { draw_dock(); return; }
+    if (g_style == 2) {                               /* a strip of glass, and a round, glowing Start button */
         gfx_clip(BOT_X0, TB_Y, BOT_W, TB_H); gfx_blur(BOT_X0, TB_Y, BOT_W, TB_H, 4); gfx_tint(BOT_X0, TB_Y, BOT_W, TB_H, gfx_mix(tcol1, C_BLACK, 12), 17);
         gfx_tint(BOT_X0, TB_Y, BOT_W, 8, C_WHITE, 5); gfx_hline(BOT_X0, TB_Y, BOT_W, RGB(20,30,46)); gfx_tint(BOT_X0, TB_Y + 1, BOT_W, 1, C_WHITE, 14);
         for (int d = 0; d < 9; d++) gfx_disc(BOT_X0 + 13, TB_Y + 9 + (d > 4), 9 - d, d == 0 ? RGB(14,26,46) : gfx_mix(gfx_mix(tcol1, C_BLACK, 8), menu_open ? C_WHITE : tcol2, 6 + d * (menu_open ? 2 : 3)));
@@ -1206,7 +1306,7 @@ void ui_notify(const char *m, int ok, u32 ms) {
 static void draw_note(void) {
     if (!note_text[0]) return;
     if ((s32)(now - note_until) > 0) { note_text[0] = 0; dirty = 1; return; }
-    int w = gfx_textw(note_text) + 26, x = BOT_X0 + BOT_W - w - 4, y = TB_Y - 24;
+    int w = gfx_textw(note_text) + 26, x = BOT_X0 + BOT_W - w - 4, y = TB_Y - 24 - (g_style == 1 && dk_size > (DK_SMALL + 2) * 16 ? 20 : 0);
     gfx_fill(x, y, w, 20, RGB(255, 253, 225)); gfx_rect(x, y, w, 20, C_TEXT);
     for (int i = 0; i < 5; i++) gfx_hline(x + w - 30 + i, y + 20 + i, 9 - 2 * i, i ? RGB(255, 253, 225) : C_TEXT);
     gfx_line(x + w - 30, y + 20, x + w - 26, y + 24, C_TEXT); gfx_line(x + w - 22, y + 20, x + w - 26, y + 24, C_TEXT);
@@ -1329,7 +1429,9 @@ void ui_render(void) {
     if (g_style == 1 && !ui_top_draw) {                 /* a menu bar: the program in front, you, and the time */
         int f = top_app(); const char *fn = f >= 0 ? apps[f]->name : "Desktop"; gfx_blur(0, 0, VW, 12, 3); gfx_tint(0, 0, VW, 12, C_WHITE, 24); gfx_tint(0, 12, VW, 1, C_BLACK, 12);
         gfx_disc(9, 6, 4, RGB(240,150,50)); gfx_text(20, 2, fn, RGB(20,20,24)); gfx_text(21, 2, fn, RGB(20,20,24));
-        char r_[48] = ""; cat_(r_, ui_user); cat_(r_, "   "); fmt_time(r_); gfx_text(VW - gfx_textw(r_) - 6, 2, r_, RGB(20,20,24));
+        char r_[48] = ""; fmt_time(r_); cat_(r_, "   "); cat_(r_, ui_user); int x = VW - gfx_textw(r_) - 6, bat = plat_battery(); u16 k = RGB(20,20,24); gfx_text(x, 2, r_, k);
+        x -= 26; gfx_rect(x, 2, 15, 8, k); gfx_vline(x + 15, 4, 4, k); if (bat >= 0) gfx_fill(x + 2, 4, (bat * 11 + 50) / 100, 4, bat < 20 ? RGB(200,50,40) : RGB(40,130,60));
+        x -= 20; for (int b = 0; b < 3; b++) gfx_fill(x + b * 4, 7 - b * 2, 3, 3 + b * 2, net_cfg.up ? RGB(30,80,180) : RGB(150,152,160));
     } else if (!ui_top_draw || ui_top_draw != ui_top_plain) gfx_text(VW - gfx_textw(line) - 6 + z_dx(50), 4, line, RGB(230, 220, 240));
     int ta = top_app();
     for (int i = 0; i < nz; i++) { int a = zorder[i]; if (win[a].min) continue;

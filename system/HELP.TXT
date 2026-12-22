@@ -163,6 +163,8 @@ You can also type /me waves, /nick name, /join room, /msg name text, /ignore nam
 # Themes
 Themes (Start > Accessories, or System > Look) changes everything at once: windows, colours, taskbar, wallpaper, and icons and sounds if the theme has them. Tap one to see it, then Use it.
 
+The silver themes have a dock instead of the taskbar. The sun at its left opens the Start menu; then come your favourites, whatever else is open (with a light under it), Sound and the Recycle Bin. Tap one to open it, or slide along the dock to see the names and let go on the one you want; slide away to change your mind. It gets smaller when a window needs the room. The clock, Wi-Fi and battery are in the bar on the top screen.
+
 Save mine keeps the look you've made in System > Look as a theme, in /halcyon/themes. To share it, copy that folder; to use someone else's, put their folder there. A theme can have its own icons and sounds folders, with the same names as your own.
 
 # Video and Pictures
