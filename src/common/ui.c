@@ -421,32 +421,53 @@ enum { DK_START = NAPPS, DK_SOUND, DK_UPD, DK_SEP, DK_MAX = NAPPS + 8 };
 #define DK_BIG 28
 #define DK_SMALL 15
 #define DK_ZOOM 42
-static int dk_on, dk_touch, dk_size = DK_BIG * 16, dk_z; static u32 dk_ms, dk_hop_t; static int dk_hop = -1;
+static int dk_on, dk_tap = -1, dk_tx, dk_touch, dk_size = DK_BIG * 16, dk_z; static u32 dk_ms, dk_hop_t, dk_tt; static int dk_hop = -1;
 static int dk_list(int *l) {
     int n = 0, list[NAPPS], m = task_list(list); l[n++] = DK_START; for (int i = 0; i < m; i++) if (list[i] != APP_RECYCLE) l[n++] = list[i];
     l[n++] = DK_SEP; if (update_has_new()) l[n++] = DK_UPD; l[n++] = DK_SOUND; l[n++] = APP_RECYCLE; return n;
 }
 /* where everything is: x (in 1/16 pixels) and size of each item, at rest, then as swollen by the pointer */
-typedef struct { int n, l[DK_MAX], rx[DK_MAX + 1], x[DK_MAX], sz[DK_MAX]; int left, right; } Dock;
-static void dk_layout(Dock *d) {
-    d->n = dk_list(d->l); int S = dk_size, gap = 4 * 16, w = 0, most = (BOT_W - 16) * 16;
+typedef struct { int n, l[DK_MAX], rx[DK_MAX + 1], x[DK_MAX], sz[DK_MAX]; int left, right, hot; } Dock;
+/* the icons swollen around f, a place on the dock at rest; returns where f is then drawn. Growing makes it wider: the
+ * other icons give way (then the growing itself does), so it always fits the screen */
+static int dk_swell(Dock *d, int S, int gap, int f) {
+    int lo = (BOT_X0 + 8) * 16, hi = (BOT_X0 + BOT_W - 8) * 16, n1 = S * 3 / 8, n2 = gap - 16, n3 = DK_ZOOM * 16 - S, g1 = gap, tot = 0, before = 0, R = (S + gap) * 5 / 2;
+    if (n2 < 0) n2 = 0; if (n3 < 0) n3 = 0; int gives = n1 + n2 + n3, t = 0, a = 0, b = gives, k_[DK_MAX];
+    for (int i = 0; i < d->n; i++) { int far = f - (d->rx[i] + d->rx[i + 1]) / 2; if (far < 0) far = -far; k_[i] = far < R ? (256 - far * 16 / (R / 16)) * dk_z / 32 : 0; }
+    for (;;) {                                               /* t: how much gives way; the least that fits */
+        int S1 = S - (t < n1 ? t : n1), u = t - n1, Z = DK_ZOOM * 16; g1 = gap; if (u > 0) { g1 -= u < n2 ? u : n2; if (u > n2) Z -= u - n2; }
+        tot = before = 0;
+        for (int i = 0; i < d->n; i++) {
+            int rw = d->rx[i + 1] - d->rx[i], sz = d->l[i] == DK_SEP ? 0 : S1; if (sz && Z > S1) sz += (Z - S1) * k_[i] >> 8;
+            d->sz[i] = sz; int nw = sz ? sz + g1 : rw; if (f >= d->rx[i + 1]) before += nw; else if (f >= d->rx[i]) before += nw * (f - d->rx[i]) / rw; tot += nw;
+        }
+        int fits = tot <= hi - lo; if (a >= b && t == a) break; if (fits) b = t; else a = t + 1; if (a > b) break; t = a >= b ? a : (a + b) / 2;
+    }
+    int at = f - before; if (at + tot > hi) at = hi - tot; if (at < lo) at = lo; int drawn = at + before;
+    d->left = at / 16; for (int i = 0; i < d->n; i++) { d->x[i] = at + g1 / 2; at += d->sz[i] ? d->sz[i] + g1 : d->rx[i + 1] - d->rx[i]; } d->right = at / 16;
+    return drawn;
+}
+static void dk_layout(Dock *out) {
+    static Dock keep, *d = &keep; static int was[4], ol[DK_MAX]; int n = dk_list(out->l), same = was[0] == cur_x && was[1] == dk_z && was[2] == dk_size && was[3] == n;
+    for (int i = 0; i < n && same; i++) same = ol[i] == out->l[i];
+    if (same) { *out = keep; return; } was[0] = cur_x; was[1] = dk_z; was[2] = dk_size; was[3] = n; for (int i = 0; i < n; i++) ol[i] = d->l[i] = out->l[i];
+    d->n = n; int S = dk_size, gap = 4 * 16, w = 0, most = (BOT_W - 16) * 16;
     if ((S + gap) * d->n > most) S = most / d->n - gap;
     for (int i = 0; i < d->n; i++) w += d->l[i] == DK_SEP ? 8 * 16 : S + gap;
-    int x0 = (BOT_X0 + BOT_W / 2) * 16 - w / 2, x = x0, px = cur_x * 16, tot = 0, before = 0, big = dk_z > 0;
+    int x0 = (BOT_X0 + BOT_W / 2) * 16 - w / 2, x = x0, f = cur_x * 16;
     for (int i = 0; i < d->n; i++) { d->rx[i] = x; x += d->l[i] == DK_SEP ? 8 * 16 : S + gap; } d->rx[d->n] = x;
-    if (px < x0) px = x0; if (px > x - 1) px = x - 1;
-    for (int i = 0; i < d->n; i++) {
-        int rw = d->rx[i + 1] - d->rx[i], sz = S; if (d->l[i] == DK_SEP) sz = 0;
-        else if (big) { int far = px - (d->rx[i] + rw / 2), R = (S + gap) * 5 / 2; if (far < 0) far = -far; if (far < R) { int k = 256 - far * 16 / (R / 16); sz += (DK_ZOOM * 16 - S) * k / 256 * dk_z / 32; } }
-        d->sz[i] = sz; int nw = sz ? sz + gap : rw; if (px >= d->rx[i + 1]) before += nw; else if (px >= d->rx[i]) before += nw * (px - d->rx[i]) / rw; tot += nw;
+    if (f < x0) f = x0; if (f > x - 1) f = x - 1;
+    int px = f, at = dk_swell(d, S, gap, f);
+    if (at != px) {                                          /* held back by the screen's edge: swell around whatever ends up under the pointer */
+        int a = x0, b = x - 1; while (a < b) { int m = (a + b) / 2; if (dk_swell(d, S, gap, m) < px) a = m + 1; else b = m; } f = a; dk_swell(d, S, gap, f);
     }
-    int at = big ? px - before : x0; if (at < (BOT_X0 + 6) * 16) at = (BOT_X0 + 6) * 16; if (at + tot > (BOT_X0 + BOT_W - 6) * 16) at = (BOT_X0 + BOT_W - 6) * 16 - tot;
-    d->left = at / 16; for (int i = 0; i < d->n; i++) { d->x[i] = at + gap / 2; at += d->sz[i] ? d->sz[i] + gap : d->rx[i + 1] - d->rx[i]; } d->right = at / 16;
+    d->hot = -2; for (int i = 0; i < d->n; i++) if (f >= d->rx[i] && f < d->rx[i + 1]) d->hot = d->l[i] == DK_SEP ? -2 : i;
+    *out = keep;
 }
 static int dk_hit(int x, int y) {                            /* the item there (an index), or -1; -2: on the shelf, between them */
     int top = VH - 4 - (dk_z > 8 ? DK_ZOOM + 14 : dk_size / 16); if (top > TB_Y) top = TB_Y; if (y < top) return -1;
     static Dock d; dk_layout(&d); if (x < d.left - 6 || x >= d.right + 6) return -1;
-    for (int i = 0; i < d.n; i++) if (x * 16 >= d.rx[i] && x * 16 < d.rx[i + 1]) return d.l[i] == DK_SEP ? -2 : i; return -2;
+    if (x == cur_x) return d.hot; for (int i = 0; i < d.n; i++) if (x * 16 >= d.rx[i] && x * 16 < d.rx[i + 1]) return d.l[i] == DK_SEP ? -2 : i; return -2;
 }
 static int dk_id(int i) { int l[DK_MAX], n = dk_list(l); return i >= 0 && i < n ? l[i] : -1; }
 static const char *start_label(void) { return ui_look.startlbl[0] ? ui_look.startlbl : "Start"; }
@@ -651,7 +672,7 @@ static void press(int x, int y, int btn) {
         menu_open = 0; sub_open = -1; menu_pick = 0;
         if (g_style == 1 ? dk_id(dk_hit(x, y)) == DK_START : in(x, y, BOT_X0 + 2, TB_Y + 2, start_w(), TB_H - 4)) return;   /* toggles closed */
     }
-    if (g_style == 1) { if (dk_hit(x, y) != -1) { if (btn == 0) dk_on = 1; return; } }      /* the dock: something happens when the stylus lets go */
+    if (g_style == 1) { if (dk_hit(x, y) != -1) { if (btn == 0) { dk_on = 1; dk_tap = dk_id(dk_hit(x, y)); dk_tx = x; dk_tt = now; } return; } }      /* the dock: something happens when the stylus lets go */
     /* taskbar */
     else if (y >= TB_Y) {
         if (btn != 0) return;
@@ -700,7 +721,8 @@ static void press(int x, int y, int btn) {
 }
 
 static void release(int x, int y) {
-    if (dk_on) { int id = dk_id(dk_hit(x, y)); dk_on = 0; dirty = 1; dk_act(id); return; }
+    if (dk_on) { int id = dk_id(dk_hit(x, y)), mv = x - dk_tx; if (now - dk_tt < 300 && mv > -5 && mv < 5 && y >= TB_Y - 24) id = dk_tap; dk_on = 0;      /* a quick tap: what was there when it landed */
+    dirty = 1; dk_act(id); return; }
     if (kb_hot >= 0) { kb_hot = -1; dirty = 1; }
     if (dlg_open && dlg_hot >= 0) {
         int h = dlg_hit(x, y);
