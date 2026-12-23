@@ -1,5 +1,11 @@
 Halcyon release notes
 
+1.4.1
+- Fixed: YouTube videos were slow. While the YouTube window was open, Halcyon drew both screens again and again instead of only the picture.
+- Videos are lighter work: the video decoder runs from faster memory, colours take fewer steps, and downloading ahead gives way to the picture.
+- New 3DS: Halcyon now uses the processor's 2 MB second-level cache, which it checks each time it starts. System shows "+ L2" when it is on. If Halcyon ever has trouble starting, hold L while it starts to go without.
+- Video shows the pictures a second, how long one takes to decode, and how many were left out.
+
 1.4.0
 - YouTube (Start > Entertainment): search, or look through this week's most watched in seven categories, with thumbnails. Tap a video for its page: Play, the channel, About (its description) and related videos. The picture plays on the top screen in 144p, 240p or 360p; tap the button at the top right to change it. Drag the bar to jump. Subscriptions and history are kept on your SD card only: there is no account and no sign-in.
 - YouTube doesn't offer this to other programs, so it can stop working at any time, and some videos refuse (live ones, those for a signed-in or grown-up viewer, and those made for kids).

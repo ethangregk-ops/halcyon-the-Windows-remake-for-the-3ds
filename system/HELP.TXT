@@ -177,6 +177,7 @@ Save mine keeps the look you've made in System > Look as a theme, in /halcyon/th
 
 # Video and Pictures
 Video plays .mp4 and .flv videos, from the card (open them in Files) or from a web page. The picture is on the top screen. Drag the bar to jump, and tap Stretch to change how the picture fills the screen.
+The line under the buttons shows how it is going: "30 fps (12 ms)" is 30 pictures a second, each taking 12 thousandths of a second. "-5" means five were left out in the last second because the 3DS was too slow: choose a lower quality.
 An .mp4 has to have H.264 pictures, which nearly all have. Small ones play best: 426 x 240 or 640 x 360. Bigger ones skip pictures, and very big ones can't be played.
 
 Pictures shows a picture on the top screen, with its controls on the bottom screen: Previous and Next, Slideshow, Zoom, Wallpaper and Edit (in Sketch).
@@ -317,6 +318,8 @@ A file /halcyon/UPDATE.CFG with a line "repo=owner/name" makes Halcyon Update lo
 
 # If something goes wrong
 If a program stops answering for 10 seconds, Halcyon notices and shows which one: press B to wait for it, A to close it, or START to restart Halcyon.
+
+If Halcyon doesn't start on a New 3DS, hold L while it starts: it then runs at the normal speed, without the second-level cache.
 
 If a web page won't load, check Wi-Fi in Network Neighborhood, and try again.
 

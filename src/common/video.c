@@ -308,14 +308,16 @@ static void yt_step(void) {
     if (V.complete || V.state == V_ERROR || V.state == V_NONE) return;
     if (yt.act) {
         if (http_stream_state() != 1) { yt_settle(); if (++yt.fails > 8) { V.net_fail = 1; V.complete = 1; ends(); } yt.wait = plat_ms() + 800; return; }      /* interrupted: on from the last whole part */
-        u32 t0 = plat_ms();
-        while (yt.got < yt.want && plat_ms() - t0 < 8) {
+        static u32 did; u32 t0 = plat_ms(); int easy = V.state == V_PLAY && yt_part_ms(0, yt.next[0]) > media_ms() + 8000 && yt_part_ms(1, yt.next[1]) > media_ms() + 8000;
+        if (easy && t0 - did < 12) return;                       /* enough in hand: the picture first */
+        while (yt.got < yt.want && plat_ms() - t0 < (easy ? 3u : 8u)) {
             u32 room = yt.want - yt.got; if (room > 32768) room = 32768;
-            int r = http_stream_read((yt.init ? V.moov + (yt.cur << 19) + yt.got : V.file + V.have), room, 4);
+            int r = http_stream_read((yt.init ? V.moov + (yt.cur << 19) + yt.got : V.file + V.have), room, easy ? 0 : 4);
             if (r == -2) break;
             if (r <= 0) { http_stream_close(); return; }
             yt.got += (u32)r; if (!yt.init) V.have += (u32)r;
         }
+        did = plat_ms();
         if (!yt.init) yt_boxes();
         if (yt.got >= yt.want) {
             u8 c; http_stream_read(&c, 1, 0);                     /* (tells the connection it is free for the next part) */
@@ -488,11 +490,12 @@ static void play_from(u32 ms, int seek) {
     V.state = V_PLAY;
 }
 static void pause_at(u32 ms, int state) { V.pause_ms = ms; stop_sound(); V.state = state; }
+static u32 dec_ms, dec_n, dec_avg, dec_out, skip0;
 static void show_frame(const SparkFrame *f) {
     vcur = *f; vf_w = f->w; vf_h = f->h; V.frame_ready = 1;
     ui_dirty_top();                                       /* just the top screen: drawn straight from the decoder */
     V.fps_n++;
-    if (plat_ms() - V.fps_t >= 1000) { V.fps = (int)V.fps_n; V.fps_n = 0; V.fps_t = plat_ms(); }
+    if (plat_ms() - V.fps_t >= 1000) { V.fps = (int)V.fps_n; dec_avg = dec_n ? dec_ms / dec_n : 0; dec_ms = dec_n = 0; dec_out = V.skipped - skip0; skip0 = V.skipped; V.fps_n = 0; V.fps_t = plat_ms(); }
 }
 /* H.264: pictures come in decoding order, some ahead of when they are shown. Decoding runs a few pictures ahead,
  * which evens out the slow ones; when it is late, pictures nothing else needs are left out. */
@@ -504,8 +507,9 @@ static void h264_frames(u32 now_ms) {
     while (V.vi < V.ntag) {
         const FlvTag *t = &V.tag[V.vi]; if (t->type != 9) { V.vi++; continue; }
         int due = t->ts <= now_ms; if (!due && h264_waiting() >= 4) break;
-        u32 show = t->ts + t->cts; int late = show + 60 < now_ms;
+        u32 show = t->ts + t->cts, d0 = plat_ms(); int late = (show + 60 < now_ms) | (show < now_ms + 10) << 1;      /* 2: a little late, less polish */
         int r = h264_decode(V.file + t->off, t->size, show, late); V.vi++;
+        dec_ms += plat_ms() - d0; dec_n++;
         if (!r) V.bad_frames++; else if (r == 2) V.skipped++;
         if (plat_ms() - t0 > (due ? 40u : 12u)) break;
     }
@@ -682,7 +686,7 @@ info_line:
     char info[80] = "";
     if (V.state != V_NONE) {
         if (V.has_video && (V.vcodec == 2 || V.h264) && vf_w) { char t[8]; itoa_(V.meta.width ? (int)V.meta.width : vf_w, t); cat_(info, t); cat_(info, "x"); itoa_(V.meta.height ? (int)V.meta.height : vf_h, t); cat_(info, t); cat_(info, "  "); }
-        if (V.state == V_PLAY && V.fps) { char t[8]; itoa_(V.fps, t); cat_(info, t); cat_(info, " fps  "); }
+        if (V.state == V_PLAY && V.fps) { char t[8]; itoa_(V.fps, t); cat_(info, t); cat_(info, " fps"); if (V.h264) { cat_(info, " ("); itoa_((int)dec_avg, t); cat_(info, t); cat_(info, " ms"); if (dec_out) { cat_(info, ", -"); itoa_((int)dec_out, t); cat_(info, t); } cat_(info, ")"); } cat_(info, "  "); }
         if (V.audio_on) { char t[8]; itoa_(V.ahz, t); cat_(info, t); cat_(info, V.ach == 2 ? " Hz stereo  " : " Hz mono  "); }
         if (!V.from_sd) { char t[12]; itoa_((int)((V.base + V.have) / 1024), t); cat_(info, t); cat_(info, " KB"); if (V.total) { cat_(info, " of "); itoa_((int)(V.total / 1024), t); cat_(info, t); cat_(info, " KB"); } }
     }

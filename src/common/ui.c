@@ -19,7 +19,7 @@ static int zorder[NAPPS], nz;
 static void desk_from_look(void);
 void ui_home(void);
 void (*ui_top_draw)(void);
-void (*ui_idle)(void);
+void (*ui_idle)(void); int ui_idle_quiet;
 void (*ui_media)(void);
 void (*ui_music)(void);
 void (*ui_media_extra)(void);
@@ -950,7 +950,7 @@ int ui_step(const Input *inp, u32 now_ms) {
         void apps_screenshot(void); ui_render(); apps_screenshot(); dirty = 1;
     }
     prev = held;
-    if (ui_idle && !held && !kb_open && !dlg_open) { ui_idle(); dirty = 1; }   /* background work between frames, not while a button is held */
+    if (ui_idle && !held && !kb_open && !dlg_open) { ui_idle_quiet = 0; ui_idle(); if (!ui_idle_quiet) dirty = 1; }   /* background work between frames, not while a button is held */
 tick:;
     dk_step();
     {   static int was = -1; int hp = plat_headphones_in();

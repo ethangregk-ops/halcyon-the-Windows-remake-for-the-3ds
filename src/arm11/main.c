@@ -207,6 +207,47 @@ static void mmu_init(void) {
     __asm__ volatile("mcr p15, 0, %0, c1, c0, 0\n" "mcr p15, 0, %1, c7, c5, 4\n" :: "r"(sctlr), "r"(z) : "memory");
 }
 
+/* ---------------- New 3DS: the second-level cache (2 MB, an ARM L2C-310) ----------------
+ * It sits between the processor and FCRAM. The sound hardware reads FCRAM by itself, so what it reads must not wait in
+ * there (plat_sound_flush writes it back): only the program parts (0x210.....), plat_heap and the scripts' memory use this cache; everything else (Halcyon's own variables with
+ * the sound buffers, recordings, sounds, work buffers) is cached by the processor alone, as before. The controller keeps the
+ * (slowest) timing it starts with. It is only used at 804 MHz, after a test; hold L while starting to go without. */
+#define L2C 0x17E10000
+static int l2_on;
+static void l2_sync(void) { REG32(L2C + 0x730) = 0; for (u32 g = 0; g < 1000000 && (REG32(L2C + 0x730) & 1); g++) {} }
+static int l2_ways(u32 op) {                      /* the whole cache: 0x77C empty it, 0x7BC write it back, 0x7FC both */
+    u32 all = REG32(L2C + 0x104) & (1u << 16) ? 0xFFFF : 0xFF, g = 0;
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory");
+    REG32(L2C + op) = all; while ((REG32(L2C + op) & all) && ++g < 20000000) {}
+    l2_sync(); return g < 20000000;
+}
+static void l1_flush(void) { __asm__ volatile("mcr p15, 0, %0, c7, c14, 0\n mcr p15, 0, %0, c7, c10, 4\n mcr p15, 0, %0, c8, c7, 0\n mcr p15, 0, %0, c7, c5, 0\n mcr p15, 0, %0, c7, c5, 4\n mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory"); }
+static void l2_stop(void) {                       /* everything to memory, then off (before a restart) */
+    if (!l2_on) return;
+    l1_flush(); l2_ways(0x7FC); REG32(L2C + 0x100) = 0; __asm__ volatile("mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory"); l2_on = 0;
+}
+static int l2_test(void) {                        /* 5 MB through it: more than it holds, so it has to write back and read again */
+    volatile u32 *a = (volatile u32 *)0x21200000; u32 n = (5u << 20) / 4;
+    for (u32 round = 0; round < 2; round++) {
+        u32 k = round ? 0xFFFFFFFFu : 0;
+        for (u32 i = 0; i < n; i++) a[i] = (i * 0x9E3779B1u) ^ k;
+        for (u32 i = 0; i < n; i++) if (a[i] != ((i * 0x9E3779B1u) ^ k)) return 0;
+    }
+    return 1;
+}
+static void l2_start(int fast) {
+    if (!fast || !(REG16(SOCINFO) & 4) || !(REG16(0x10141304) & 1) || !(REG16(0x10141304) & (1u << 8))) return;
+    u32 id = REG32(L2C); if (id >> 24 != 0x41 || (id >> 6 & 15) != 3 || (REG32(L2C + 0x100) & 1)) return;        /* an ARM L2C-310, and off */
+    l1_flush();
+    for (u32 i = 0x1FF; i < 0x300; i++) if (i != 0x210 && i != 0x211 && !(i >= 0x212 && i < 0x270) && !(i >= 0x280) && l1_table[i])
+        l1_table[i] = (i << 20) | 0x4C06;         /* normal, write-back in the processor's cache, not in this one */
+    l1_flush();
+    if (!l2_ways(0x77C)) return;
+    REG32(L2C + 0x214) = 0; REG32(L2C + 0x220) = 0x1FF; REG32(L2C + 0x100) = 1; l2_on = 1;                        /* no interrupts from it; on */
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory");
+    int ok = l2_test(); if (!ok) l2_stop();
+}
+
 /* used by the restart code before their own parts of this file */
 #define GICC 0x17E00100
 #define GICD 0x17E01000
@@ -393,7 +434,7 @@ void plat_stream_stop(void) { if (st.on) { csnd_stop(6); csnd_stop(7); st.on = 0
 static int is_new(void) { return (REG16(SOCINFO) & 2) != 0; }
 
 const char *plat_model(void) { return is_new() ? "New Nintendo 3DS family" : "Nintendo 3DS family"; }
-const char *plat_cpu(void) { return !is_new() ? "ARM11 MPCore x2 268 MHz" : cpu_mhz == 804 ? "ARM11 MPCore x4 804 MHz" : "ARM11 MPCore x4 268 MHz"; }
+const char *plat_cpu(void) { return !is_new() ? "ARM11 MPCore x2 268 MHz" : cpu_mhz == 804 ? l2_on ? "ARM11 MPCore x4 804 MHz + L2" : "ARM11 MPCore x4 804 MHz" : "ARM11 MPCore x4 268 MHz"; }
 int plat_ram_mb(void) { return is_new() ? 256 : 128; }
 int plat_audio_out(int mode) { return codec_audio_out(mode); }
 /* ---- the microphone: its FIFO holds 2 ms, so while recording the watchdog timer interrupts
@@ -470,7 +511,10 @@ int plat_headphones_in(void) { return codec_headphones_in(); }
 void *plat_heap(u32 *size) { *size = 0x27000000 - 0x21200000; return (void *)0x21200000; }   /* then 7 MB for recordings */
 void *plat_sound_area(u32 *size) { *size = 0x27B00000 - 0x27700000; return (void *)0x27700000; }   /* 4 MB: sounds from the card */
 void *plat_big_area(u32 *size) { *size = 0x27F00000 - 0x27B00000; return (void *)0x27B00000; }     /* 4 MB: Files' and Wi-Fi's buffers */
-void plat_sound_flush(void) { __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n" "mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory"); }
+void plat_sound_flush(void) {                     /* the sound hardware can read it all (Recorder plays from plat_heap) */
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n" "mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory");
+    if (l2_on) l2_ways(0x7BC);                    /* written back, and kept */
+}
 
 static int bcd(u8 v) { return (v >> 4) * 10 + (v & 15); }
 void plat_rtc(RtcTime *t) {
@@ -587,7 +631,7 @@ static void soft_restart(void) {
     if (!soft_plan((const u8 *)SOFT_BUF, t)) return;
     memcpy(code, soft_go, (u32)(soft_go_end - soft_go));
     void plat_cam_stop(void); plat_cam_stop(); if (mic_on) plat_mic_stop();
-    stereo(0);
+    stereo(0); l2_stop();
     mcu_write(MCU_LCD_PWR, 1 << 0); plat_sleep_ms(100);                  /* screens off, as when sleeping: starting turns them on */
     __asm__ volatile("cpsid aif" ::: "memory");
     REG32(WDT + 0x08) = 0; REG32(WDT + 0x0C) = 1;                         /* the freeze watch and every interrupt: off */
@@ -775,6 +819,7 @@ int main(void) {
 #ifndef HALCYON_NO_MMU
     mmu_init();
     js_mem_init();                    /* before anything uses plat_heap */
+    l2_start(cpu_mhz == 804);
 #endif
     codec_init();                     /* touchscreen, Circle Pad, speaker (first: the hardware check beeps) */
     { u8 v; if (mcu_read(0x09, &v)) codec_volume(v & 0x3F); }     /* the volume slider's setting */

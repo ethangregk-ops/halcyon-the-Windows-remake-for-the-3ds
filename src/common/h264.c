@@ -760,6 +760,7 @@ static int one_mb(void) {
     return 1;
 }
 
+static int quick;                            /* late: pictures nothing else needs go without deblocking */
 /* ---------------- deblocking ---------------- */
 INL int absd(int a, int b) { a -= b; return a < 0 ? -a : a; }
 static void edge_l(u8 *p, int a, int al, int s, int bs, int qp, const SlP *q) {     /* 4 samples along (s), across a */
@@ -862,7 +863,8 @@ static void finish(void) {
         for (int m = 0; m < mw * mh; m++) if (!slm[m]) { int X = m % mw, Y = m / mw; mb = m; mx = X; my = Y; typ[m] = T_SKIP | T_INTER; no_motion();
             if (o) { for (int y = 0; y < 16; y++) memcpy(cur->y + (Y * 16 + y) * ys + X * 16, o->y + (Y * 16 + y) * ys + X * 16, 16); for (int y = 0; y < 8; y++) { memcpy(cur->u + (Y * 8 + y) * cst + X * 8, o->u + (Y * 8 + y) * cst + X * 8, 8); memcpy(cur->v + (Y * 8 + y) * cst + X * 8, o->v + (Y * 8 + y) * cst + X * 8, 8); } } }
     }
-    deblock(); mark(); cur->wait = 1; cur = 0;
+    if (!(quick && !sl.refidc)) deblock();
+    mark(); cur->wait = 1; cur = 0;
 }
 
 /* ---------------- a slice ---------------- */
@@ -977,6 +979,7 @@ int h264_config(const u8 *a, u32 n) {
     if (!err[0]) err = "damaged settings"; return 0;
 }
 int h264_decode(const u8 *d, u32 n, u32 pts, int skipb) {
+    quick = skipb >> 1 & 1; skipb &= 1;
     int r = 0, bad = 0; err = "";
     for (u32 i = 0; i + (u32)nlen < n;) { u32 L = 0; for (int k = 0; k < nlen; k++) L = L << 8 | d[i++]; if (L > n - i) { L = n - i; bad = 1; } int q = nal(d + i, L, pts, skipb); if (!q) bad = 1; else if ((d[i] & 31) == 1 || (d[i] & 31) == 5) r = q; i += L; if (skipb && r == 2) break; }
     if (cur) { finish(); return bad && !r ? 0 : 1; }

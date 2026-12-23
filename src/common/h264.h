@@ -8,7 +8,7 @@
 void h264_init(u8 *mem, u32 size);              /* working memory (8-byte aligned) */
 int  h264_config(const u8 *avcc, u32 n);        /* an MP4's avcC box: 1 ok */
 int  h264_size(int *w, int *h);                 /* the picture size, once known */
-/* One picture as MP4 stores it (length-prefixed NAL units). skip: leave out pictures nothing else needs (when late).
+/* One picture as MP4 stores it (length-prefixed NAL units). skip: 1 leaves out pictures nothing else needs (when late), 2 only their smoothing.
  * 1 = a picture was decoded, 2 = left out, 0 = an error (h264_error). */
 int  h264_decode(const u8 *data, u32 n, u32 pts, int skip);
 int  h264_show(u32 now, SparkFrame *f, u32 *pts);   /* the newest waiting picture due at `now`: 1 = there is one (older ones are let go) */

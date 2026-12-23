@@ -315,6 +315,7 @@ static void th_get(const char *id) {
 static int list_y(const Page *g) { return g->kind == P_VIDEO ? 88 : g->kind == P_CHANNEL ? 40 : 38; }
 static int rows(const Page *g) { return (Y_H - 12 - list_y(g)) / ROW; }
 static void yt_step(void) {
+    ui_idle_quiet = 1;                                    /* (a new thumbnail calls ui_dirty itself) */
     if (cur < 0 || busy || !ui_is_shown(APP_YOUTUBE)) { ui_idle = 0; return; }
     if (!net_cfg.up || (video_busy_net() && (video_busy() || !video_net_spare())) || th_fails > 4 || (s32)(plat_ms() - th_wait) < 0) return;
     Page *g = &pg[cur]; if (g->kind == P_VIDEO && th_find(g->arg) < 0) { th_get(g->arg); ui_dirty(); return; }

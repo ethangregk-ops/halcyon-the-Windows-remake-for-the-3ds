@@ -378,7 +378,7 @@ fail:
 
 /* ---------------- colour conversion ---------------- */
 static s16 t_rv[256], t_gu[256], t_gv[256], t_bu[256]; static int t_y[256]; static int conv_ready;
-static u8 cl_r[1024], cl_g[1024];                    /* clamp tables (index + 384) */
+static u16 cl_r[1024], cl_g[1024], cl_b[1024];                    /* clamp tables (index + 384) */
 void yuv_to_rgb565(const SparkFrame *f, u16 *dst, int stride, int w, int h, int cx, int cy, int cw, int ch) {
     if (!conv_ready) {
         for (int i = 0; i < 256; i++) {
@@ -386,7 +386,7 @@ void yuv_to_rgb565(const SparkFrame *f, u16 *dst, int stride, int w, int h, int 
             t_rv[i] = (s16)((409 * (i - 128)) >> 8); t_gu[i] = (s16)((100 * (i - 128)) >> 8);
             t_gv[i] = (s16)((208 * (i - 128)) >> 8); t_bu[i] = (s16)((516 * (i - 128)) >> 8);
         }
-        for (int i = 0; i < 1024; i++) { int v = i - 384; v = v < 0 ? 0 : v > 255 ? 255 : v; cl_r[i] = (u8)(v >> 3); cl_g[i] = (u8)(v >> 2); }
+        for (int i = 0; i < 1024; i++) { int v = i - 384; v = v < 0 ? 0 : v > 255 ? 255 : v; cl_r[i] = (u16)(v >> 3 << 11); cl_g[i] = (u16)(v >> 2 << 5); cl_b[i] = (u16)(v >> 3); }
         conv_ready = 1;
     }
     if (w <= 0 || h <= 0 || cw <= 0 || ch <= 0) return;
@@ -398,11 +398,11 @@ void yuv_to_rgb565(const SparkFrame *f, u16 *dst, int stride, int w, int h, int 
         int yy = cy + (int)((j * sy + sy / 2) >> 16); if (yy >= f->h) yy = f->h - 1;
         const u8 *Y = f->y + yy * f->ystride, *U = f->u + (yy >> 1) * f->cstride, *V = f->v + (yy >> 1) * f->cstride;
         u16 *d = dst + j * stride;
+        const u16 *r = 0, *g = 0, *b = 0; int had = -1;       /* two points share a colour: their tables, moved by it */
         for (int i = 0; i < w; i++) {
             int x = xs[i], c = x >> 1;
-            int yv = t_y[Y[x]] + 384, u = U[c], v = V[c];
-            int r = cl_r[yv + t_rv[v]], g = cl_g[yv - t_gu[u] - t_gv[v]], b = cl_r[yv + t_bu[u]];
-            d[i] = (u16)((r << 11) | (g << 5) | b);
+            if (c != had) { int u = U[c], v = V[c]; had = c; r = cl_r + 384 + t_rv[v]; g = cl_g + 384 - t_gu[u] - t_gv[v]; b = cl_b + 384 + t_bu[u]; }
+            int yv = t_y[Y[x]]; d[i] = (u16)(r[yv] | g[yv] | b[yv]);
         }
     }
 }

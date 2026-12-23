@@ -76,6 +76,7 @@ extern void (*ui_top_plain)(void);             /* a top-screen drawer that hides
 extern void (*ui_music)(void);
 extern void (*ui_media_extra)(void);           /* Sound Recorder's work, every frame */                 /* Music's playback work, every frame */
 extern void (*ui_media)(void);                 /* playback work, run every frame (even while a button is held) */
+extern int ui_idle_quiet;                     /* set by a step that changed nothing on the screen */
 extern void (*ui_idle)(void);                  /* one step of background work, run once per frame */              /* drawn over the top-screen wallpaper (Pictures) */
 u32  ui_uptime_s(void);
 extern int ui_clock24;
@@ -93,7 +94,7 @@ typedef struct { u8 wall, desk, accent, face, text, label, clock12; char user[24
 /* screen savers (saver.c) */
 int saver_on(void); void saver_begin(void); void saver_end(void); void saver_draw(void); u32 saver_wait_ms(void);
 int saver_count(void); const char *saver_choice_name(int i); int saver_choice_of(const char *saved); void saver_set_choice(int i); const char *saver_wait_name(void); void saver_scan(void);   /* audio: 0 automatic, 1 speakers, 2 headphones */
-#define HALCYON_VER "1.4.0"
+#define HALCYON_VER "1.4.1"
 void post_run(void);                            /* the hardware check before the startup screen */   /* boot/shut: pictures for those screens */
 void ui_draw_boot(int pct);                     /* the startup screen (default or the chosen picture) */
 const u16 *apps_screen(int shutdown, int fresh); /* the chosen startup/shutdown picture, 400x240, or 0 */
