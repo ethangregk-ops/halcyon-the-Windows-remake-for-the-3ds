@@ -34,7 +34,7 @@ static void l_save(List *L) {
     u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), L->file, t, (u32)strlen_(t), fd, ft);
 }
 static void l_load(List *L, const char *const *defaults) {
-    if (L->loaded) return; L->loaded = 1;
+    if (L->loaded) return; if (apps_sd_soon()) { L->loaded = 1; L->n = 0; }     /* no card yet: the usual list, and look again */
     static char t[LMAX * 560 + 64]; u32 got = 0;
     char path[40] = ""; cat_(path, apps_cfg_dir()); if (path[1]) cat_(path, "/"); cat_(path, L->file);
     if (apps_sd() && fat_read(path, t, sizeof t - 1, &got)) {
@@ -47,7 +47,7 @@ static void l_remove(List *L, int i) { for (int j = i; j + 1 < L->n; j++) { memc
 
 /* ---- the now-playing bar, shared ---- */
 static int source;                                     /* who started what's playing: 1 Radio, 2 Podcasts */
-static void two(char *o, u32 v) { char t[8]; if (v < 10) cat_(o, "0"); itoa_((int)v, t); cat_(o, t); }
+static void two(char *o, u32 v) { char t[12]; if (v < 10) cat_(o, "0"); itoa_((int)v, t); cat_(o, t); }
 static void hms(char *o, u32 ms) { u32 s = ms / 1000; if (s >= 3600) { char t[8]; itoa_((int)(s / 3600), t); cat_(o, t); cat_(o, ":"); two(o, s / 60 % 60); } else { char t[8]; itoa_((int)(s / 60), t); cat_(o, t); } cat_(o, ":"); two(o, s % 60); }
 static const char *state_text(void) {
     switch (na_state()) {
@@ -107,7 +107,9 @@ int radio_wake(const char *name) {                     /* 1 = it's starting */
     return 0;
 }
 static char r_new_url[200], r_new_name[36];
-static void r_name_done(int ok) { if (!ok) return; if (!r_new_name[0]) cat_(r_new_name, "My station"); char l[240] = ""; cat_(l, r_new_name); cat_(l, "|"); cat_(l, r_new_url); l_add(&stations, l); l_save(&stations); r_play(stations.n - 1); }
+static void no_bar(char *s) { for (; *s; s++) if (*s == '|') *s = '/'; }     /* it parts the name from the address in the file */
+static int l_full(const List *L) { if (L->n < LMAX) return 0; ui_notify("The list is full: remove one first", 0, 5000); sound_play(SND_ERROR); return 1; }
+static void r_name_done(int ok) { if (!ok || l_full(&stations)) return; no_bar(r_new_name); if (!r_new_name[0]) cat_(r_new_name, "My station"); char l[240] = ""; cat_(l, r_new_name); cat_(l, "|"); cat_(l, r_new_url); l_add(&stations, l); l_save(&stations); r_play(stations.n - 1); }
 /* JSON from the station directory: "key":"value" (with \u and \" escapes) or "key":number */
 static int jstr(const char *s, const char *e, const char *key, char *out, int max) {
     int L = strlen_(key);
@@ -155,6 +157,7 @@ static void r_find(const char *q) {
     r_mode = 1; r_top = 0; char m[48] = ""; char t[6]; itoa_(nfound, t); cat_(m, t); cat_(m, " found: tap one to add and play it"); r_say(m);
 }
 static void r_pick(int i) {                               /* a station found: keep it, play it */
+    if (l_full(&stations)) return; no_bar(f_name[i]);
     static char l[560]; l[0] = 0; cat_(l, f_name[i]); cat_(l, "|"); cat_(l, f_url[i]); l_add(&stations, l); l_save(&stations);
     r_mode = 0; r_status[0] = 0; r_play(stations.n - 1);
 }
@@ -242,7 +245,7 @@ static int p_rows(void) { return (P_H - 22 - 44) / P_ROW; }
 #define NPOS 30
 static char pos_url[NPOS][1024]; static u32 pos_at[NPOS]; static int npos, pos_loaded;
 static void pos_load(void) {
-    if (pos_loaded) return; pos_loaded = 1;
+    if (pos_loaded || !apps_sd_soon()) return; pos_loaded = 1;
     static char t[NPOS * 1040]; u32 got = 0; char path[40] = ""; cat_(path, apps_cfg_dir()); if (path[1]) cat_(path, "/"); cat_(path, "PODPOS.TXT");
     if (!apps_sd() || !fat_read(path, t, sizeof t - 1, &got)) return; t[got] = 0;
     for (char *l = t; *l && npos < NPOS;) {
@@ -254,15 +257,17 @@ static void pos_load(void) {
 }
 static int pos_find(const char *u) { for (int i = 0; i < npos; i++) if (!mem_cmp(pos_url[i], u, strlen_(u) + 1)) return i; return -1; }
 static void pos_set(const char *u, u32 at) {
-    pos_load(); int i = pos_find(u);
+    pos_load(); int i = pos_find(u); if (i >= 0 && pos_at[i] == at) return;     /* (paused: nothing new to write) */
     if (i < 0) { if (npos == NPOS) { for (int j = 1; j < NPOS; j++) { memcpy(pos_url[j - 1], pos_url[j], 1024); pos_at[j - 1] = pos_at[j]; } npos--; } i = npos++; int k = 0; for (; u[k] && k < 1023; k++) pos_url[i][k] = u[k]; pos_url[i][k] = 0; }
     pos_at[i] = at;
     static char t[NPOS * 1040]; t[0] = 0;
     for (int j = 0; j < npos; j++) { char n[12]; itoa_((int)pos_at[j], n); cat_(t, n); cat_(t, "|"); cat_(t, pos_url[j]); cat_(t, "\n"); }
     u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "PODPOS.TXT", t, (u32)strlen_(t), fd, ft);
 }
-static void keep_position(void) { if (source == 2 && p_playing >= 0 && !na_live() && na_state() != NA_OFF && na_state() != NA_ERROR) pos_set(eps[p_playing].url, na_state() == NA_ENDED ? 0 : na_pos_bytes()); }
+static char p_play_url[1024];                          /* what plays: the list may show another podcast by now */
+static void keep_position(void) { if (source == 2 && p_play_url[0] && !na_live() && na_state() != NA_OFF && na_state() != NA_ERROR) pos_set(p_play_url, na_state() == NA_ENDED ? 0 : na_pos_bytes()); }
 static void p_say(const char *m) { p_status[0] = 0; int k = 0; for (; m[k] && k < 62; k++) p_status[k] = m[k]; p_status[k] = 0; ui_draw_now(); }
+static struct { int on, ep, tries; u32 got, total, bn, shown; char url[1024], part[160], done[160], title[100]; } dl;
 static void p_parse(const char *x, u32 n) {
     nep = 0; p_top = 0; const char *end = x + n;
     for (const char *p = x; p < end && nep < NEP;) {
@@ -272,15 +277,17 @@ static void p_parse(const char *x, u32 n) {
         if (news_element(is, ie, "title", &ts, &tl) == 1) news_clean(ts, tl, e->title, sizeof e->title, 1);
         if (news_element(is, ie, "enclosure", &ts, &tl)) news_attr(ts, tl, "url", e->url, sizeof e->url);
         { int k = 0; char *q = e->url; static char d[1024]; for (int i = 0; q[i] && k < 1023; i++) { if (q[i] == '&' && !mem_cmp(q + i, "&amp;", 5)) { d[k++] = '&'; i += 4; } else d[k++] = q[i]; } d[k] = 0; memcpy(e->url, d, (u32)k + 1); }
-        if (news_element(is, ie, "pubDate", &ts, &tl) == 1) { char d[40]; news_clean(ts, tl, d, sizeof d, 1); const char *q = d; if (q[3] == ',') q += 5; int k = 0; for (; q[k] && k < 11; k++) e->date[k] = q[k]; e->date[k] = 0; }
+        if (news_element(is, ie, "pubDate", &ts, &tl) == 1) { char d[40] = ""; news_clean(ts, tl, d, sizeof d, 1); const char *q = d; if (q[3] == ',') q += 5; int k = 0; for (; q[k] && k < 11; k++) e->date[k] = q[k]; e->date[k] = 0; }
         if (news_element(is, ie, "itunes:duration", &ts, &tl) == 1) {
             char d[16]; news_clean(ts, tl, d, sizeof d, 1); int colon = 0; for (int i = 0; d[i]; i++) if (d[i] == ':') colon = 1;
             if (colon) { int k = 0; for (; d[k] && k < 9; k++) e->dur[k] = d[k]; e->dur[k] = 0; }
-            else { u32 s = 0; for (int i = 0; d[i] >= '0' && d[i] <= '9'; i++) s = s * 10 + (u32)(d[i] - '0'); hms(e->dur, s * 1000); }
+            else { u32 s = 0; for (int i = 0; d[i] >= '0' && d[i] <= '9' && s < 36000; i++) s = s * 10 + (u32)(d[i] - '0'); hms(e->dur, s * 1000); }
         }
         if (e->title[0] && e->url[0]) nep++;
         p = ie;
     }
+    p_playing = -1; dl.ep = -1;                          /* find them again in the new list */
+    for (int i = 0; i < nep; i++) { int n = strlen_(eps[i].url) + 1; if (p_play_url[0] && !mem_cmp(eps[i].url, p_play_url, n)) p_playing = i; if (dl.on && !mem_cmp(eps[i].url, dl.url, n)) dl.ep = i; }
 }
 static void p_fetch(void) {
     if (!net_cfg.up) { p_say("Not online: join Wi-Fi first"); sound_play(SND_ERROR); return; }
@@ -307,23 +314,22 @@ static void p_fetch(void) {
 static int ep_saved(int i); static void ep_file(const char *title, char *out, const char *ext); static void dl_start(int i);
 static void p_play(int i) {
     if (ep_saved(i)) {                                  /* saved: Music plays it from the card */
-        keep_position(); if (source == 2) na_stop(); p_playing = i;
+        keep_position(); if (source == 2) na_stop(); p_playing = i; p_play_url[0] = 0; cat_(p_play_url, eps[i].url);
         char f[160]; ep_file(eps[i].title, f, ".mp3"); if (!music_open_file(f)) { p_say("Media Player couldn't open the saved file"); sound_play(SND_ERROR); }
         return;
     }
     dl_pause();
     keep_position();
     pos_load(); int f = pos_find(eps[i].url); u32 from = f >= 0 ? pos_at[f] : 0;
-    p_playing = i; source = 2; na_play(eps[i].url, eps[i].title, from);
+    p_playing = i; source = 2; p_play_url[0] = 0; cat_(p_play_url, eps[i].url); na_play(eps[i].url, eps[i].title, from);
 }
 static char p_new_url[200], p_new_name[36];
-static void p_name_done(int ok) { if (!ok) return; if (!p_new_name[0]) cat_(p_new_name, "My podcast"); char l[240] = ""; cat_(l, p_new_name); cat_(l, "|"); cat_(l, p_new_url); l_add(&feeds, l); l_save(&feeds); p_cur = feeds.n - 1; ui_draw_now(); p_fetch(); }
+static void p_name_done(int ok) { if (!ok || l_full(&feeds)) return; no_bar(p_new_name); if (!p_new_name[0]) cat_(p_new_name, "My podcast"); char l[240] = ""; cat_(l, p_new_name); cat_(l, "|"); cat_(l, p_new_url); l_add(&feeds, l); l_save(&feeds); p_cur = feeds.n - 1; ui_draw_now(); p_fetch(); }
 static void p_url_done(int ok) { if (!ok || !p_new_url[0]) return; if (mem_cmp(p_new_url, "http", 4)) { char t[200] = "https://"; cat_(t, p_new_url); p_new_url[0] = 0; cat_(p_new_url, t); } p_new_name[0] = 0; ui_keyboard("A short name for this podcast", p_new_name, 34, 0, p_name_done); }
 
 /* ---- saving episodes to the card (/Podcasts), a piece at a time, while nothing plays ----
  * Written as "<title>.part" and renamed to "<title>.mp3" when complete; a .part carries on
  * from where it stopped (Range), so a lost connection or a Radio station only pauses it. */
-static struct { int on, ep, tries; u32 got, total, bn, shown; char url[1024], part[160], done[160], title[100]; } dl;
 static u8 dl_buf[96 * 1024];
 static void ep_file(const char *title, char *out, const char *ext) {    /* /Podcasts/<title><ext> */
     out[0] = 0; cat_(out, "/Podcasts/"); int k = strlen_(out), n = 0;

@@ -64,7 +64,7 @@ New starts a note. Type opens the keyboard. Save keeps it in /Notes; Save as giv
 
 Anything you read (a document, a web page's text, an email) can be written on: tap Type and you write on a copy of it.
 
-Close a note without saving and it is still kept: in /Notes/Unsaved note.txt.
+Close a note without saving and it is still kept: in /Notes, as Unsaved note.txt (then Unsaved note 2.txt, and so on).
 
 # Inbox: email
 Inbox can read your email. Tap Mail.
@@ -239,7 +239,7 @@ If a station or podcast won't play, the reason shows at the bottom, and Details 
 # Podcasts
 Podcasts (Start > Entertainment) plays podcast episodes straight from the internet. < and > choose the podcast; tap an episode to play it. -30s and +30s jump back and on; Pause carries on later from the same place - even after switching Halcyon off - and "(started)" marks episodes you've begun.
 
-Save keeps the episode you chose on the SD card (in /Podcasts), to listen without Wi-Fi: the bar shows how far it has got, and "(saved)" marks it in the list. Tap a saved episode to play it from the card in Music. Saving stops whatever plays (one connection at a time); Hold, a station or another episode pauses it, and Save again carries on where it stopped.
+Save keeps the episode you chose on the SD card (in /Podcasts), to listen without Wi-Fi: the bar shows how far it has got, and "(saved)" marks it in the list. Tap a saved episode to play it from the card in Media Player. Saving stops whatever plays (one connection at a time); Hold, a station or another episode pauses it, and Save again carries on where it stopped.
 
 Sleep (in Radio and Podcasts) turns the sound off after 15, 30, 60 or 90 minutes; tap it again to change or turn it off. The minutes left show in the bar.
 

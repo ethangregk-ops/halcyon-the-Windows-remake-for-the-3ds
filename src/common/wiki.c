@@ -19,7 +19,7 @@ void apps_save_look(void);
 static const char *const langs[5] = { "en", "simple", "de", "fr", "es" };
 static char query[64], status[80];
 #define NRES 12
-static char res_t[NRES][80], res_s[NRES][120]; static int nres, top, hot = -1;
+static char res_t[NRES][160], res_s[NRES][120]; static int nres, top, hot = -1;
 
 /* ---- text: UTF-8 and JSON escapes to what the font has ---- */
 static u32 hex4(const char *p) { u32 v = 0; for (int i = 0; i < 4; i++) { char h = p[i]; v = v * 16 + (u32)(h <= '9' ? h - '0' : (h | 32) - 'a' + 10); } return v; }
@@ -80,14 +80,14 @@ static int api(const char *params, u32 *n) {                      /* GET /w/api.
 static void search(void) {
     if (!query[0]) return;
     say("Searching..."); top = 0;
-    static char p[300]; p[0] = 0; cat_(p, "action=query&list=search&srlimit=12&srprop=snippet&srsearch="); urlenc(p, query);
+    static char p[520]; p[0] = 0; cat_(p, "action=query&list=search&srlimit=12&srprop=snippet&srsearch="); urlenc(p, query);
     u32 n; if (!api(p, &n)) return;
     const char *b = (const char *)heapbuf(), *e = b + n, *s = jkey(b, e, "search"); nres = 0;
     while (s && s < e && nres < NRES) {
         const char *t = jkey(s, e, "title"); if (!t) break;
         const char *after; jstring(t, e, res_t[nres], sizeof res_t[0], &after);
         const char *sn = jkey(after, e, "snippet"), *next = jkey(after, e, "title");
-        if (sn && (!next || sn < next)) { jstring(sn, e, res_s[nres], sizeof res_s[0], &after); strip_tags(res_s[nres]); } else res_s[nres][0] = 0;
+        if (sn && (!next || sn < next)) { static char w[900]; jstring(sn, e, w, sizeof w, &after); strip_tags(w); res_s[nres][0] = 0; cat_(res_s[nres], w); }     /* (the tags would take most of the room) */ else res_s[nres][0] = 0;
         nres++; s = after;
     }
     if (!nres) say("Nothing found"); else { char m[40] = ""; char t[6]; itoa_(nres, t); cat_(m, t); cat_(m, " found: tap one to read it"); say(m); }
@@ -95,26 +95,27 @@ static void search(void) {
 
 /* ---- an article ---- */
 static char art[300 * 1024];                                      /* the text shown in Inbox */
-static char cur_title[80], hist[16][80]; static int nh;
+static char cur_title[160], hist[16][160]; static int nh;
 #define NLINK 300
-static char link_t[NLINK][64]; static int nlink;                 /* link n+2 -> link_t[n] */
+static char link_t[NLINK][100]; static int nlink;                 /* link n+2 -> link_t[n] */
 static PagePic lead; static int have_lead;
 static const PagePic *lead_get(int n) { return n == 900 && have_lead ? &lead : 0; }
-static void open_title(const char *t, int push);
+static int open_title(const char *t, int push);
 static void on_link(int n) {
-    if (n == 1 && nh) { nh--; open_title(hist[nh], 0); return; }
-    if (n >= 2 && n - 2 < nlink) { static char t[64]; t[0] = 0; cat_(t, link_t[n - 2]); open_title(t, 1); }
+    if (n == 1 && nh) { static char t[160]; int was = nh--; t[0] = 0; cat_(t, hist[nh]); if (!open_title(t, 0)) nh = was; return; }
+    if (n >= 2 && n - 2 < nlink) { static char t[100]; t[0] = 0; cat_(t, link_t[n - 2]); open_title(t, 1); }
 }
 static int wordch(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
-static void open_title(const char *title, int push) {
+static int open_title(const char *title, int push) {      /* 1: it is on show */
     say("Getting the article..."); ui_draw_now();
     static char p[520]; p[0] = 0;
     cat_(p, "action=query&redirects=1&prop=extracts%7Cpageimages%7Clinks&explaintext=1&exsectionformat=wiki&piprop=thumbnail&pithumbsize=240&pllimit=max&plnamespace=0&titles=");
     urlenc(p, title);
-    u32 n; if (!api(p, &n)) return;
+    u32 n; if (!api(p, &n)) return 0;
     const char *b = (const char *)heapbuf(), *e = b + n;
-    if (jkey(b, e, "missing")) { say("No such article"); sound_play(SND_ERROR); return; }
-    const char *tt = jkey(b, e, "title"); static char title2[80]; title2[0] = 0; if (tt) jstring(tt, e, title2, sizeof title2, 0); if (!title2[0]) cat_(title2, title);
+    if (jkey(b, e, "missing")) { say("No such article"); sound_play(SND_ERROR); return 0; }
+    if (!jkey(b, e, "extract")) { say("That article has no text"); sound_play(SND_ERROR); return 0; }
+    const char *tt = jkey(b, e, "title"); static char title2[160]; title2[0] = 0; if (tt) jstring(tt, e, title2, sizeof title2, 0); if (!title2[0]) cat_(title2, title);
     if (push && cur_title[0] && nh < 16) { hist[nh][0] = 0; cat_(hist[nh], cur_title); nh++; }
     else if (push && cur_title[0]) { for (int i = 1; i < 16; i++) { hist[i - 1][0] = 0; cat_(hist[i - 1], hist[i]); } hist[15][0] = 0; cat_(hist[15], cur_title); }
     cur_title[0] = 0; cat_(cur_title, title2);
@@ -124,12 +125,12 @@ static void open_title(const char *title, int push) {
     if (L) for (const char *q = L; q < e && nlink < NLINK;) {
         const char *t = jkey(q, e, "title"); if (!t) break;
         const char *after; jstring(t, e, link_t[nlink], sizeof link_t[0], &after); q = after;
-        nlink++;
+        if (strlen_(link_t[nlink]) < (int)sizeof link_t[0] - 1) nlink++;      /* (a name cut short would lead nowhere) */
     }
     /* the text */
-    static char raw[280 * 1024]; u32 rn = 0;
-    const char *x = jkey(b, e, "extract"); if (x) rn = jstring(x, e, raw, sizeof raw, 0);
-    if (!rn) { say("That article has no text"); sound_play(SND_ERROR); return; }
+    char *raw = (char *)heapbuf() + (8u << 20); const u32 raw_max = 280 * 1024; u32 rn = 0;      /* (at 24 MB; the lists of words after it) */
+    const char *x = jkey(b, e, "extract"); if (x) rn = jstring(x, e, raw, raw_max, 0);
+    if (!rn) { say("That article has no text"); sound_play(SND_ERROR); return 0; }
     /* the lead picture */
     have_lead = 0;
     const char *th = jkey(b, e, "thumbnail"), *src = th ? jkey(th, e, "source") : 0;
@@ -137,8 +138,8 @@ static void open_title(const char *title, int push) {
     /* where the links go: the first time each title appears, as a whole word */
     static u32 at[NLINK]; static u16 which[NLINK]; int nat = 0;
     /* the starts of the words, by first letter (lower case): each title then only looks at those */
-    static u32 wpos[60000]; static u32 wfirst[27], wcount[27]; u32 nw = 0;
-    { static u32 tmp[60000]; u32 n2 = 0;
+    u32 *wpos = (u32 *)(void *)(heapbuf() + (9u << 20)); static u32 wfirst[27], wcount[27]; u32 nw = 0;
+    { u32 *tmp = (u32 *)(void *)(heapbuf() + (10u << 20)); u32 n2 = 0;
       for (u32 j = 0; j < rn && n2 < 60000; j++) if (wordch(raw[j]) && (j == 0 || !wordch(raw[j - 1]))) tmp[n2++] = j;
       for (int b = 0; b < 27; b++) wcount[b] = 0;
       for (u32 q = 0; q < n2; q++) { char c = (char)(raw[tmp[q]] | 32); wcount[c >= 'a' && c <= 'z' ? c - 'a' : 26]++; }
@@ -193,14 +194,14 @@ static void open_title(const char *title, int push) {
     }
     status[0] = 0;                                                /* (no redraw here: the reader lays the new text out first) */
     reader_next_pics(have_lead ? lead_get : 0);
-    reader_open_page(cur_title, art, k, on_link);
+    reader_open_page(cur_title, art, k, on_link); return 1;
 }
 
 static void random_article(void) {
     say("Picking an article...");
     u32 n; if (!api("action=query&list=random&rnnamespace=0&rnlimit=1", &n)) return;
     const char *b = (const char *)heapbuf(), *e = b + n, *t = jkey(b, e, "title");
-    static char title[80]; title[0] = 0; if (t) jstring(t, e, title, sizeof title, 0);
+    static char title[160]; title[0] = 0; if (t) jstring(t, e, title, sizeof title, 0);
     if (!title[0]) { say("Wikipedia gave no article"); return; }
     open_title(title, 1);
 }

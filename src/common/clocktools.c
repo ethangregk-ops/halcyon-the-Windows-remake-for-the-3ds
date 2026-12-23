@@ -5,7 +5,7 @@
 #include "sound.h"
 
 static int in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
-static void two(char *o, int v) { char t[4]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
+static void two(char *o, int v) { char t[12]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
 static void field(int x, int y, int w, int h, u16 bg) { gfx_fill(x, y, w, h, bg); gfx_bevel(x, y, w, h, 1); }
 void apps_save_look(void);
 u32 ui_last_input_ms(void);
@@ -36,18 +36,18 @@ void clocktools_tick(void) {
         else if (now - ring_last >= 3000) { ring_last = now; sound_play(SND_TADA); }
     }
     if (tm_run && !tm_paused && (s32)(tm_end - now) <= 0) { tm_run = 0; ring("Time's up! (Timer)"); }
+    static int last_min = -1;
     if (ui_look.alarm_on) {
-        RtcTime t; plat_rtc(&t); static int last_min = -1;
-        int m = t.hour * 60 + t.min;
-        if (t.ok && t.sec < 5 && m != last_min && m == ui_look.alarm_hm) {
-            last_min = m;
-            char w[40] = "Alarm "; two(w, m / 60); cat_(w, ":"); two(w, m % 60);
+        RtcTime t; plat_rtc(&t);
+        int m = t.hour * 60 + t.min, since = last_min < 0 ? 0 : (m - last_min + 1440) % 1440, late = (m - ui_look.alarm_hm + 1440) % 1440;
+        if (t.ok) last_min = m;
+        if (t.ok && since <= 3 && late < since) {            /* its minute has come (or just went by, while Halcyon waited for the network) */
+            m = ui_look.alarm_hm; char w[64] = "Alarm "; two(w, m / 60); cat_(w, ":"); two(w, m % 60);
             if (ui_look.alarm_radio[0] && radio_wake(ui_look.alarm_radio)) { cat_(w, ": "); cat_(w, ui_look.alarm_radio); ui_notify(w, 1, 20000); sound_play(SND_DING); }
             else ring(w);                                    /* no station (or no Wi-Fi): the chime */
             if (!ui_look.alarm_daily) { ui_look.alarm_on = 0; apps_save_look(); }
         }
-        if (m != ui_look.alarm_hm) last_min = -1;
-    }
+    } else last_min = -1;
 }
 static void big_time(int x, int y, u32 ms, int tenths) {
     char b[16] = ""; u32 s = ms / 1000;

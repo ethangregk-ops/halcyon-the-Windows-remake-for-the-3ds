@@ -72,6 +72,7 @@ int main(void) {
     page(P("null.x"), U); check("errors are reported", st.errors == 1 && st.error[0] && HAS("-"));
     page(P("alert('hi');o.textContent=confirm('?')"), U); check("alerts", !strncmp(st.alerts, "hi", 2));
     page("<!doctype html><p>a<template><p>b</template><table><tr><td>1<td>2</table><svg><path d=1 /></svg><textarea><b></textarea><script>document.body.lastElementChild.remove()</script>", U); check("odd HTML", HAS("<td>2</td>") && HAS("&lt;b"));
+    page(P("const x=new XMLHttpRequest;let n=0;x.onload=()=>{n++;o.textContent='loads '+n+' '+x.responseText};x.open('GET','/data');x.send();x.abort();x.open('GET','/data');x.send()"), U); check("a request object used again after abort", HAS("loads 1 {"));
     webjs_close(); check("closed", !webjs_live() && !webjs_html(out, sizeof out)); webjs_tap(1); webjs_type(1, "x");
     printf("%d of %d checks passed\n", all - bad, all); return bad != 0;
 }

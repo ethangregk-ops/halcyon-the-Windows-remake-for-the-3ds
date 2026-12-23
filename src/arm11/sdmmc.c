@@ -228,7 +228,7 @@ static int read_chunk(u32 lba, u32 n, u8 *out) {
 extern volatile unsigned int plat_heartbeat;
 int plat_sd_read(u32 lba, u32 count, void *buf) {
     plat_heartbeat++;
-    if (!ready) { app(rd_err, "card not ready"); return -1; }
+    if (!ready) { rd_err[0] = 0; app(rd_err, "card not ready"); return -1; }
     u8 *out = buf;
     while (count) {
         u32 n = count > 0xFFFF ? 0xFFFF : count;
@@ -267,7 +267,7 @@ static int write_one(u32 lba, const u8 *in) {
 }
 int plat_sd_write(u32 lba, u32 count, const void *buf) {
     plat_heartbeat++;
-    if (!ready) { app(rd_err, "card not ready"); return -1; }
+    if (!ready) { rd_err[0] = 0; app(rd_err, "card not ready"); return -1; }
     static u8 check[512] __attribute__((aligned(4)));
     const u8 *in = buf;
     for (u32 k = 0; k < count; k++, in += 512, lba++) {

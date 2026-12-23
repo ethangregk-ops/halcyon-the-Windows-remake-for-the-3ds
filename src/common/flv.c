@@ -78,7 +78,7 @@ static int amf_skip(const u8 *d, u32 n, u32 *i, int depth) {
         return 1; }
     case 5: case 6: return 1;                                           /* null, undefined */
     case 11: *i += 10; return *i <= n;                                 /* date */
-    case 12: if (*i + 4 > n) return 0; *i += 4 + be32(d + *i); return *i <= n;   /* long string */
+    case 12: if (*i + 4 > n) return 0; if (be32(d + *i) > n) return 0; *i += 4 + be32(d + *i); return *i <= n;   /* long string */
     default: return 0;
     }
 }

@@ -210,3 +210,35 @@ var d = new date(0); document.write(d.getFullYear(), " ", MATH.max(1, 2), " ", t
 =>
 1970 2 function w
 ----
+var s = "x"; var a = [1]; a[0] = a; document.write("in "); try { document.write(a + ""); } catch (e) { document.write("caught"); }
+=>
+in caught
+----
+document.write("a"); 5++; document.write("b");
+=>
+aERROR:can't assign to that
+----
+for (in {}) document.write("x");
+=>
+ERROR:expected ;
+----
+function f() { return f() + 1; } try { f(); } catch (e) { document.write("deep ok"); }
+=>
+deep ok
+----
+document.write("abc".replace.call("abc", "b", "-"), " ", "abc".replace.call("abc"));
+=>
+a-c abc
+----
+document.write(Math.sqrt(1e40), " ", Math.pow(0, 0.5), " ", Math.log(1 / 0), " ", 1e99999999999, " ", new Date(2005, -11, 1).getMonth(), " ", new Date(1 / 0).getFullYear());
+=>
+100000000000000000000 0 Infinity Infinity 1 1970
+----
+function g() { return arguments.length; } document.write(g(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18));
+=>
+18
+----
+setTimeout("document.write('late ')", 5); var s = "0123456789"; for (;;) s += s;
+=>
+late ERROR:out of memory
+----

@@ -37,7 +37,7 @@ static int loaded, hot = -1, dragging, drag_x, drag_y; static double drag_fx, dr
 static char status[80];
 static void cfg_path(char *p) { p[0] = 0; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "MAPS.CFG"); }
 static void load_view(void) {
-    if (loaded) return; loaded = 1;
+    if (loaded || !apps_sd_soon()) return; loaded = 1;
     char p[48], t[96]; u32 n = 0; cfg_path(p);
     if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &n)) return; t[n] = 0;
     u32 a = 0, b = 0, z = 0; const char *q = t;
@@ -87,7 +87,7 @@ static int load_tile(int z, s32 x, s32 y, int allow_net) {      /* into a slot; 
         }
     }
     i = victim(); ImageInfo inf;
-    if (!image_decode(b, n, slot_px(i), 256, 256, &inf) || inf.w != 256 || inf.h != 256) { slot[i].state = 2; slot[i].z = (s8)z; slot[i].x = x; slot[i].y = y; slot[i].used = ++tick; return -1; }
+    if (!image_decode(b, n, slot_px(i), 256, 256, &inf) || inf.w != 256 || inf.h != 256) { slot[i].state = 2; slot[i].z = (s8)z; slot[i].x = x; slot[i].y = y; slot[i].used = ++tick; if (from_card) fat_erase(p, 0); return -1; }   /* a spoiled tile on the card: get a new one next time */
     slot[i].z = (s8)z; slot[i].x = x; slot[i].y = y; slot[i].used = ++tick; slot[i].state = 1;
     return i;
 }

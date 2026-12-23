@@ -108,4 +108,12 @@ check("WebP animated: first frame", b.getvalue(), 0.01, 0)
 for nm, data in (("truncated JPEG", enc(base, "JPEG")[:900]), ("truncated PNG", enc(big, "PNG")[:5000]), ("garbage", os.urandom(3000)), ("truncated WebP", enc(base, "WEBP")[:700])):
     got, msg = decode(data); good = True; ok += 1
     print(f"PASS {nm}: no crash ({'decoded' if got else msg})")
+import random
+rnd = random.Random(121); srcs = [enc(base, "JPEG"), enc(base, "JPEG", progressive=True), enc(base, "PNG"), enc(base.convert("P"), "GIF"), enc(base, "WEBP")]; bad = 0
+for k in range(150):
+    b = bytearray(srcs[k % 5])
+    for _ in range(rnd.randint(1, 6)): b[rnd.randrange(8, min(len(b), 700 if k % 2 else len(b)))] = rnd.choice((0, 255, rnd.randrange(256)))
+    open(f"{d}/in", "wb").write(bytes(b)); r = subprocess.run([exe, f"{d}/in", "400", "240", f"{d}/out.ppm"], capture_output=True, timeout=20)
+    if r.returncode: bad += 1; print("  ", k, r.returncode)
+ok += not bad; fail += bool(bad); print(("PASS " if not bad else "FAIL ") + "150 damaged pictures: no crash")
 print(f"{ok}/{ok + fail} checks passed"); sys.exit(1 if fail else 0)

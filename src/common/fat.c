@@ -106,6 +106,7 @@ int fat_mount(u32 card_sectors, char *e, int en) {
     fat_lba = part_lba + rsv;
     root_lba = fat_lba + nfats * fatsz;
     data_lba = root_lba + root_secs;
+    if (total_secs <= data_lba - part_lba) { copy_err(e, en, "Bad FAT boot sector"); return 0; }
     clusters = (total_secs - (data_lba - part_lba)) / spc;
     if (clusters < 4085) { copy_err(e, en, "FAT12 not supported"); return 0; }
     fat32 = clusters >= 65525 || le16(sec + 22) == 0;        /* FAT32 has no 16-bit FAT size */
@@ -121,7 +122,7 @@ int fat_mount(u32 card_sectors, char *e, int en) {
 
 static u32 next_cluster(u32 c) {
     u32 off = fat32 ? c * 4 : c * 2, lba = fat_lba + off / 512;
-    if (lba != fatsec_lba) { if (plat_sd_read(lba, 1, fatsec)) return 0x0FFFFFFF; fatsec_lba = lba; }
+    if (lba != fatsec_lba) { fatsec_lba = 0xFFFFFFFF; if (plat_sd_read(lba, 1, fatsec)) return 0x0FFFFFFF; fatsec_lba = lba; }
     if (fat32) return le32(fatsec + off % 512) & 0x0FFFFFFF;
     u32 v = le16(fatsec + off % 512); return v >= 0xFFF8 ? 0x0FFFFFFF : v;
 }
@@ -133,12 +134,31 @@ typedef int (*EntFn)(const FatEnt *e, void *ctx);
 /* where the entry handed to a walk_dir callback lives: its short entry and long-name pieces */
 typedef struct { u32 lba[21]; u8 k[21]; int n; } Slots;
 static Slots cur_slots;
+/* A name the font can't show whole (letters it hasn't got, or more than 63) gets a "~" and four digits made from the
+ * full name, before its ending: two such files in one folder keep names of their own, and the names can be used
+ * for a copy. cur_old is what such a name used to be here: things in the Recycle Bin are written down that way. */
+static char cur_old[64];
+static int short_lfn(const u16 *lfn, char *o) {
+    int L = 0, n = 0, cut = 0, dot = -1; u32 h = 2166136261u;
+    for (; L < 260 && lfn[L] && lfn[L] != 0xFFFF; L++) { h = (h ^ lfn[L]) * 16777619u; if (lfn[L] == '.') dot = L; }
+    for (int i = 0; i < L; i++) {
+        char f = lfn[i] < 127 ? (char)lfn[i] : font_ch(lfn[i]); if (!f) f = '?'; if (i < 63) cur_old[n++] = f;
+        if (lfn[i] >= 127 && (f == '?' || f == '/' || f == '"' || f == '<' || f == '>')) { cut = 1; f = '_'; }
+        if (i < 63) o[i] = f;
+    }
+    cur_old[n] = 0; if (L <= 63 && !cut) return L;
+    char tail[16]; int t = 0; h ^= h >> 16; tail[t++] = '~'; for (int i = 12; i >= 0; i -= 4) tail[t++] = "0123456789ABCDEF"[h >> i & 15];
+    if (dot > 0 && L - dot <= 9) for (int i = dot; i < L; i++) { char f = lfn[i] < 127 ? (char)lfn[i] : font_ch(lfn[i]); tail[t++] = !f || (lfn[i] >= 127 && (f == '?' || f == '/' || f == '"' || f == '<' || f == '>')) ? '_' : f; }
+    else dot = L;
+    n = dot < 63 - t ? dot : 63 - t; for (int i = 0; i < t; i++) o[n++] = tail[i];
+    return n;
+}
 static int walk_dir(u32 clus, EntFn fn, void *ctx) {
     Slots lfs; lfs.n = 0;
     u16 lfn[260]; int lfn_ok = 0; u8 lfn_sum = 0;
-    u32 c = clus, idx = 0;
+    u32 c = clus;
     if (!clus && fat32) c = root_clus;
-    for (;;) {
+    for (int guard = 0; guard < 8192; guard++) {           /* (a damaged card can have a folder that goes round in a circle) */
         u32 lba, nsec;
         if (!clus && !fat32) { lba = root_lba; nsec = root_secs; }
         else { if (eoc(c)) return 1; lba = clus_lba(c); nsec = spc; }
@@ -162,8 +182,9 @@ static int walk_dir(u32 clus, EntFn fn, void *ctx) {
                 u8 sum = 0; for (int i = 0; i < 11; i++) sum = (u8)(((sum & 1) << 7) + (sum >> 1) + d[i]);
                 int has_lfn = lfn_ok && sum == lfn_sum;
                 if (has_lfn) {
-                    for (int i = 0; i < 260 && lfn[i] && lfn[i] != 0xFFFF && n < 63; i++) { char f = lfn[i] < 127 ? (char)lfn[i] : font_ch(lfn[i]); e.name[n++] = f ? f : '?'; }
+                    n = short_lfn(lfn, e.name);
                 } else {
+                    cur_old[0] = 0;
                     /* byte 12 case flags (bit 3: lowercase name, bit 4: lowercase extension) */
                     int lb = d[12] & 0x08, le = d[12] & 0x10;
                     for (int i = 0; i < 8 && d[i] != ' '; i++) { char ch = (char)(i == 0 && d[0] == 0x05 ? 0xE5 : d[i]); e.name[n++] = (lb && ch >= 'A' && ch <= 'Z') ? ch + 32 : ch; }
@@ -179,12 +200,12 @@ static int walk_dir(u32 clus, EntFn fn, void *ctx) {
                 u32 save = sec_lba;
                 if (!fn(&e, ctx)) return 1;
                 if (!load(save)) return 0;                 /* callback may have moved the cache */
-                idx++;
             }
         }
         if (!clus && !fat32) return 1;
         c = next_cluster(c);
     }
+    return 1;
 }
 
 static int ieq(const char *a, const char *b, int bn) {
@@ -200,7 +221,9 @@ static int ieq(const char *a, const char *b, int bn) {
 typedef struct { const char *name; int len; FatEnt found; int hit, hidden; Slots at; } FindCtx;
 static int find_cb(const FatEnt *e, void *v) {
     FindCtx *f = v;
-    if (((e->attr & 2) != 0) == f->hidden && ieq(e->name, f->name, f->len)) { f->found = *e; f->hit = 1; f->at = cur_slots; return 0; }
+    if (((e->attr & 2) != 0) != f->hidden) return 1;
+    if (ieq(e->name, f->name, f->len)) { f->found = *e; f->hit = 1; f->at = cur_slots; return 0; }
+    if (!f->hit && cur_old[0] && ieq(cur_old, f->name, f->len)) { f->found = *e; f->hit = 2; f->at = cur_slots; }   /* (unless another has that very name) */
     return 1;
 }
 /* Resolve "/A/B/C" -> entry. The root is a synthetic directory with cluster 0. Hidden entries
@@ -231,17 +254,18 @@ int fat_list(const char *path, FatEnt *out, int max) {
     FatEnt d; if (!resolve(path, &d) || !d.dir) return -1;
     ListCtx l; l.out = out; l.max = max; l.n = 0;
     if (!walk_dir(d.cluster, list_cb, &l)) return -1;
-    /* folders first, then case-insensitive name order (insertion sort; lists are small) */
-    for (int i = 1; i < l.n; i++) {
-        FatEnt t = out[i]; int j = i - 1;
+    /* folders first, then case-insensitive name order (Shell sort: a camera folder can have a thousand pictures) */
+    for (int gap = l.n > 700 ? 701 : l.n > 130 ? 132 : l.n > 20 ? 23 : 1; gap; gap = gap == 701 ? 132 : gap == 132 ? 23 : gap == 23 ? 4 : gap == 4 ? 1 : 0)
+    for (int i = gap; i < l.n; i++) {
+        FatEnt t = out[i]; int j = i - gap;
         while (j >= 0) {
             int less;
             if (t.dir != out[j].dir) less = t.dir;
             else { const char *a = t.name, *b = out[j].name; while (*a && (*a | 32) == (*b | 32)) a++, b++; less = (*a | 32) < (*b | 32); }
             if (!less) break;
-            out[j + 1] = out[j]; j--;
+            out[j + gap] = out[j]; j -= gap;
         }
-        out[j + 1] = t;
+        out[j + gap] = t;
     }
     return l.n;
 }
@@ -377,7 +401,7 @@ static u32 free_chain(u32 c) {
 static u32 erased; static int erase_depth;
 static int erase_cb(const FatEnt *e, void *v) {
     (void)v;
-    if (e->dir) { if (erase_depth < 24) { erase_depth++; walk_dir(e->cluster, erase_cb, 0); erase_depth--; } }
+    if (e->dir && e->cluster) { if (erase_depth < 24) { erase_depth++; walk_dir(e->cluster, erase_cb, 0); erase_depth--; } }
     if (e->cluster) erased += free_chain(e->cluster);
     return 1;
 }

@@ -118,7 +118,7 @@ static double num_plain(const char **p) {                    /* a number, with i
     const char *s = *p; while (ws(*s) || *s == ',' || *s == '/') s++;
     int neg = 0; if (*s == '-' || *s == '+') neg = *s++ == '-';
     double v = 0, m = 0.1; while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0'); if (*s == '.') { s++; while (*s >= '0' && *s <= '9') { v += (*s++ - '0') * m; m *= 0.1; } }
-    if (*s == 'e' && (s[1] == '-' || (s[1] >= '0' && s[1] <= '9'))) { s++; int en = 0, x = 0; if (*s == '-') { en = 1; s++; } while (*s >= '0' && *s <= '9') x = x * 10 + (*s++ - '0'); while (x-- > 0 && x < 40) v = en ? v / 10 : v * 10; }
+    if (*s == 'e' && (s[1] == '-' || (s[1] >= '0' && s[1] <= '9'))) { s++; int en = 0, x = 0; if (*s == '-') { en = 1; s++; } while (*s >= '0' && *s <= '9') { if (x < 1000) x = x * 10 + (*s - '0'); s++; } while (x-- > 0 && x < 40) v = en ? v / 10 : v * 10; }
     *p = s; return neg ? -v : v;
 }
 static double dsin(double d) {                               /* degrees */
@@ -407,15 +407,17 @@ static int simple(const Tok **pt, int i) {                   /* parts until a co
     }
     *pt = t; return ok;
 }
+/* 1: yes; 0: no; -1: no, and starting further up won't help either (nothing above fits: without this,
+ * a long selector on a deep page tried every combination) */
 static int matches(const Tok *t, int i, int depth) {
     if (!simple(&t, i)) return 0;
     if (!t->k) return 1; if (depth > 24) return 0;
     int k = t->k; t++;
-    if (k == S_CHILD) return elem(dom_n[i].parent) && matches(t, dom_n[i].parent, depth + 1);
-    if (k == S_ADJ) { int p = prev_elem(i); return p >= 0 && matches(t, p, depth + 1); }
-    if (k == S_SIB) { for (int p = prev_elem(i); p >= 0; p = prev_elem(p)) if (matches(t, p, depth + 1)) return 1; return 0; }
-    for (int p = dom_n[i].parent; p >= 0; p = dom_n[p].parent) { if (matches(t, p, depth + 1)) return 1; }
-    return 0;
+    if (k == S_CHILD) return elem(dom_n[i].parent) ? matches(t, dom_n[i].parent, depth + 1) : -1;
+    if (k == S_ADJ) { int p = prev_elem(i); return p >= 0 ? matches(t, p, depth + 1) : 0; }
+    if (k == S_SIB) { for (int p = prev_elem(i); p >= 0; p = prev_elem(p)) { int r = matches(t, p, depth + 1); if (r) return r; } return 0; }
+    for (int p = dom_n[i].parent; p >= 0; p = dom_n[p].parent) { int r = matches(t, p, depth + 1); if (r) return r; }
+    return -1;
 }
 
 /* ---- values: var() put in place ---- */
@@ -446,7 +448,7 @@ static int columns(const char *v) {                          /* how many columns
         while (ws(*v)) v++; if (!*v) break;
         if (*v == '[') { while (*v && *v != ']') v++; if (*v) v++; continue; }
         if (starts(v, "repeat(")) {
-            v += 7; while (ws(*v)) v++; int c = 0; while (*v >= '0' && *v <= '9') c = c * 10 + (*v++ - '0'); int fit = 0; if (starts(v, "auto-fi")) fit = 1; while (*v && *v != ',') v++; if (*v) v++; while (ws(*v)) v++;
+            v += 7; while (ws(*v)) v++; int c = 0; while (*v >= '0' && *v <= '9') { if (c < 1000) c = c * 10 + (*v - '0'); v++; } int fit = 0; if (starts(v, "auto-fi")) fit = 1; while (*v && *v != ',') v++; if (*v) v++; while (ws(*v)) v++;
             char in[120]; int k = 0, d = 1; while (*v && d) { if (*v == '(') d++; else if (*v == ')' && !--d) break; if (k < 119) in[k++] = *v; v++; } in[k] = 0; if (*v) v++;
             if (fit) { const char *m = in; if (starts(m, "minmax(")) m += 7; int px = 0; if (!length(m, vw, &px) || px < 40) px = 200; c = vw / px; if (c < 1) c = 1; n += c; }
             else { int q = columns(in); n += c * (q ? q : 1); }
@@ -558,7 +560,7 @@ void css_compute(void) {
         for (int b = -3; b < e->ncls; b++) {
             u32 key = b == -3 ? 0 : b == -2 ? e->name : b == -1 ? e->id : dom_cls[e->cls + (u32)b]; if (b > -3 && !key) continue;
             u32 bk = b == -3 ? 0 : key % (BUCKETS - 1) + 1; int dup = 0; for (int q = -2; q < b; q++) { u32 k2 = q == -2 ? e->name : q == -1 ? e->id : dom_cls[e->cls + (u32)q]; if (k2 && b > -3 && k2 % (BUCKETS - 1) + 1 == bk) dup = 1; } if (dup) continue;
-            for (s32 r = bucket[bk]; r >= 0; r = rule[r].next) if (nh < 400 && matches(tok + rule[r].tok, i, 0)) { int k = nh++; while (k && (hit[k - 1].key > rule[r].spec || (hit[k - 1].key == rule[r].spec && hit[k - 1].ord > rule[r].order))) { hit[k] = hit[k - 1]; k--; } hit[k].key = rule[r].spec; hit[k].ord = rule[r].order; hit[k].r = r; }
+            for (s32 r = bucket[bk]; r >= 0; r = rule[r].next) if (nh < 400 && matches(tok + rule[r].tok, i, 0) > 0) { int k = nh++; while (k && (hit[k - 1].key > rule[r].spec || (hit[k - 1].key == rule[r].spec && hit[k - 1].ord > rule[r].order))) { hit[k] = hit[k - 1]; k--; } hit[k].key = rule[r].spec; hit[k].ord = rule[r].order; hit[k].r = r; }
         }
         u32 id0 = ndecl, idn = 0, a, b;
         if (dom_attr_at(e, "style", &a, &b) && b > a) { S = (const char *)dom_src; N = b; idn = read_decls(a, b); }

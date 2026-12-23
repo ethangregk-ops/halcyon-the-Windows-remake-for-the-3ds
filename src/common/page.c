@@ -64,7 +64,7 @@ static void put_char(Box *b, u32 off, int w) {
     if (S.big && b->line_h < 20) b->line_h = 20;
 }
 static int num_until(u32 *i, char stop) {
-    int v = 0; while (*i < TL && T[*i] != stop && T[*i] != ',') { if (T[*i] >= '0' && T[*i] <= '9') v = v * 10 + (T[*i] - '0'); (*i)++; }
+    int v = 0; while (*i < TL && T[*i] != stop && T[*i] != ',') { if (T[*i] >= '0' && T[*i] <= '9' && v < 100000) v = v * 10 + (T[*i] - '0'); (*i)++; }
     return v;
 }
 /* a picture mark "\x07n,w,h,a,f\x07alt\x08": its box size */
@@ -177,7 +177,7 @@ static u32 flow(u32 i, Box *b) {
         if (c == '\x04') { if (S.bold) S.bold--; i++; continue; }
         if (c == '\x05') {                                  /* link: its number is ahead, after \x06 */
             u32 k = i + 1; while (k < TL && T[k] != '\x06' && T[k] != '\x05' && T[k] != '\x13') k++;
-            int n = 0; if (k < TL && T[k] == '\x06') { k++; while (k < TL && T[k] != '\x06') { if (T[k] >= '0' && T[k] <= '9') n = n * 10 + (T[k] - '0'); k++; } }
+            int n = 0; if (k < TL && T[k] == '\x06') { k++; while (k < TL && T[k] != '\x06') { if (T[k] >= '0' && T[k] <= '9' && n < 100000) n = n * 10 + (T[k] - '0'); k++; } }
             S.link = n; S.link_depth = S.ncol; i++; continue;
         }
         if (c == '\x06') { i++; while (i < TL && T[i] != '\x06') i++; i++; S.link = 0; continue; }
@@ -286,7 +286,7 @@ static u32 attrs(u32 i, int *w, int *pct, int *b, int *p, int *s, u32 *c, int *h
     while (i < TL && T[i] != '\x1f') {
         char k = T[i]; i++; if (i < TL && T[i] == '=') i++;
         u32 st = i; while (i < TL && T[i] != ';' && T[i] != '\x1f') i++;
-        int num = 0; for (u32 q = st; q < i && T[q] >= '0' && T[q] <= '9'; q++) num = num * 10 + (T[q] - '0');
+        int num = 0; for (u32 q = st; q < i && T[q] >= '0' && T[q] <= '9' && num < 10000; q++) num = num * 10 + (T[q] - '0');
         int is_pct = i > st && T[i - 1] == '%';
         if (k == 'w' && w) { *w = is_pct ? 0 : num; if (pct) *pct = is_pct ? num : 0; }
         else if (k == 'b' && b) *b = num; else if (k == 'p' && p) *p = num; else if (k == 's' && s) *s = num;

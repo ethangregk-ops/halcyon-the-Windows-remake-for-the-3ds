@@ -215,7 +215,12 @@ void itoa_(int v, char *o) {
     while (n) *o++ = t[--n];
     *o = 0;
 }
-void cat_(char *d, const char *s) { while (*d) d++; while ((*d++ = *s++)); }
+void cat_n(char *d, __SIZE_TYPE__ room, const char *s) {      /* room: the whole buffer's size, or the largest number when it isn't known */
+    while (room && *d) { d++; room--; }
+    if (!room) return;
+    while (*s && room > 1) { *d++ = *s++; room--; }
+    *d = 0;
+}
 void gfx_icon_scaled(int x, int y, const char *const *art, int s) {
     if (s < 1) { gfx_icon(x, y, art); return; }
     for (int j = 0; j < 16; j++)

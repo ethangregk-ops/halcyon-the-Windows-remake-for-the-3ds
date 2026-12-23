@@ -16,7 +16,7 @@
 #include "music.h"
 
 const char *ui_front_name(void); int apps_sd(void); void fat_now(u16 *fd, u16 *ft); const char *apps_cfg_dir(void); void theme_colors_read(const char *p, u16 *mask, u16 *col);
-#define MU_MAX 300
+#define MU_MAX 1000
 #define RING 65536u                                   /* sound ring, frames */
 #define LEAD 22050u                                   /* keep about half a second ahead */
 typedef struct { char path[160]; } Track;
@@ -55,9 +55,9 @@ static void name_of(const char *p, char *o, int max) {       /* "/Music/Song.mp3
     for (int j = k - 1; j > 0; j--) if (o[j] == '.') { o[j] = 0; break; }
 }
 static void scan_dir(const char *dir, int depth) {
-    static FatEnt ents[3][96];
+    static FatEnt ents[3][600];
     if (depth > 2) return;
-    int n = fat_list(dir, ents[depth], 96);
+    int n = fat_list(dir, ents[depth], 600);
     for (int i = 0; i < n && ntr < MU_MAX; i++) {
         FatEnt *e = &ents[depth][i];
         char p[160] = ""; if (strlen_(dir) + strlen_(e->name) + 2 >= 160) continue;
@@ -75,13 +75,14 @@ static int sd_ok(void) {
 
 /* ---- playlists: M3U files ---- */
 static void find_lists(void) {
-    npl = 0; static FatEnt e[64]; static const char *const dirs[2] = { "/Playlists", "/Music" };
-    for (int d = 0; d < 2; d++) { int n = fat_list(dirs[d], e, 64); for (int i = 0; i < n && npl < NPL; i++) if (!e[i].dir && (ext(e[i].name, "M3U") || ext(e[i].name, "M3U8"))) { pl_path[npl][0] = 0; cat_(pl_path[npl], dirs[d]); cat_(pl_path[npl], "/"); cat_(pl_path[npl], e[i].name); npl++; } }
+    npl = 0; static FatEnt e[600]; static const char *const dirs[2] = { "/Playlists", "/Music" };
+    for (int d = 0; d < 2; d++) { int n = fat_list(dirs[d], e, 600); for (int i = 0; i < n && npl < NPL; i++) if (!e[i].dir && (ext(e[i].name, "M3U") || ext(e[i].name, "M3U8"))) { pl_path[npl][0] = 0; cat_(pl_path[npl], dirs[d]); cat_(pl_path[npl], "/"); cat_(pl_path[npl], e[i].name); npl++; } }
 }
-static char *pl_text(u32 *n) { static char t[MU_MAX * 170]; (void)n; return t; }
+static char *pl_text(void) { u32 hs; return (char *)plat_heap(&hs) + (26u << 20); }      /* only while a list is read or written */
+static int list_read;                                         /* 0: the playlist could not be read */
 static void read_list(const char *path) {
-    u32 got = 0; char *t = pl_text(0); if (!fat_read(path, t, MU_MAX * 170 - 1, &got)) return;
-    t[got] = 0; if (got >= 3 && !mem_cmp(t, "\xEF\xBB\xBF", 3)) { memmove(t, t + 3, got - 2); got -= 3; } got = text_to_font(t, got); t[got] = 0;
+    u32 got = 0; char *t = pl_text(); list_read = 0; if (!fat_read(path, t, MU_MAX * 170 - 1, &got)) return;
+    list_read = 1; t[got] = 0; if (got >= 3 && !mem_cmp(t, "\xEF\xBB\xBF", 3)) { memmove(t, t + 3, got - 2); got -= 3; } got = text_to_font(t, got); t[got] = 0;
     char dir[100]; copy(dir, path, 100); { int k = strlen_(dir); while (k > 0 && dir[k] != '/') k--; dir[k] = 0; }
     for (char *l = t; *l && ntr < MU_MAX;) {
         char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; char *z = e; while (z > l && (u8)z[-1] <= ' ') *--z = 0;
@@ -96,8 +97,8 @@ static void read_list(const char *path) {
     }
 }
 static int write_list(const char *path) {                    /* the list on show, as UTF-8 */
-    char *t = pl_text(0); u32 k = 0; const char *h = "#EXTM3U\r\n"; while (*h) t[k++] = *h++;
-    for (int i = 0; i < ntr; i++) { for (const char *p = tr[i].path; *p && k < MU_MAX * 170 - 8; p++) k += (u32)font_utf8((u8)*p, t + k); t[k++] = '\r'; t[k++] = '\n'; }
+    char *t = pl_text(); u32 k = 0; const char *h = "#EXTM3U\r\n"; while (*h) t[k++] = *h++;
+    for (int i = 0; i < ntr; i++) { for (const char *p = tr[i].path; *p && k < MU_MAX * 170 - 8; p++) k += (u32)font_utf8((u8)*p, t + k); if (k > MU_MAX * 170 - 12) return 0; t[k++] = '\r'; t[k++] = '\n'; }
     char dir[100]; copy(dir, path, 100); int d = strlen_(dir); while (d > 0 && dir[d] != '/') d--; dir[d] = 0;
     u16 fd, ft; fat_now(&fd, &ft); return fat_save(dir, path + d + 1, t, k, fd, ft);
 }
@@ -114,7 +115,7 @@ static void rescan(void) {
 #define NPOS 40
 static struct { char path[160]; u32 ms; } mpos[NPOS]; static int nmpos, mpos_ok;
 static void mpos_load(void) {
-    if (mpos_ok) return; mpos_ok = 1; static char t[NPOS * 180]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "MUSPOS.TXT");
+    if (mpos_ok || !apps_sd_soon()) return; mpos_ok = 1; static char t[NPOS * 180]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "MUSPOS.TXT");
     if (!sd_ok() || !fat_read(p, t, sizeof t - 1, &got)) return; t[got] = 0;
     for (char *l = t; *l && nmpos < NPOS;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; u32 v = 0; char *q = l; while (*q >= '0' && *q <= '9') v = v * 10 + (u32)(*q++ - '0'); if (*q == '|' && q[1]) { copy(mpos[nmpos].path, q + 1, 160); mpos[nmpos++].ms = v; } *e = sv; l = *e ? e + 1 : e; }
 }
@@ -258,10 +259,10 @@ static int open_track(void) {                          /* the header: where the 
         if (rd32(in) != 0x46464952 || rd32(in + 8) != 0x45564157) return 0;
         u32 off = 12; int fmt = 0;
         while (off + 8 <= got) {
-            u32 id = rd32(in + off), sz = rd32(in + off + 4);
+            u32 id = rd32(in + off), sz = rd32(in + off + 4); if (sz > 0x7FFFFFFFu - off && id != 0x61746164) break;      /* damaged */
             if (id == 0x20746d66) { u16 tag = rd16(in + off + 8); wav_ch = rd16(in + off + 10); hz = (int)rd32(in + off + 12); wav_align = rd16(in + off + 20); wav_bits = rd16(in + off + 22);
                 if (tag == 0xFFFE && sz >= 26) tag = rd16(in + off + 32);
-                if (tag != 1 || wav_ch < 1 || wav_ch > 2 || (wav_bits != 8 && wav_bits != 16) || wav_align < 1) return 0; fmt = 1; }
+                if (tag != 1 || wav_ch < 1 || wav_ch > 2 || (wav_bits != 8 && wav_bits != 16) || wav_align < wav_ch * wav_bits / 8 || hz < 1000) return 0; fmt = 1; }
             else if (id == 0x61746164 && fmt) { data_start = off + 8; data_end = data_start + sz > fsize || data_start + sz < data_start ? fsize : data_start + sz; break; }
             off += 8 + ((sz + 1) & ~1u);
         }
@@ -431,7 +432,7 @@ static void cfg_save(void) {
 }
 static int num(const char *p, const char **e) { int v = 0, neg = *p == '-'; if (neg) p++; while (*p >= '0' && *p <= '9' && v < 10000) v = v * 10 + *p++ - '0'; if (e) *e = p; return neg ? -v : v; }
 void music_settings(void) {                                 /* at start-up: Radio uses the equalizer and the pictures too */
-    static int done; if (done) return; done = 1; char t[400]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "MEDIA.CFG");
+    static int done; if (done || !apps_sd_soon()) return; done = 1; char t[400]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "MEDIA.CFG");
     if (!sd_ok() || !fat_read(p, t, sizeof t - 1, &got)) return; t[got] = 0;
     for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; if (e > l && e[-1] == '\r') e[-1] = 0;
         if (!mem_cmp(l, "volume=", 7)) { volume = num(l + 7, 0); if (volume < 0 || volume > 100) volume = 80; } else if (!mem_cmp(l, "shuffle=", 8)) shuffle = l[8] == '1'; else if (!mem_cmp(l, "repeat=", 7)) repeat = (num(l + 7, 0) & 3) % 3;
@@ -540,7 +541,7 @@ static void mu_draw(int cx, int cy) {
 }
 static void add_to(int li) {                                /* the chosen song into a playlist */
     if (sel < 0 || sel >= ntr) return; static char song[160]; copy(song, tr[sel].path, 160); int keep_src = source, keep_sel = sel, keep_top = top_row;
-    source = li + 2; rescan(); if (ntr < MU_MAX) copy(tr[ntr++].path, song, 160); int ok = write_list(pl_path[li]); char ln[24]; name_of(pl_path[li], ln, 20);
+    source = li + 2; list_read = 0; rescan(); int ok = list_read && ntr < MU_MAX; if (ok) { copy(tr[ntr++].path, song, 160); ok = write_list(pl_path[li]); }      /* (never over a list that could not be read) */ char ln[24]; name_of(pl_path[li], ln, 20);
     source = keep_src; rescan(); sel = keep_sel < ntr ? keep_sel : -1; top_row = keep_top; msg[0] = 0; cat_(msg, ok ? "Added to " : "Not saved: "); cat_(msg, ok ? ln : fat_write_error()); sound_play(ok ? SND_DING : SND_ERROR);
 }
 static void new_list(int ok) {

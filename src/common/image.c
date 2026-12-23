@@ -12,8 +12,8 @@ const char *image_error(void) { return ierr; }
 static u8 *heap; static u32 heap_size, heap_used;
 u32 image_heap_cap;
 static void *halloc(u32 n) {
+    if (n > heap_size - heap_used || heap_size - heap_used - n < 16) return 0;
     n = (n + 15) & ~15u;
-    if (heap_used + n > heap_size) return 0;
     void *p = heap + heap_used; heap_used += n; memset(p, 0, n); return p;
 }
 
@@ -153,7 +153,7 @@ static int png(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *info
 static int gif(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *info) {
     if (n < 13) FAIL("bad GIF");
     u32 W = d[6] | d[7] << 8, H = d[8] | d[9] << 8; u8 flags = d[10];
-    if (!W || !H) FAIL("bad GIF size");
+    if (!W || !H || W > 16384 || H > 16384) FAIL("bad GIF size");
     u8 gct[768], lct[768]; int gn = 0; u32 p = 13; int trans = -1;
     if (flags & 0x80) { gn = 2 << (flags & 7); if (p + (u32)gn * 3 > n) FAIL("bad GIF"); memcpy(gct, d + p, (u32)gn * 3); p += (u32)gn * 3; }
     u8 *canvas = halloc(W * H * 3); if (!canvas) FAIL("picture too large");
@@ -369,8 +369,8 @@ static int jdecode(const JHuff *h) {
 static void jreset_bits(void) { J.bits = 0; J.nb = 0; J.marker = 0; }
 
 static void jblock_baseline(s16 *b, JComp *c) {
-    int s = jdecode(&J.dc[c->td]); int diff = s ? jextend(jget(s), s) : 0;
-    c->pred += diff; b[0] = (s16)c->pred;
+    int s = jdecode(&J.dc[c->td]) & 15; int diff = s ? jextend(jget(s), s) : 0;
+    c->pred = (s16)(c->pred + diff); b[0] = (s16)c->pred;
     for (int k = 1; k < 64;) {
         int rs = jdecode(&J.ac[c->ta]), r = rs >> 4; s = rs & 15;
         if (s) { k += r; if (k > 63) break; b[ZZ[k]] = (s16)jextend(jget(s), s); k++; }
@@ -380,7 +380,7 @@ static void jblock_baseline(s16 *b, JComp *c) {
 static int Ss, Se, Ah, Al;
 static void jblock_prog(s16 *b, JComp *c) {
     if (Ss == 0) {                                                         /* DC scans */
-        if (!Ah) { int s = jdecode(&J.dc[c->td]); int diff = s ? jextend(jget(s), s) : 0; c->pred += diff; b[0] = (s16)(c->pred * (1 << Al)); }
+        if (!Ah) { int s = jdecode(&J.dc[c->td]) & 15; int diff = s ? jextend(jget(s), s) : 0; c->pred = (s16)(c->pred + diff); b[0] = (s16)(c->pred * (1 << Al)); }
         else if (jbit()) b[0] |= (s16)(1 << Al);
         return;
     }
@@ -427,7 +427,7 @@ static int jscan(void) {
     for (int i = 0; i < ns; i++) {
         sc[i] = 0; for (int k = 0; k < J.nc; k++) if (J.c[k].id == s[1 + 2 * i]) sc[i] = &J.c[k];
         if (!sc[i]) FAIL("bad JPEG scan");
-        sc[i]->td = s[2 + 2 * i] >> 4; sc[i]->ta = s[2 + 2 * i] & 15;
+        sc[i]->td = s[2 + 2 * i] >> 4 & 3; sc[i]->ta = s[2 + 2 * i] & 3;
     }
     Ss = s[1 + 2 * ns]; Se = s[2 + 2 * ns]; Ah = s[3 + 2 * ns] >> 4; Al = s[3 + 2 * ns] & 15;
     if (!J.progressive) { Ss = 0; Se = 63; Ah = Al = 0; }
@@ -476,7 +476,7 @@ static const s16 COS[8][8] = {   /* 4096 * cos((2x+1)u*pi/16), row 0: 4096/sqrt(
 static void idct(const s16 *in, const u16 *q, u8 *out, int stride) {
     int t[64];
     for (int x = 0; x < 8; x++) {                                          /* columns (u = vertical frequency) */
-        int f[8], nz = 0; for (int v = 0; v < 8; v++) { f[v] = in[v * 8 + x] * q[v * 8 + x]; nz |= v && f[v]; }
+        int f[8], nz = 0; for (int v = 0; v < 8; v++) { f[v] = (s16)(in[v * 8 + x] * q[v * 8 + x]); nz |= v && f[v]; }
         if (!nz) { for (int y = 0; y < 8; y++) t[y * 8 + x] = (f[0] * COS[0][0]) >> 2; continue; }
         for (int y = 0; y < 8; y++) { int s = f[0] * COS[0][0]; for (int v = 1; v < 8; v++) s += f[v] * COS[v][y]; t[y * 8 + x] = s >> 2; }
     }
@@ -504,7 +504,7 @@ static int jpeg(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *inf
         if (len < 2 || J.p + len > n) FAIL("damaged JPEG");
         if (m == 0xDB) {
             for (u32 k = 0; k + 1 < len - 2;) {
-                int pq = s[k] >> 4, tq = s[k] & 3; k++;
+                int pq = s[k] >> 4, tq = s[k] & 3; k++; if (k + (pq ? 128 : 64) > len - 2) FAIL("damaged JPEG");
                 for (int i = 0; i < 64; i++) { J.q[tq][ZZ[i]] = pq ? (u16)(s[k + 2 * i] << 8 | s[k + 2 * i + 1]) : s[k + i]; }
                 k += pq ? 128 : 64;
             }
@@ -515,7 +515,7 @@ static int jpeg(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *inf
                 jbuild(tc ? &J.ac[th] : &J.dc[th], cnt, s + k + 17); k += 17 + (u32)tot;
             }
         } else if (m == 0xC0 || m == 0xC1 || m == 0xC2) {
-            J.progressive = m == 0xC2;
+            J.progressive = m == 0xC2; if (len < 8 || len < 8 + 3 * (u32)s[5]) FAIL("damaged JPEG");
             if (s[0] != 8) FAIL("12-bit JPEG not supported");
             J.H = s[1] << 8 | s[2]; J.W = s[3] << 8 | s[4]; J.nc = s[5];
             if (!J.W || !J.H || (J.nc != 1 && J.nc != 3 && J.nc != 4)) FAIL("unsupported JPEG");
@@ -526,12 +526,13 @@ static int jpeg(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *inf
             J.mcux = (J.W + 8 * J.hmax - 1) / (8 * J.hmax); J.mcuy = (J.H + 8 * J.vmax - 1) / (8 * J.vmax);
             for (int i = 0; i < J.nc; i++) {
                 J.c[i].bw = J.mcux * J.c[i].h; J.c[i].bh = J.mcuy * J.c[i].v;
+                if ((long long)J.c[i].bw * J.c[i].bh * 128 > (long long)heap_size) FAIL("picture too large");
                 J.c[i].coef = halloc((u32)J.c[i].bw * J.c[i].bh * 128);
                 if (!J.c[i].coef) FAIL("picture too large");
             }
             frame = 1;
         } else if (m >= 0xC3 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) FAIL("unsupported JPEG (lossless or arithmetic)");
-        else if (m == 0xDD) J.restart = s[0] << 8 | s[1];
+        else if (m == 0xDD && len >= 4) J.restart = s[0] << 8 | s[1];
         else if (m == 0xEE && len >= 14 && !mem_cmp(s, "Adobe", 5)) { J.adobe = 1; J.transform = s[11]; }
         else if (m == 0xDA) { if (!frame) FAIL("damaged JPEG"); J.p -= 0; if (!jscan()) return 0; continue; }
         J.p += len;

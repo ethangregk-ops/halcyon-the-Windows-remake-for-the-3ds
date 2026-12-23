@@ -882,8 +882,10 @@ int wifi_net_recv(u8 src[6], u16 *type, u8 *buf, u16 max, u16 *n, u32 timeout_ms
         u32 el = plat_ms() - t0; if (el >= timeout_ms) return 0;
         u8 ty; u16 cmd, ln; u8 *d;
         int e = pkt_recv(&ty, &cmd, &d, &ln, timeout_ms - el);
+        static int errs;
         if (e == -2) return 0;
-        if (e) continue;
+        if (e) { if (++errs >= 100) { errs = 0; connected = 0; wmi_ok = 0; return -1; } continue; }      /* the chip has stopped making sense: it must be started again */
+        errs = 0;
         if (ty == PKT_WMI && cmd == WMI_DISCONNECT_EVENT) { connected = 0; return -1; }
         if (ty < 2 || ty > 5 || raw_len < 24) continue;
         const u8 *f = raw_payload;

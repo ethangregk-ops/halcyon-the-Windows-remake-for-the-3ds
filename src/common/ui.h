@@ -3,6 +3,7 @@
 #include "gfx.h"
 #include "platform.h"
 
+int apps_sd_soon(void);                                /* the SD card is there (looked for again every 5 s when it isn't) */
 typedef struct App {
     const char *name;
     const char *const *icon;
@@ -89,12 +90,12 @@ extern char ui_user[24];
 #define LOOK_TEXTS 6
 #define LOOK_LABELS 3
 typedef struct { u8 wall, desk, accent, face, text, label, clock12; char user[24]; char pic[128];
-                 char boot[128], shut[128]; u8 startico; char startlbl[12]; u8 post_off, audio; char icons[160]; u8 sol_draw3, sw_level, pin_mute, saver_wait; char saver[48]; u8 welcome_off;
+                 char boot[128], shut[128]; u8 startico; char startlbl[12]; u8 post_off, audio; char icons[256]; u8 sol_draw3, sw_level, pin_mute, saver_wait; char saver[128]; u8 welcome_off;
                  u16 alarm_hm; u8 alarm_on, alarm_daily, bright, rv_level; u8 world[5]; char alarm_radio[36]; u8 ch_level, wiki_lang; u8 upd_off; u32 upd_day; char upd_new[16]; u8 style; char theme[32]; u16 col_on, col[10]; } UiLook;   /* style: 0 classic, 1 silver, 2 glass; theme: its folder in /halcyon/themes ("" = built in) */   /* updates: alerts off, the day last looked (yyyymmdd), a newer version seen */   /* world: city numbers, Here first */   /* alarm: minutes after midnight; bright: 0..4 */
 /* screen savers (saver.c) */
 int saver_on(void); void saver_begin(void); void saver_end(void); void saver_draw(void); u32 saver_wait_ms(void);
 int saver_count(void); const char *saver_choice_name(int i); int saver_choice_of(const char *saved); void saver_set_choice(int i); const char *saver_wait_name(void); void saver_scan(void);   /* audio: 0 automatic, 1 speakers, 2 headphones */
-#define HALCYON_VER "1.2.0"
+#define HALCYON_VER "1.2.1"
 void post_run(void);                            /* the hardware check before the startup screen */   /* boot/shut: pictures for those screens */
 void ui_draw_boot(int pct);                     /* the startup screen (default or the chosen picture) */
 const u16 *apps_screen(int shutdown, int fresh); /* the chosen startup/shutdown picture, 400x240, or 0 */

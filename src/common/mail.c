@@ -29,13 +29,13 @@ static int cmd(const char *c, const char *arg, char *reply, int rmax) {   /* "+O
 }
 /* a multi-line reply, dots unstuffed, up to max bytes (the rest is read and dropped) */
 static int multi(char *out, u32 max, u32 *len) {
-    static char l[1024]; u32 k = 0;
+    u32 k = 0;                                             /* (a line can be of any length) */
     for (;;) {
-        int n = line(l, sizeof l); if (n < 0) return 0;
-        if (l[0] == '.' && !l[1]) break;
-        const char *s = l[0] == '.' ? l + 1 : l;
-        for (int i = 0; s[i] && k + 2 < max; i++) out[k++] = s[i];
-        if (k + 2 < max) { out[k++] = '\n'; }
+        int c = getc_(); if (c == '.') { c = getc_(); if (c == '\r') { c = getc_(); if (c == '\n') break; } else if (c == '\n') break; }
+        for (; c >= 0 && c != '\n'; c = getc_()) if (c && k + 2 < max) out[k++] = (char)c;
+        if (c < 0) return 0;
+        if (k && out[k - 1] == '\r') k--;
+        if (k + 2 < max) out[k++] = '\n';
     }
     out[k] = 0; *len = k; return 1;
 }
@@ -78,7 +78,7 @@ static int google_token(void) {
     if (tok[0] && (s32)(tok_until - plat_ms()) > 60000) return 1;   /* still good for a minute */
     tok[0] = 0;
     say(1, "Signing in with Google...", 0);
-    static char body[1024]; body[0] = 0;
+    static char body[2048]; body[0] = 0;
     cat_(body, "grant_type=refresh_token&client_id="); urlenc(body, mail_cfg.client_id);
     cat_(body, "&client_secret="); urlenc(body, mail_cfg.client_secret);
     cat_(body, "&refresh_token="); urlenc(body, mail_cfg.refresh);
@@ -89,7 +89,7 @@ static int google_token(void) {
     resp[n] = 0;
     char e[64], v[24];
     if (json_str((char *)resp, "access_token", tok, sizeof tok) && tok[0]) {
-        int secs = 3600; if (json_str((char *)resp, "expires_in", v, sizeof v)) { secs = 0; for (char *p = v; *p >= '0' && *p <= '9'; p++) secs = secs * 10 + (*p - '0'); }
+        int secs = 3600; if (json_str((char *)resp, "expires_in", v, sizeof v)) { secs = 0; for (char *p = v; *p >= '0' && *p <= '9' && secs < 100000; p++) secs = secs * 10 + (*p - '0'); }
         tok_until = plat_ms() + (u32)secs * 1000; return 1;
     }
     json_str((char *)resp, "error", e, sizeof e);
@@ -137,7 +137,7 @@ static int open_(void) {
     if (!lookup(mail_cfg.server, ip)) { lookup_failed("Can't find the server ", mail_cfg.server); return 0; }
     say(1, "Connecting securely...", 0);
     if (!tls_connect(mail_cfg.server, ip, mail_cfg.port ? mail_cfg.port : 995, 0, 0) && (tls_cert_failed() || (say(1, "Trying again...", 0), !tls_connect(mail_cfg.server, ip, mail_cfg.port ? mail_cfg.port : 995, 0, 0)))) { say(0, "Secure connection failed: ", tls_cert_failed() ? tls_cert_note() : tls_error()); return 0; }
-    char r[256];
+    char r[256] = "";
     if (line(r, sizeof r) < 0 || r[0] != '+') { say(0, "The server didn't greet us", 0); tls_close(); return 0; }
     if (MAIL_GOOGLE) {
         /* "recent:you@gmail.com" asks Gmail for the last 30 days even if read before; if Gmail won't take it with a token, plain */
@@ -178,7 +178,7 @@ static void decode_words(const char *in, char *out, int max) {   /* =?charset?B?
             if (in[q1] == '?' && in[q1 + 1] && in[q1 + 2] == '?') {
                 char enc = (char)(in[q1 + 1] | 32); int st = q1 + 3, e = st; while (in[e] && !(in[e] == '?' && in[e + 1] == '=')) e++;
                 char cs[24]; int cn = 0; for (int c = i + 2; c < q1 && cn < 23; c++) cs[cn++] = in[c]; cs[cn] = 0;
-                if (in[e]) { char tmp[256]; u32 n = enc == 'b' ? unb64(in + st, (u32)(e - st), tmp) : unqp(in + st, (u32)(e - st), tmp, 1);
+                if (in[e]) { char tmp[400]; u32 n = enc == 'b' ? unb64(in + st, (u32)(e - st), tmp) : unqp(in + st, (u32)(e - st), tmp, 1);
                     if (!is_utf8(cs)) latin1(tmp, n);
                     for (u32 j = 0; j < n && k < max - 1; j++) out[k++] = tmp[j];
                     i = e + 2; while (in[i] == ' ' && in[i + 1] == '=' && in[i + 2] == '?') i++;   /* spaces between encoded words vanish */
@@ -238,10 +238,15 @@ int mail_check(void (*log)(int, const char *)) {
     return 1;
 }
 /* the readable text of a message: a few headers, then the text */
+static int ieq(const char *a, const char *b, int n);
 static u32 strip_html(char *s, u32 n) {
     u32 k = 0; int tag = 0;
     for (u32 i = 0; i < n; i++) {
-        if (s[i] == '<') { tag = 1; if (i + 3 < n && (s[i + 1] | 32) == 'b' && (s[i + 2] | 32) == 'r') s[k++] = '\n'; if (i + 2 < n && (s[i + 1] | 32) == 'p') s[k++] = '\n'; continue; }
+        if (s[i] == '<') {
+            int skip = n - i > 8 ? !mem_cmp(s + i, "<!--", 4) ? 1 : ieq(s + i, "<style", 6) ? 2 : ieq(s + i, "<script", 7) ? 3 : ieq(s + i, "<title", 6) ? 4 : 0 : 0;      /* what isn't for reading */
+            if (skip) { const char *const end[5] = { 0, "-->", "</style", "</script", "</title" }; int L = strlen_(end[skip]); u32 j = i + 4; while (j + (u32)L <= n && !ieq(s + j, end[skip], L)) j++; if (j + (u32)L <= n) { i = j + (skip == 1 ? 2 : (u32)L - 1); if (skip > 1) tag = 1; continue; } }
+            if (n - i > 6 && (ieq(s + i, "</div", 5) || ieq(s + i, "</tr", 4) || ieq(s + i, "<li", 3) || ieq(s + i, "</h", 3)) && k && s[k - 1] != '\n') s[k++] = '\n';
+            tag = 1; if (i + 3 < n && (s[i + 1] | 32) == 'b' && (s[i + 2] | 32) == 'r') s[k++] = '\n'; if (i + 2 < n && (s[i + 1] | 32) == 'p') s[k++] = '\n'; continue; }
         if (s[i] == '>') { tag = 0; continue; }
         if (tag) continue;
         if (s[i] == '&') {                                    /* &eacute; &#233; &#xE9; -> UTF-8, never longer */
@@ -258,12 +263,12 @@ static u32 strip_html(char *s, u32 n) {
 }
 static int ieq(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) { char x = a[i], y = b[i]; if (x >= 'A' && x <= 'Z') x += 32; if (y >= 'A' && y <= 'Z') y += 32; if (x != y) return 0; } return 1; }
 /* find the body to show: the text/plain part (else text/html) of a multipart message */
-static u32 body_text(char *msg, u32 n, char *out, u32 max) {
+static u32 body_text(char *msg, u32 n, char *out, u32 max, int depth) {
     u32 hb = 0; while (hb + 1 < n && !(msg[hb] == '\n' && msg[hb + 1] == '\n')) hb++;
     char ct[200], cte[60]; header(msg, hb, "Content-Type", ct, sizeof ct); header(msg, hb, "Content-Transfer-Encoding", cte, sizeof cte);
     const char *body = msg + hb + 2; u32 bn = hb + 2 < n ? n - hb - 2 : 0;
     char *bd = 0; for (char *p = ct; *p; p++) if (ieq(p, "boundary=", 9)) { bd = p + 9; break; }
-    if (bd && ieq(ct, "multipart/", 10)) {
+    if (bd && ieq(ct, "multipart/", 10) && depth < 8) {
         char b[100] = "--"; int k = 2; if (*bd == '"') bd++; while (*bd && *bd != '"' && *bd != ';' && k < 98) b[k++] = *bd++; b[k] = 0;
         int best = -1; u32 bs = 0, be = 0; int bl = k;
         for (u32 i = 0; i + (u32)bl < bn; i++) {                 /* each part: its headers say what it is */
@@ -279,7 +284,7 @@ static u32 body_text(char *msg, u32 n, char *out, u32 max) {
                 i = pe - 1;
             }
         }
-        if (best > 0) return body_text((char *)body + bs, be - bs, out, max);   /* the part, decoded the same way */
+        if (best > 0) return body_text((char *)body + bs, be - bs, out, max, depth + 1);   /* the part, decoded the same way */
     }
     u32 k;
     if (ieq(cte, "base64", 6)) k = unb64(body, bn, out); else if (ieq(cte, "quoted-printable", 16)) k = unqp(body, bn, out, 0);
@@ -308,7 +313,7 @@ int mail_read(int num, char *out, u32 max, u32 *len, void (*log)(int, const char
     header(raw, hb, "Subject", v, sizeof v); cat_(out, "Subject: "); cat_(out, v); cat_(out, "\n\n");
     u32 k = (u32)strlen_(out);
     char *bodyout = (char *)h + (19u << 20) + (512u << 10);
-    u32 bn = body_text(raw, n, bodyout, 3u << 20);
+    u32 bn = body_text(raw, n, bodyout, 3u << 20, 0);
     for (u32 i = 0; i < bn && k + 1 < max; i++) if (bodyout[i] != '\r') out[k++] = bodyout[i];
     out[k] = 0;
     if (mail_msg.natt) {                                  /* the attachments: tap [n] to open */
@@ -389,6 +394,8 @@ static void walk_parts(const char *base, const char *msg, u32 n, int depth) {
     MailAtt *a = &mail_msg.att[mail_msg.natt++];
     int k = 0; for (const char *c = name; *c && k < 63; c++) { char ch = *c; if (ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|' || (u8)ch < 32) ch = '_'; a->name[k++] = ch; }
     a->name[k] = 0;
+    { int L = strlen_(name), dot = -1; for (int i = 0; i < L; i++) if (name[i] == '.') dot = i;      /* a long name keeps its ending: it says what opens it */
+      if (L > 63 && dot > 0 && L - dot < 10) { for (int i = dot; i < L; i++) if ((name[i] >= '0' && name[i] <= '9') || (name[i] | 32) >= 'a' || name[i] == '.') a->name[63 - (L - i)] = name[i]; } }
     if (!k) { cat_(a->name, "attachment"); char z[4]; itoa_(mail_msg.natt, z); cat_(a->name, z); }
     a->off = (u32)(body - base); a->len = bn; a->enc = ieq(cte, "base64", 6) ? 1 : ieq(cte, "quoted-printable", 16) ? 2 : 0;
     a->size = a->enc == 1 ? bn / 4 * 3 * 76 / 78 : bn;

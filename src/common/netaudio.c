@@ -37,7 +37,7 @@ const char *na_log(void) { return nlog; }
 static void log_add(const char *a, const char *b) {
     for (const char *s = a; s && *s && nlog_n + 2 < sizeof nlog; s++) nlog[nlog_n++] = *s;
     for (const char *s = b; s && *s && nlog_n + 2 < sizeof nlog; s++) nlog[nlog_n++] = *s;
-    nlog[nlog_n++] = '\n'; nlog[nlog_n] = 0;
+    if (nlog_n + 1 < sizeof nlog) nlog[nlog_n++] = '\n'; nlog[nlog_n] = 0;
 }
 static char last_err[80];
 static void na_log_cb(int ok, const char *m) {
@@ -72,7 +72,7 @@ static int open_at(u32 from) {                        /* connect (following redi
         { char t[12]; itoa_(st, t); log_add("  Reply ", t); if (http_ctype[0]) log_add("  Type: ", http_ctype); }
         if (st >= 300 && st < 400 && http_location[0]) {
             http_stream_close();
-            if (http_location[0] == '/') { static char t[1024]; t[0] = 0; cat_(t, sec ? "https://" : "http://"); cat_(t, host); int k = strlen_(t); for (int i = 0; http_location[i] && k < 1023; i++) t[k++] = http_location[i]; t[k] = 0; u[0] = 0; cat_(u, t); }
+            if (http_location[0] == '/') { static char t[1024]; t[0] = 0; cat_(t, sec ? "https:" : "http:"); if (http_location[1] != '/') { cat_(t, "//"); cat_(t, host); if (port != (sec ? 443 : 80)) { char pn[8]; itoa_(port, pn); cat_(t, ":"); cat_(t, pn); } } int k = strlen_(t); for (int i = 0; http_location[i] && k < 1023; i++) t[k++] = http_location[i]; t[k] = 0; u[0] = 0; cat_(u, t); }
             else { int k = 0; for (; http_location[k] && k < 1023; k++) u[k] = http_location[k]; u[k] = 0; }
             log_add("  Moved to ", u);
             continue;
@@ -98,7 +98,7 @@ int na_play(const char *u, const char *t, u32 from_byte) {
     music_yield(); { void video_yield(void); video_yield(); }
     url[0] = 0; int k = 0; for (; u[k] && k < 1023; k++) url[k] = u[k]; url[k] = 0;
     title[0] = 0; k = 0; for (; t[k] && k < 79; k++) title[k] = t[k]; title[k] = 0;
-    why[0] = 0; in_n = in_pos = 0; hz = ch = kbps = 0; underruns = 0; nlog_n = 0; nlog[0] = 0; cur_host[0] = 0; last_err[0] = 0;
+    played_bytes = from_byte; why[0] = 0; in_n = in_pos = 0; hz = ch = kbps = 0; underruns = 0; nlog_n = 0; nlog[0] = 0; cur_host[0] = 0; last_err[0] = 0;
     if (!net_cfg.up) { fail("Not online: join Wi-Fi first"); return 0; }
     state = NA_CONNECTING; ui_draw_now();
     if (!open_at(from_byte)) return 0;
@@ -186,7 +186,7 @@ void na_pause(void) {
         if (live) { na_stop(); state = NA_PAUSED; return; }   /* a station: stop; Play reconnects */
         u32 at = played_bytes; if (ring) { viz_source(0, 0, 0, 0); plat_stream_stop(); ring = 0; } http_stream_close(); state = NA_PAUSED; played_bytes = at; ui_netaudio = 0; ui_dirty();
     } else if (state == NA_PAUSED) {
-        char u[300] = "", t[80] = ""; cat_(u, url); cat_(t, title);
+        static char u[1024]; char t[80] = ""; u[0] = 0; cat_(u, url); cat_(t, title);
         na_play(u, t, live ? 0 : played_bytes);
     }
 }
@@ -194,7 +194,7 @@ void na_skip(int secs) {                              /* podcasts: about secs se
     if (live || !kbps || (state != NA_PLAYING && state != NA_PAUSED && state != NA_BUFFERING)) return;
     s32 at = (s32)played_bytes + secs * kbps * 1000 / 8; if (at < 0) at = 0;
     if (total && (u32)at >= total) at = (s32)total - 1;
-    char u[300] = "", t[80] = ""; cat_(u, url); cat_(t, title);
+    static char u[1024]; char t[80] = ""; u[0] = 0; cat_(u, url); cat_(t, title);
     na_play(u, t, (u32)at);
 }
 u32 na_pos_ms(void) { return kbps ? (u32)((unsigned long long)played_bytes * 8 / (u32)kbps) : 0; }

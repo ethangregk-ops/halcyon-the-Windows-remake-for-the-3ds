@@ -43,10 +43,10 @@ $(B)/hsys.bin.c: system/STARTUP.WAV $(wildcard system/*) $(B)/HALCYON.SYM tools/
 # The system volume (HSYS) is a FIRM section of its own, loaded into FCRAM at HSYS_ADDR
 HSYS_ADDR := 0x21000000
 # js.c works in doubles: also built for the VFP unit (it stays in the FCRAM code: see link.ld)
-$(B)/o11/js.o: src/common/js.c src/common/js.h | $(B)
+$(B)/o11/js.o: src/common/js.c $(wildcard src/common/*.h) | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
-$(B)/o11/css.o: src/common/css.c src/common/dom.h | $(B)
+$(B)/o11/css.o: src/common/css.c $(wildcard src/common/*.h) | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/o11/webjs.o: src/common/webjs.c $(wildcard src/common/*.h) third_party/quickjs/quickjs.h | $(B)
@@ -58,7 +58,7 @@ $(B)/o11/jlibc.o: src/arm11/jlibc.c src/common/bsod.h | $(B)
 $(B)/qjs/%.o: third_party/quickjs/%.c $(wildcard third_party/quickjs/*.h) | $(B)
 	@mkdir -p $(B)/qjs
 	$(CC) $(subst -Wall -Wno-misleading-indentation,,$(subst -fno-builtin,,$(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)))) $(QJS_DEF) '-DPRId64="lld"' '-DPRIu64="llu"' -c -o $@ $<
-$(B)/o11/aac.o: src/common/aac.c src/common/aac.h src/common/aac_tables.h | $(B)
+$(B)/o11/aac.o: src/common/aac.c $(wildcard src/common/*.h) | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/o11/dsp.o: src/common/dsp.c $(wildcard src/common/*.h) | $(B)

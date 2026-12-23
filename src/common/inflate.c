@@ -1,30 +1,41 @@
-/* Halcyon DEFLATE decoder: canonical Huffman tables decoded by code length (small and simple). */
+/* Halcyon DEFLATE decoder: canonical Huffman codes, the short ones looked up in a table. */
 #include "inflate.h"
 
-typedef struct { u16 count[16], sym[288]; } Huff;
-typedef struct { const u8 *in; u32 n, pos; u32 bits, nb; int err; u8 *out; u32 max, len; } St;
+#define TB 9                                       /* codes this short are looked up, the few longer ones are walked */
+typedef struct { u16 count[16], sym[288], look[1 << TB]; } Huff;      /* look: the letter * 16 + its length; 0: a longer code (or none) */
+typedef struct { const u8 *in; u32 n, pos; u32 bits, nb, past; int err; u8 *out; u32 max, len; } St;   /* past: bytes made up after the end */
 
-static int bit(St *s) {
-    if (!s->nb) { if (s->pos >= s->n) { s->err = 1; return 0; } s->bits = s->in[s->pos++]; s->nb = 8; }
-    int b = s->bits & 1; s->bits >>= 1; s->nb--; return b;
+static void fill(St *s) { while (s->nb <= 24) { if (s->pos < s->n) s->bits |= (u32)s->in[s->pos++] << s->nb; else s->past++; s->nb += 8; } }
+static int ended(const St *s) { return s->past && s->nb < s->past * 8; }      /* bits were used that aren't there */
+static u32 getbits(St *s, int k) {
+    if (!k) return 0;
+    if (s->nb < (u32)k) fill(s);
+    u32 v = s->bits & ((1u << k) - 1); s->bits >>= k; s->nb -= (u32)k; if (ended(s)) s->err = 1; return v;
 }
-static u32 getbits(St *s, int k) { u32 v = 0; for (int i = 0; i < k; i++) v |= (u32)bit(s) << i; return v; }
+static int bit(St *s) { return (int)getbits(s, 1); }
 
 static int build(Huff *h, const u8 *len, int n) {
-    u16 off[16]; for (int i = 0; i < 16; i++) h->count[i] = 0;
+    u16 off[16]; u32 next[16], code = 0; for (int i = 0; i < 16; i++) h->count[i] = 0;
     for (int i = 0; i < n; i++) h->count[len[i]]++;
-    h->count[0] = 0; off[1] = 0;
+    h->count[0] = 0; off[1] = 0; next[0] = 0;
     for (int i = 1; i < 15; i++) off[i + 1] = off[i] + h->count[i];
-    for (int i = 0; i < n; i++) if (len[i]) h->sym[off[len[i]]++] = (u16)i;
+    for (int i = 1; i < 16; i++) { code = (code + h->count[i - 1]) << 1; next[i] = code; if (code + h->count[i] > 1u << i) return 0; }      /* more codes than there can be */
+    for (int i = 0; i < 1 << TB; i++) h->look[i] = 0;
+    for (int i = 0; i < n; i++) if (len[i]) {
+        int l = len[i]; h->sym[off[l]++] = (u16)i; u32 c = next[l]++;
+        if (l <= TB) { u32 r = 0; for (int k = 0; k < l; k++) r |= (c >> k & 1) << (l - 1 - k); for (; r < 1u << TB; r += 1u << l) h->look[r] = (u16)(i << 4 | l); }
+    }
     return 1;
 }
 static int decode(St *s, const Huff *h) {
-    int code = 0, first = 0, index = 0;
+    if (s->nb < 15) fill(s);
+    u32 e = h->look[s->bits & ((1u << TB) - 1)];
+    if (e) { u32 l = e & 15; s->bits >>= l; s->nb -= l; if (ended(s)) { s->err = 1; return -1; } return (int)(e >> 4); }
+    int code = 0, first = 0, index = 0; u32 b = s->bits;
     for (int l = 1; l < 16; l++) {
-        code |= bit(s); int c = h->count[l];
-        if (code - c < first) return h->sym[index + (code - first)];
+        code |= (int)(b & 1); b >>= 1; int c = h->count[l];
+        if (code - c < first) { s->bits = b; s->nb -= (u32)l; if (ended(s)) break; return h->sym[index + (code - first)]; }
         index += c; first += c; first <<= 1; code <<= 1;
-        if (s->err) return -1;
     }
     s->err = 1; return -1;
 }
@@ -44,7 +55,8 @@ static int codes(St *s, const Huff *lit, const Huff *dist) {
             int ds = decode(s, dist); if (ds < 0 || ds >= 30) { s->err = 1; return 0; }
             u32 d = DBASE[ds] + getbits(s, DEXT[ds]);
             if (d > s->len) { s->err = 1; return 0; }
-            for (u32 i = 0; i < l; i++, s->len++) if (s->len < s->max) s->out[s->len] = s->len - d < s->max ? s->out[s->len - d] : 0;
+            if (l <= s->max - s->len) { u8 *o = s->out + s->len; const u8 *f = o - d; s->len += l; while (l--) *o++ = *f++; }
+            else for (u32 i = 0; i < l; i++, s->len++) if (s->len < s->max) s->out[s->len] = s->len - d < s->max ? s->out[s->len - d] : 0;
         }
         if (s->err) return 0;
         if (s->len >= s->max) return 2;                          /* output full: stop early */
@@ -58,7 +70,7 @@ int inflate_raw(const u8 *in, u32 n, u8 *out, u32 max, u32 *used) {
         last = bit(&s); int type = (int)getbits(&s, 2);
         if (s.err) return -1;
         if (type == 0) {                                          /* stored */
-            s.nb = 0; if (s.pos + 4 > n) return -1;
+            { u32 whole = s.nb / 8; if (whole < s.past) return -1; s.pos -= whole - s.past; s.nb = 0; s.bits = 0; s.past = 0; } if (s.pos + 4 > n) return -1;
             u32 len = in[s.pos] | in[s.pos + 1] << 8; s.pos += 4;
             if (s.pos + len > n) return -1;
             for (u32 i = 0; i < len; i++, s.len++) if (s.len < max) out[s.len] = in[s.pos + i];
@@ -72,7 +84,7 @@ int inflate_raw(const u8 *in, u32 n, u8 *out, u32 max, u32 *used) {
                 int nl = (int)getbits(&s, 5) + 257, nd = (int)getbits(&s, 5) + 1, nc = (int)getbits(&s, 4) + 4;
                 static const u8 ord[19] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
                 u8 cl[19]; memset(cl, 0, 19); for (int i = 0; i < nc; i++) cl[ord[i]] = (u8)getbits(&s, 3);
-                Huff C; build(&C, cl, 19);
+                static Huff C; if (!build(&C, cl, 19)) return -1;
                 int i = 0;
                 while (i < nl + nd) {
                     int sym = decode(&s, &C); if (sym < 0) return -1;
@@ -85,14 +97,14 @@ int inflate_raw(const u8 *in, u32 n, u8 *out, u32 max, u32 *used) {
                         while (r--) len[i++] = (u8)v;
                     }
                 }
-                build(&L, len, nl); build(&D, len + nl, nd);
+                if (!build(&L, len, nl) || !build(&D, len + nl, nd)) return -1;
             }
             int r = codes(&s, &L, &D); if (!r) return -1;
             if (r == 2) break;
         } else return -1;
         if (s.len >= max) break;
     } while (!last);
-    if (used) *used = s.pos;
+    if (used) { u32 whole = s.nb / 8; *used = s.pos - (whole > s.past ? whole - s.past : 0); }
     return (int)(s.len < max ? s.len : max);
 }
 int zlib_decode(const u8 *in, u32 n, u8 *out, u32 max) {

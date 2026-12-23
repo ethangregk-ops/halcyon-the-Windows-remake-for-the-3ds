@@ -91,16 +91,17 @@ static char c_host[64] = "www.youtube.com", c_name[24] = "VISIONOS", c_num[8] = 
 static const struct { const char *key; char *v; int max; } cfg[] = { { "host", c_host, 64 }, { "client", c_name, 24 }, { "number", c_num, 8 }, { "version", c_ver, 24 }, { "details", c_more, 300 }, { "agent", c_agent, 200 }, { "web_version", c_web, 24 } };
 static int cfg_mine;                                                   /* the card's file has lines of its own for these */
 static void path_of(char *p, const char *f) { p[0] = 0; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, f); }
+static int cfg_ok, subs_ok;                                              /* the card's files have been read (or aren't there): they may be written */
 static void save_file(const char *name, const char *t) { u16 d, m; fat_now(&d, &m); if (apps_sd()) fat_save(apps_cfg_dir(), name, t, (u32)strlen_(t), d, m); }
 static void save_cfg(void) {
     static char t[1600]; char n[8]; t[0] = 0; cat_(t, "# Halcyon YouTube. quality: 144, 240 or 360\nquality="); itoa_(qual, n); cat_(t, n);
     cat_(t, "\n# How the program introduces itself when it asks for a video. If videos stop playing, new values can go here\n# (take away the # in front).\n");
     for (int i = 0; i < 7; i++) { if (!(cfg_mine >> i & 1)) cat_(t, "#"); cat_(t, cfg[i].key); cat_(t, "="); cat_(t, cfg[i].v); cat_(t, "\n"); }
-    save_file("YOUTUBE.CFG", t);
+    if (cfg_ok) save_file("YOUTUBE.CFG", t);
 }
 static void load_cfg(void) {
     static char t[3000]; u32 got = 0; char p[48]; path_of(p, "YOUTUBE.CFG"); qual = plat_model()[0] == 'N' && plat_model()[1] == 'e' ? 240 : 144;
-    if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return;
+    if (!apps_sd()) return; if (!fat_read(p, t, sizeof t - 1, &got)) { FatEnt e; cfg_ok = !fat_stat(p, &e); return; } cfg_ok = 1;
     t[got] = 0;
     for (char *l = t; *l;) {
         char *e = l; while (*e && *e != '\n') e++; char *nx = *e ? e + 1 : e; while (e > l && (e[-1] == '\r' || e[-1] == ' ')) e--; *e = 0;
@@ -115,10 +116,10 @@ static void load_cfg(void) {
 static struct { char id[28], name[44]; } subs[NSUB]; static int nsub;
 static void bar(char *t, const char *s, int max) { int k = strlen_(t); for (int i = 0; s[i] && k < max - 2; i++) t[k++] = s[i] == '|' || s[i] == '\n' ? '/' : s[i]; t[k++] = '|'; t[k] = 0; }
 static void load_subs(void) {
-    static char t[NSUB * 76]; u32 got = 0; char p[48]; path_of(p, "YTSUBS.TXT"); nsub = 0; if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return;
+    static char t[NSUB * 76]; u32 got = 0; char p[48]; path_of(p, "YTSUBS.TXT"); nsub = 0; if (!apps_sd()) return; if (!fat_read(p, t, sizeof t - 1, &got)) { FatEnt e; subs_ok = !fat_stat(p, &e); return; } subs_ok = 1;
     t[got] = 0; for (char *l = t; *l && nsub < NSUB;) { char *e = l; while (*e && *e != '\n') e++; char *nx = *e ? e + 1 : e; *e = 0; char *b = l; while (*b && *b != '|') b++; if (*b && l[0] == 'U') { *b++ = 0; char *c = b; while (*c && *c != '|' && *c != '\r') c++; *c = 0; copy(subs[nsub].id, l, 28); copy(subs[nsub++].name, b, 44); } l = nx; }
 }
-static void save_subs(void) { static char t[NSUB * 76]; t[0] = 0; for (int i = 0; i < nsub; i++) { bar(t, subs[i].id, sizeof t); bar(t, subs[i].name, sizeof t); cat_(t, "\n"); } save_file("YTSUBS.TXT", t); }
+static void save_subs(void) { static char t[NSUB * 76]; t[0] = 0; for (int i = 0; i < nsub; i++) { bar(t, subs[i].id, sizeof t); bar(t, subs[i].name, sizeof t); cat_(t, "\n"); } if (subs_ok) save_file("YTSUBS.TXT", t); }
 static int sub_at(const char *id) { for (int i = 0; i < nsub; i++) if (same(subs[i].id, id)) return i; return -1; }
 static void sub_toggle(const char *id, const char *name) {
     int i = sub_at(id); if (!id[0]) return;
@@ -299,7 +300,7 @@ static int th_find(const char *id) { for (int i = 0; i < NTH; i++) if (th[i].st 
 static void th_get(const char *id) {
     u32 n = 0, bs; u8 *b = plat_big_area(&bs); u16 *px = thpx; char pa[48] = "/vi/"; cat_(pa, id); cat_(pa, "/mqdefault.jpg");
     http_no_cookies = 1; int st = http_get("i.ytimg.com", 443, pa, b, (1u << 20) - 16, &n, 1, 0); http_no_cookies = 0;
-    if (st <= 0) { th_fails++; th_wait = plat_ms() + 4000u * (u32)th_fails; return; }
+    if (st <= 0) { th_fails++; th_wait = plat_ms() + (th_fails > 4 ? 60000u : 4000u * (u32)th_fails); return; }
     int o = 0; for (int i = 0; i < NTH; i++) if (!th[i].st) { o = i; break; } else if (th[i].used < th[o].used) o = i;
     copy(th[o].id, id, 16); th[o].used = ++th_clock; th[o].st = 2; ImageInfo inf; image_set_background(0);
     if (st == 200 && image_decode(b, n, px, 160, 90, &inf) && inf.w > 0 && inf.h > 0) {
@@ -317,7 +318,7 @@ static int rows(const Page *g) { return (Y_H - 12 - list_y(g)) / ROW; }
 static void yt_step(void) {
     ui_idle_quiet = 1;                                    /* (a new thumbnail calls ui_dirty itself) */
     if (cur < 0 || busy || !ui_is_shown(APP_YOUTUBE)) { ui_idle = 0; return; }
-    if (!net_cfg.up || (video_busy_net() && (video_busy() || !video_net_spare())) || th_fails > 4 || (s32)(plat_ms() - th_wait) < 0) return;
+    if (!net_cfg.up || (video_busy_net() && (video_busy() || !video_net_spare())) || (s32)(plat_ms() - th_wait) < 0) return;
     Page *g = &pg[cur]; if (g->kind == P_VIDEO && th_find(g->arg) < 0) { th_get(g->arg); ui_dirty(); return; }
     for (int i = g->top; i < g->n && i <= g->top + rows(g); i++) if (g->it[i].kind == 1 && th_find(g->it[i].id) < 0) { th_get(g->it[i].id); ui_dirty(); return; }
 }
@@ -381,7 +382,7 @@ static void scroll(int d) {
 }
 static void search_done(int ok) { if (ok && query[0]) { ui_draw_now(); go_search(query, -1); } }
 static void home(int cat) { char q[40]; copy(q, cat_q[cat], 40); go_search(q, cat); }
-static void y_open(int arg) { (void)arg; static int once; if (!once) { once = 1; load_cfg(); load_subs(); } idle_on(); th_fails = 0; if (cur < 0 && net_cfg.up && !video_busy_net()) { ui_draw_now(); home(0); } }
+static void y_open(int arg) { (void)arg; static int once; if (once < 2) { int sd = apps_sd_soon(); if (sd || !once) { load_cfg(); load_subs(); } once = sd ? 2 : 1; } idle_on(); th_fails = 0; if (cur < 0 && net_cfg.up && !video_busy_net()) { ui_draw_now(); home(0); } }
 static void y_press(int x, int y, int btn, int dbl) {
     (void)btn; (void)dbl; if (busy) return;
     if (in(x, y, 2, 2, 18, 16)) { hot = 0; if (cur > 0) { cur--; token[0] = 0; token_for = -1; status[0] = 0; } else say("This is the first page"); return; }

@@ -175,6 +175,7 @@ static int search(const Board *p, int depth, int a, int b, int ply) {
     if ((++nodes & 1023) == 0 && t_end && (s32)(plat_ms() - t_end) > 0) stop = 1;
     if (stop) return 0;
     if (p->half >= 100) return 0;
+    if (ply >= 24) return eval(p);                                  /* far enough (each step takes a little of the stack) */
     int chk = in_check(p, p->side); if (chk) depth++;              /* look further when in check */
     if (depth <= 0) return quiesce(p, a, b, 0);
     Move m[256]; int n = gen(p, m, 0); sort_moves(p, m, n, 0); int any = 0;
@@ -248,6 +249,7 @@ static void new_game(void) {
     nh = 0; sel = -1; last_from = last_to = -1; status();
 }
 static void do_move(const Move *m) {
+    if (nh == 300) { for (int i = 1; i < 300; i++) { hist[i - 1] = hist[i]; hmove[i - 1] = hmove[i]; } nh--; }      /* a very long game: forget the first move */
     if (nh < 300) { hist[nh] = B; hmove[nh] = *m; nh++; }
     int cap = (m->flags & 1) != 0;
     make(&B, m); last_from = m->from; last_to = m->to; sel = -1;

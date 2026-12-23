@@ -9,7 +9,7 @@
 
 #define CW_ 250
 #define CH_ 196
-#define NMAX 120
+#define NMAX 400
 typedef struct { u16 y; u8 m, d; char text[60]; } Note;
 static Note notes[NMAX]; static int nn, loaded;
 static int vy, vm, sel_d = 1, hot = -1, sel_note = -1, armed;    /* the month shown, the day picked */
@@ -20,11 +20,11 @@ static const char *cdir(void) { FatEnt e; return fat_stat("/halcyon", &e) && e.d
 static int dim(int y, int m) { static const u8 d[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }; return m == 2 && ((y % 4 == 0 && y % 100) || y % 400 == 0) ? 29 : d[m - 1]; }
 static int wday(int y, int m, int d) { if (m < 3) { m += 12; y--; } return (d + 13 * (m + 1) / 5 + y + y / 4 - y / 100 + y / 400 + 6) % 7; }   /* 0 = Sunday */
 static void load(void) {
-    loaded = 1; nn = 0;
     static char t[NMAX * 72]; u32 got = 0; char p[40];
-    if (!sd_ok()) return;
+    if (!apps_sd_soon()) return;                            /* no card yet: look again later */
+    loaded = 1; nn = 0;
     p[0] = 0; cat_(p, cdir()); if (p[1]) cat_(p, "/"); cat_(p, "CALENDAR.TXT");
-    if (!fat_read(p, t, sizeof t - 1, &got)) return;
+    if (!fat_read(p, t, sizeof t - 1, &got)) { FatEnt e; if (fat_stat(p, &e)) loaded = 0; return; }      /* (there, but unreadable: never saved over) */
     t[got] = 0;
     for (char *l = t; *l && nn < NMAX;) {
         char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; if (e > l && e[-1] == '\r') e[-1] = 0;
@@ -32,7 +32,7 @@ static void load(void) {
         while (*q >= '0' && *q <= '9') y = y * 10 + (*q++ - '0'); if (*q == '-') q++;
         while (*q >= '0' && *q <= '9') m = m * 10 + (*q++ - '0'); if (*q == '-') q++;
         while (*q >= '0' && *q <= '9') d = d * 10 + (*q++ - '0');
-        if (*q == '|' && y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        if (*q == '|' && y > 1900 && y < 10000 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
             Note *n = &notes[nn++]; n->y = (u16)y; n->m = (u8)m; n->d = (u8)d; int k = 0; for (q++; *q && k < 59; q++) n->text[k++] = *q; n->text[k] = 0;
         }
         *e = sv; l = *e ? e + 1 : e;
@@ -45,7 +45,7 @@ static void save(void) {
         cat_(t, "-"); if (notes[i].d < 10) cat_(t, "0"); itoa_(notes[i].d, n); cat_(t, n); cat_(t, "|"); cat_(t, notes[i].text); cat_(t, "\n");
     }
     void fat_now(u16 *, u16 *); u16 fd, ft; fat_now(&fd, &ft);
-    if (sd_ok() && !fat_save(cdir(), "CALENDAR.TXT", t, (u32)strlen_(t), fd, ft)) ui_notify("Calendar not saved (SD card?)", 0, 4000);
+    if (!loaded || !sd_ok() || !fat_save(cdir(), "CALENDAR.TXT", t, (u32)strlen_(t), fd, ft)) ui_notify("Calendar not saved (SD card?)", 0, 4000);
 }
 static int has(int y, int m, int d) { for (int i = 0; i < nn; i++) if (notes[i].y == y && notes[i].m == m && notes[i].d == d) return 1; return 0; }
 /* the notes of the day picked, in order: index into notes[] of the k-th one, or -1 */
@@ -55,14 +55,15 @@ static void today(int *y, int *m, int *d) { RtcTime t; plat_rtc(&t); if (t.ok) {
 void calendar_remind(void) {
     static int last_d = -1; int y, m, d; today(&y, &m, &d);
     if (d == last_d) return;
-    last_d = d; if (!loaded) load();
-    char msg[64] = ""; int c = 0;
-    for (int i = 0; i < nn; i++) if (notes[i].y == y && notes[i].m == m && notes[i].d == d) { if (!c) { cat_(msg, "Today: "); int k = strlen_(msg); for (int j = 0; notes[i].text[j] && k < 42; j++) msg[k++] = notes[i].text[j]; msg[k] = 0; } c++; }
+    if (!loaded) load(); if (!loaded) return;
+    last_d = d;
+    char msg[96] = ""; int c = 0;
+    for (int i = 0; i < nn; i++) if (notes[i].y == y && notes[i].m == m && notes[i].d == d) { if (!c) { cat_(msg, "Today: "); int k = strlen_(msg); for (int j = 0; notes[i].text[j] && k < 80; j++) msg[k++] = notes[i].text[j]; msg[k] = 0; } c++; }
     if (c > 1) { char n[8]; cat_(msg, " (+"); itoa_(c - 1, n); cat_(msg, n); cat_(msg, ")"); }
     if (c) { ui_notify(msg, 1, 15000); sound_play(SND_DING); }
 }
 static void add_done(int ok) {
-    if (!ok || !typing[0] || nn >= NMAX) return;
+    if (!ok || !typing[0]) return; if (nn >= NMAX) { ui_notify("The calendar is full: delete old notes first", 0, 5000); sound_play(SND_ERROR); return; }
     Note *n = &notes[nn++]; n->y = (u16)vy; n->m = (u8)vm; n->d = (u8)sel_d; int k = 0; for (; typing[k] && k < 59; k++) n->text[k] = typing[k]; n->text[k] = 0;
     save(); ui_dirty();
 }
@@ -105,10 +106,11 @@ static void g_fetch(void) {
     const char *tk = mail_google_token(g_log);
     if (!tk) { g_say(g_err[0] ? g_err : "Google sign-in failed", 0); sound_play(SND_ERROR); return; }
     http_auth[0] = 0; cat_(http_auth, "Authorization: Bearer "); cat_(http_auth, tk); cat_(http_auth, "\r\n");
-    static char path[400]; char n[8]; int ny = vm == 12 ? vy + 1 : vy, nm = vm == 12 ? 1 : vm + 1;
+    static char path[400]; char n[8]; int ny = vm == 12 ? vy + 1 : vy, nm = vm == 12 ? 1 : vm + 1, py = vm == 1 ? vy - 1 : vy, pm = vm == 1 ? 12 : vm - 1;
+    /* (a day more at both ends: the times asked for are in UTC, and the month's last evening may be the next one there) */
     path[0] = 0; cat_(path, "/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&fields=items(summary%2Cstart)&timeMin=");
-    itoa_(vy, n); cat_(path, n); cat_(path, vm < 10 ? "-0" : "-"); itoa_(vm, n); cat_(path, n); cat_(path, "-01T00%3A00%3A00Z&timeMax=");
-    itoa_(ny, n); cat_(path, n); cat_(path, nm < 10 ? "-0" : "-"); itoa_(nm, n); cat_(path, n); cat_(path, "-01T00%3A00%3A00Z");
+    itoa_(py, n); cat_(path, n); cat_(path, pm < 10 ? "-0" : "-"); itoa_(pm, n); cat_(path, n); cat_(path, "-"); itoa_(dim(py, pm), n); cat_(path, n); cat_(path, "T00%3A00%3A00Z&timeMax=");
+    itoa_(ny, n); cat_(path, n); cat_(path, nm < 10 ? "-0" : "-"); itoa_(nm, n); cat_(path, n); cat_(path, "-02T00%3A00%3A00Z");
     u32 hs; u8 *b = (u8 *)plat_heap(&hs) + (16u << 20); u32 len = 0;
     ui_notify("Google Calendar: getting this month...", 1, 2000); ui_draw_now();
     int st = http_get("www.googleapis.com", 443, path, b, (2u << 20) - 1, &len, 1, g_log);
@@ -135,7 +137,7 @@ static void g_fetch(void) {
         if (v && *v == '"') { v++; int y = 0, mo = 0, d = 0, hh = -1, mm = 0;
             for (int i = 0; i < 4; i++) y = y * 10 + (v[i] - '0'); mo = (v[5] - '0') * 10 + (v[6] - '0'); d = (v[8] - '0') * 10 + (v[9] - '0');
             if (dt && v[10] == 'T') { hh = (v[11] - '0') * 10 + (v[12] - '0'); mm = (v[14] - '0') * 10 + (v[15] - '0'); }
-            if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) { g->y = (u16)y; g->m = (u8)mo; g->d = (u8)d; g->hm = (s16)(hh < 0 ? -1 : hh * 60 + mm); ng++; } }
+            if (y == vy && mo == vm && d >= 1 && d <= 31) { g->y = (u16)y; g->m = (u8)mo; g->d = (u8)d; g->hm = (s16)(hh < 0 ? -1 : hh * 60 + mm); ng++; } }
         p = z;
     }
     g_y = vy; g_m = vm; g_on = 1;

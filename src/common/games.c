@@ -146,13 +146,14 @@ static void sol_draw(int cx, int cy) {
 static void sol_press(int x, int y, int btn, int dbl) {
     (void)btn;
     if (y >= SH - 14) {
-        if (x < 38) { s_hot = 0; deal(); } else if (x < 76 && nundo) { s_hot = 1; D = undo_st[--nundo]; sel_pile = -1; }
+        if (x < 38) { s_hot = 0; deal(); } else if (x < 76 && nundo) { s_hot = 1; D = undo_st[--nundo]; sel_pile = -1; won = 0; }
         else if (x >= SW - 50) { s_hot = 2; ui_look.sol_draw3 = !ui_look.sol_draw3; void apps_save_look(void); apps_save_look(); deal(); }   /* a new deal with the new rule */
         return;
     }
     if (won) return;
     int idx = -1, p = pile_at(x, y, &idx);
     if (p == 0) {                                      /* the stock: turn a card, or turn the pile over */
+        if (!D.n[0] && !D.n[1]) return;                /* no cards left there */
         push_undo(); sel_pile = -1; s_started = 1;
         if (D.n[0]) { int k = ui_look.sol_draw3 ? 3 : 1; while (k-- && D.n[0]) D.c[1][D.n[1]++] = D.c[0][--D.n[0]] | 0x80; }
         else { while (D.n[1]) D.c[0][D.n[0]++] = D.c[1][--D.n[1]] & 0x7F; D.score = D.score > 100 ? D.score - 100 : 0; }
@@ -330,11 +331,11 @@ static HiScore hi[NHI]; static int hi_loaded, hi_new = -1, hi_typing; static cha
 static int hi_sd(void) { if (fat_mounted()) return 1; SdInfo info; char e[96]; return plat_sd_init(&info) && fat_mount(info.sectors, e, sizeof e); }
 static const char *hi_dir(void) { FatEnt e; return fat_stat("/halcyon", &e) && e.dir ? "/halcyon" : "/"; }
 static void hi_load(void) {
+    int apps_sd_soon(void); if (!apps_sd_soon()) return;      /* no card yet: look again later */
     hi_loaded = 1; memset(hi, 0, sizeof hi);
     static char t[512]; u32 got = 0; char path[40];
-    if (!hi_sd()) return;
     path[0] = 0; cat_(path, hi_dir()); if (path[1]) cat_(path, "/"); cat_(path, "PINBALL.HI");
-    if (!fat_read(path, t, sizeof t - 1, &got)) return;
+    if (!fat_read(path, t, sizeof t - 1, &got)) { FatEnt e; if (fat_stat(path, &e)) hi_loaded = 0; return; }
     t[got] = 0; int n = 0;
     for (char *l = t; *l && n < NHI;) {
         char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0;
@@ -348,7 +349,7 @@ static void hi_save(void) {
     static char t[512]; t[0] = 0; char n[12];
     for (int i = 0; i < NHI && hi[i].score; i++) { itoa_(hi[i].score, n); cat_(t, n); cat_(t, "|"); cat_(t, hi[i].name); cat_(t, "\n"); }
     void fat_now(u16 *, u16 *); u16 fd, ft; fat_now(&fd, &ft);
-    if (hi_sd()) fat_save(hi_dir(), "PINBALL.HI", t, (u32)strlen_(t), fd, ft);
+    if (hi_loaded && hi_sd()) fat_save(hi_dir(), "PINBALL.HI", t, (u32)strlen_(t), fd, ft);
 }
 static int hi_rank(int score) { if (score <= 0) return -1; for (int i = 0; i < NHI; i++) if (score > hi[i].score) return i; return -1; }
 static void hi_name_done(int ok) {
@@ -463,7 +464,7 @@ static void pin_draw(void) {
     if (save_t && !game_over && (tk & 2)) gfx_textc(TX(110), 452, 80, "SAVE", RGB(120, 255, 140));
     char t[16]; gfx_text(2, 6, "SCORE", RGB(255, 210, 90));
     if (p_score > 999999) { itoa_(p_score / 1000, t); cat_(t, "k"); } else itoa_(p_score, t); gfx_text(2, 18, t, C_WHITE);
-    gfx_text(2, 40, "BALL", RGB(255, 210, 90)); itoa_(game_over ? 0 : 4 - balls, t); gfx_text(2, 52, t, C_WHITE);
+    gfx_text(2, 40, "BALL", RGB(255, 210, 90)); itoa_(game_over ? 0 : balls > 3 ? 1 : 4 - balls, t); gfx_text(2, 52, t, C_WHITE);
     gfx_text(362, 6, "BEST", RGB(255, 210, 90)); itoa_(p_best, t); gfx_text(362, 18, t, C_WHITE);
     gfx_text(362, 40, "x", RGB(255, 210, 90)); itoa_(mult, t); gfx_text(370, 40, t, C_WHITE);
     gfx_text(362, 62, "STARS", RGB(255, 210, 90)); itoa_(ring, t); cat_(t, "/12"); gfx_text(362, 74, t, C_WHITE);

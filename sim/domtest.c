@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "html.h"
 #include "dom.h"
 static int bad, n_ok; static char out[1 << 20]; static unsigned char *m1, *m2;
@@ -26,6 +27,8 @@ int main(void) {
     COL(":root{--a:#112233}p{color:var(--a)}", 0x112233); COL("p{color:var(--no,#112233)}", 0x112233);
     COL("@media (max-width:600px){p{color:#112233}}", 0x112233); COL("p{color:#112233}@media (min-width:900px){p{color:red}}", 0x112233); COL("p{color:#112233}@media print{p{color:red}}", 0x112233);
     COL("body>p:not(.z):first-child{color:#112233}", 0x112233); COL("p:hover{color:red}p{color:#112233}", 0x112233); COL("/* } */p{color:#112233;}junk{{}", 0x112233);
+    run("<div class=a><section><div class=b><div><p id=x>hello</p></div></div></section></div><div class=c><p id=y>hi</p></div>", ".a .b p{color:#112233}.a > .b p{color:red}.b .a p{color:red}.a > section > .b > div p{font-weight:bold}.a + .c > p{color:#445566}.c ~ .a p{color:red}", 480);
+    ck("selectors with several parts", (of("x")->color & 0xFFFFFF) == 0x112233 && of("x")->bold && (of("y")->color & 0xFFFFFF) == 0x445566);
     COL("@layer a{p{color:red}}p{color:#112233}", 0x112233); COL("p{color:#112233;color:nonsense(3)}", 0x112233);
     run("<div class=r><div><h3>Left</h3><p>This side has enough words in it to need a column of its own on the page</p></div><div><h3>Right</h3><p>This side has enough words in it to need a column of its own on the page</p></div></div>", ".r{display:flex}", 480); ck("side by side parts become a row", has("<hrow") && has("<hcell"));
     run("<div class=r><div>left</div><div>right</div></div>", ".r{display:flex;flex-direction:column}", 480); ck("a column stays a column", !has("<hrow"));
@@ -39,5 +42,6 @@ int main(void) {
     char u[600]; url_resolve("https://a.b/c/d/e.html?q=/../z", "../x/./y.css?v=../1", u, sizeof u); ck("addresses: .. and . are worked out", !strcmp(u, "https://a.b/c/x/y.css?v=../1"));
     url_resolve("https://a.b/c/", "../../../up", u, sizeof u); ck("addresses: .. stops at the top", !strcmp(u, "https://a.b/up"));
     char *big = malloc(400001); for (int i = 0; i < 400000; i += 5) memcpy(big + i, "<div>", 5); big[400000] = 0; run(big, "div div>div~div{color:red}", 480); ck("80,000 parts inside each other", dom_count > 0);
+    { char *q = big; for (int i = 0; i < 150; i++) q += sprintf(q, "<div class=k>"); for (int i = 0; i < 3000; i++) q += sprintf(q, "<i class=z>x</i>"); clock_t t0 = clock(); run(big, ".no .k .k .k .k .k .z{color:red}", 480); ck("a long selector on a deep page doesn't take for ever", dom_count > 3000 && clock() - t0 < 3 * CLOCKS_PER_SEC); }
     printf("%d/%d checks passed\n", n_ok, n_ok + bad); return bad != 0;
 }

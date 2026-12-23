@@ -65,6 +65,11 @@ for kind, size, opt in (("FAT32", 300, "-F 32 -s 8"), ("FAT16", 64, "-F 16 -s 4"
     r = sh(f"{exe} {img} append /Trips 'Saved episode.mp3' @{d}/ap.bin").stdout.strip()
     check(f"{kind}: 3 MB written in uneven pieces (append)", r == f"1 {3*1024*1024+777} same" and sh(f"mtype -i {img} '::/Trips/Saved episode.mp3' | sha1sum").stdout.split()[0] == __import__("hashlib").sha1(open(f"{d}/ap.bin", "rb").read()).hexdigest(), r)
     good, last = fsck(img); check(f"{kind}: fsck clean after rename and big file", good, " ".join(last))
+    stem = "A very long file name that goes on well past sixty three letters, part "
+    for i, nm in enumerate((stem + "one.txt", stem + "two.txt", "\u65e5\u672c.txt", "\u4e2d\u56fd.txt")):
+        open(f"{d}/n.txt", "w").write(f"file {i}"); subprocess.run(["mcopy", "-i", img, f"{d}/n.txt", "::/Trips/" + nm], env=dict(os.environ, LC_ALL="C.UTF-8"), capture_output=True)
+    l = [x.split("|") for x in subprocess.run([exe, img, "names", "/Trips"], capture_output=True).stdout.decode("latin-1").split("\n")]; l = [x for x in l if len(x) == 2 and x[1].startswith("file ")]
+    check(f"{kind}: names that look alike stay apart, each opens its own file", len(l) == 4 and len({x[0] for x in l}) == 4 and len({x[1] for x in l}) == 4 and all(len(x[0]) < 64 for x in l), str(l)[:200])
     r = sh(f"{exe} {img} hide /Trips 1").stdout.strip(); check(f"{kind}: hide a folder", r.startswith("1") and sh(f"{exe} {img} /Trips X.TXT y").stdout.startswith("0"), r)
     r = sh(f"{exe} {img} erase /Trips 1").stdout.strip(); check(f"{kind}: erase it with everything inside", r.startswith("1"), r)
     good, last = fsck(img); check(f"{kind}: fsck clean after erase", good, " ".join(last))

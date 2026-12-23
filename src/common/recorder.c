@@ -73,7 +73,7 @@ static void stop_rec(void) {
 }
 static void play(void) {
     if (!have || recording) return;
-    decode();
+    recorder_forget(); decode();                             /* (that memory may have been used meanwhile) */
     plat_sound_flush();
     plat_sound_play(dec, dec_n * 2 & ~3u, (u32)dec_rate, 100);
     play_t0 = plat_ms(); play_len = dec_n * 1000 / (u32)dec_rate;
@@ -87,7 +87,7 @@ static void save(void) {
     char name[16], path[40]; int k = 1;
     for (; k < 10000; k++) { name[0] = 0; cat_(name, "REC"); char t[8]; itoa_(k, t); for (int z = strlen_(t); z < 4; z++) cat_(name, "0"); cat_(name, t); cat_(name, ".WAV");
                              path[0] = 0; cat_(path, "/Recordings/"); cat_(path, name); if (!fat_stat(path, &e)) break; }
-    decode(); const s16 *d = dec;
+    recorder_forget(); decode(); const s16 *d = dec;
     u32 hs; u8 *h = plat_heap(&hs), *w = h + (24u << 20); u32 bytes = dec_n * 2;
     static const u8 hdr[44] = { 'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,2,0,16,0,'d','a','t','a',0,0,0,0 };
     memcpy(w, hdr, 44);

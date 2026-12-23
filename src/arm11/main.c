@@ -122,10 +122,11 @@ static void screens_init(void) {
 }
 
 /* the backlights: the same level registers the start-up sets to 0x45 (Normal) */
+static int bright_level = 2;
 void plat_brightness(int level) {
     static const u8 lv[5] = { 0x16, 0x2A, 0x45, 0x68, 0x90 };
     if (level < 0) level = 0; if (level > 4) level = 4;
-    REG32(LCD + 0x240) = lv[level]; REG32(LCD + 0xA40) = lv[level];
+    REG32(LCD + 0x240) = lv[level]; REG32(LCD + 0xA40) = lv[level]; bright_level = level;
 }
 /* ---------------- exceptions: the blue error screen ---------------- */
 #include "../common/bsod.h"
@@ -522,7 +523,10 @@ void plat_rtc(RtcTime *t) {
     u32 now = plat_ms();
     if (cache_ms != 0xFFFFFFFF && now - cache_ms < 500) { *t = c; return; }
     u8 r[7]; int ok = 1;
-    for (int i = 0; i < 7 && ok; i++) ok = mcu_read(0x30 + i, &r[i]);
+    for (int again = 0; again < 2; again++) {     /* the seconds went back to 0 while reading: the rest may be old or new, so read again */
+        for (int i = 0; i < 7 && ok; i++) ok = mcu_read(0x30 + i, &r[i]);
+        u8 s = 0; if (!ok || !mcu_read(0x30, &s) || bcd(s) >= bcd(r[0])) break;
+    }
     c.ok = ok;
     if (ok) { c.sec = bcd(r[0]); c.min = bcd(r[1]); c.hour = bcd(r[2]); c.day = bcd(r[4]); c.month = bcd(r[5]); c.year = 2000 + bcd(r[6]); }
     cache_ms = now; *t = c;
@@ -585,6 +589,7 @@ void plat_sleep(void) {
     mcu_write(MCU_PWR_LED, 2);                    /* breathing LED */
     u8 junk; mcu_read(MCU_IRQ, &junk);
     for (;;) {
+        plat_heartbeat++;                         /* asleep, not stuck: the freeze watch keeps quiet */
         if (keep && wifi_is_connected()) net_poll(100); else plat_sleep_ms(100);
         u8 v = 0;
         if (!mcu_read(MCU_IRQ, &v)) continue;
@@ -593,6 +598,7 @@ void plat_sleep(void) {
     }
     mcu_write(MCU_PWR_LED, 1);                    /* LED back to blue */
     screens_init();                               /* re-init the display pipeline, LCDs on */
+    plat_brightness(bright_level);                /* (that set it to Normal) */
     plat_present(); plat_present();               /* refill both framebuffers */
 }
 

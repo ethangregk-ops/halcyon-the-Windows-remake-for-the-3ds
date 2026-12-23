@@ -6,7 +6,7 @@
 
 static int in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
 static void field(int x, int y, int w, int h, u16 bg) { gfx_fill(x, y, w, h, bg); gfx_bevel(x, y, w, h, 1); }
-static void two(char *o, int v) { char t[4]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
+static void two(char *o, int v) { char t[12]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
 
 /* =============================== System =============================== */
 #include "net.h"
@@ -73,7 +73,7 @@ static void sys_draw(int cx, int cy) {                          /* System > Abou
 #include "fat.h"
 #include "music.h"
 #define FROWS 8
-#define FMAX 160
+#define FMAX 1000
 static int files_vol;                       /* 0 = HSYS:, 1 = SD: */
 static int files_sel = -1, files_top, files_hot = -1, sd_tried;
 static char sd_path[160] = "/";
@@ -243,13 +243,15 @@ void fat_now(u16 *fd, u16 *ft) {                       /* now, as FAT dates and 
 static char files_name_buf[64], files_clip[224], files_clip_name[64]; static int files_clip_dir;
 /* a folder and everything in it (8 levels at most); the listings live in the heap */
 static int copied, copy_fail;
+#define COPY_MAX 4096
 static int copy_tree(const char *src, const char *dstdir, const char *name, int depth) {
     u16 fd, ft; fat_now(&fd, &ft);
     if (!fat_mkdir(dstdir, name, fd, ft)) return 0;
     char dst[224]; dst[0] = 0; cat_(dst, dstdir); if (dstdir[1]) cat_(dst, "/"); cat_(dst, name);
+    u32 hs; u8 *h = plat_heap(&hs); FatEnt *ents = (FatEnt *)(h + HEAP_HIGH(hs) + (u32)depth * COPY_MAX * sizeof(FatEnt));
+    int n = fat_list(src, ents, depth >= 8 ? 1 : COPY_MAX);
+    if (n < 0 || n == COPY_MAX || (depth >= 8 && n)) copy_fail++;       /* not all of it can be copied: say so */
     if (depth >= 8) return 1;
-    u32 hs; u8 *h = plat_heap(&hs); FatEnt *ents = (FatEnt *)(h + HEAP_HIGH(hs) + (u32)depth * 256 * sizeof(FatEnt));
-    int n = fat_list(src, ents, 256);
     for (int i = 0; i < n; i++) {
         char sp[224]; sp[0] = 0; if (strlen_(src) + strlen_(ents[i].name) + 2 >= 224) { copy_fail++; continue; }
         cat_(sp, src); cat_(sp, "/"); cat_(sp, ents[i].name);
@@ -493,19 +495,22 @@ void reader_open_page(const char *title, const char *text, u32 len, void (*link)
     rd_top = 0; rd_wrap(); nt_title(); ui_dirty();                  /* already open (a link followed): lay it out again */
     ui_open(APP_NOTES, -2);
 }
+static int nt_lossy;
 static void nt_new(void) {
     if (NT_EDIT && nt_dirty) nt_keep_unsaved();
-    rd_link = 0; rd_getpic = 0; nt_len = 0; nt_cur = 0; nt_dirty = 0; nt_dir[0] = 0; nt_name[0] = 0; nt_listing = 0; sel_on = 0; undo_n = 0;
+    rd_link = 0; rd_getpic = 0; nt_len = 0; nt_cur = 0; nt_dirty = 0; nt_dir[0] = 0; nt_name[0] = 0; nt_lossy = 0; nt_listing = 0; sel_on = 0; undo_n = 0;
     rd_text = nt_buf; rd_len = 0; rd_top = 0; rd_wrap(); nt_title();
 }
 /* Files: a text file on the SD card opens here to edit (up to 64 KB; bigger ones only to read) */
+static int nt_lossy;                                   /* the file has letters the font hasn't: saving over it would lose them */
 int notes_open_file(const char *dir, const char *name) {
     u32 got = 0, size = 0; char full[224] = ""; cat_(full, dir); if (dir[1]) cat_(full, "/"); cat_(full, name);
-    if (!fat_read_at(full, 0, nt_buf, 1, &got, &size) || size >= NT_MAX) return 0;
+    char one[4]; if (!fat_read_at(full, 0, one, 1, &got, &size) || size >= NT_MAX) return 0;
     if (NT_EDIT && nt_dirty) nt_keep_unsaved();
     if (!fat_read(full, nt_buf, NT_MAX - 1, &got)) return 0;
     u32 o = 0; for (u32 i = 0; i < got; i++) if (nt_buf[i] != '\r' && nt_buf[i]) nt_buf[o++] = nt_buf[i];   /* Windows line ends */
     if (got >= 3 && !mem_cmp(nt_buf, "\xEF\xBB\xBF", 3)) { memmove(nt_buf, nt_buf + 3, o - 3); o -= 3; }
+    nt_lossy = 0; for (const char *p = nt_buf, *e = nt_buf + o; p < e;) { char t[4]; u32 cp = utf8_get(&p, e); if (cp != '?' && font_put(cp, t) && t[0] == '?') { nt_lossy = 1; break; } }
     o = text_to_font(nt_buf, o);
     nt_len = o; nt_cur = 0; nt_dirty = 0; nt_listing = 0; sel_on = 0; undo_n = 0;
     int k = 0; for (; dir[k] && k < 159; k++) nt_dir[k] = dir[k]; nt_dir[k] = 0;
@@ -611,20 +616,32 @@ static int nt_write(const char *dir, const char *name, const char *text, u32 len
 }
 static void nt_save(void);
 static char nt_newname[64];
+static void nt_free_name(char *nm) {                     /* in /Notes: "X.txt", or "X 2.txt", "X 3.txt" when it is taken */
+    char base[64], ext[64] = "", p[80]; FatEnt e; int dot = -1; base[0] = 0; cat_(base, nm);
+    for (int i = 0; base[i]; i++) if (base[i] == '.') dot = i;
+    if (dot > 0) { cat_(ext, base + dot); base[dot] = 0; }
+    for (int n = 2; n < 1000; n++) {
+        p[0] = 0; cat_(p, "/Notes/"); cat_(p, nm); if (!fat_stat(p, &e)) return;
+        char t[16] = " ", d[12]; itoa_(n, d); cat_(t, d); int room = 63 - strlen_(ext) - strlen_(t); if (room < 1) return;
+        int k = 0; for (; base[k] && k < room; k++) nm[k] = base[k]; nm[k] = 0; for (int i = 0; t[i]; i++) nm[k++] = t[i]; for (int i = 0; ext[i]; i++) nm[k++] = ext[i]; nm[k] = 0;
+    }
+}
+static int ieq_(const char *a, const char *b);
 static void nt_saveas_done(int ok) {
     if (!ok || !nt_newname[0]) return;
     int dot = 0; for (int i = 0; nt_newname[i]; i++) if (nt_newname[i] == '.') dot = 1;
     if (!dot && strlen_(nt_newname) < 59) cat_(nt_newname, ".txt");
     nt_msg[0] = 0;
     if (!nl_sd() || !nt_folder()) { cat_(nt_msg, "Can't make /Notes: "); cat_(nt_msg, fat_write_error()); sound_play(SND_ERROR); return; }
+    if (!(NT_EDIT && !nt_lossy && !mem_cmp(nt_dir, "/Notes", 7) && ieq_(nt_name, nt_newname))) nt_free_name(nt_newname);   /* never over another note */
     if (!NT_EDIT) {                                       /* a copy of what is being read */
-        if (nt_write("/Notes", nt_newname, rd_text, rd_len)) { cat_(nt_msg, "Saved in /Notes"); sound_play(SND_DING); }
+        if (nt_write("/Notes", nt_newname, rd_text, rd_len)) { cat_(nt_msg, "Saved: /Notes/"); cat_(nt_msg, nt_newname); sound_play(SND_DING); }
         else { cat_(nt_msg, "Not saved: "); cat_(nt_msg, fat_write_error()); sound_play(SND_ERROR); }
         return;
     }
     nt_dir[0] = 0; cat_(nt_dir, "/Notes");
-    int k = 0; for (; nt_newname[k] && k < 63; k++) nt_name[k] = nt_newname[k]; nt_name[k] = 0;
-    nt_save();
+    int k = 0; for (; nt_newname[k] && k < 63; k++) nt_name[k] = nt_newname[k]; nt_name[k] = 0; nt_lossy = 0;
+    nt_save(); if (!nt_dirty) { nt_msg[0] = 0; cat_(nt_msg, "Saved: /Notes/"); cat_(nt_msg, nt_name); }
 }
 static void nt_save_as(void) {
     nt_newname[0] = 0;
@@ -637,7 +654,7 @@ static void nt_save_as(void) {
     ui_keyboard("Save in /Notes as", nt_newname, 58, 0, nt_saveas_done);
 }
 static void nt_save(void) {
-    if (!NT_EDIT || !nt_name[0]) { nt_save_as(); return; }
+    if (!NT_EDIT || !nt_name[0] || nt_lossy) { nt_save_as(); if (NT_EDIT && nt_lossy) { nt_msg[0] = 0; cat_(nt_msg, "This file has letters Halcyon can't show: save a copy"); } return; }
     nt_msg[0] = 0;
     if (nt_write(nt_dir, nt_name, nt_buf, nt_len)) { nt_dirty = 0; nt_title(); cat_(nt_msg, "Saved"); sound_play(SND_DING); }
     else { cat_(nt_msg, "Not saved: "); cat_(nt_msg, fat_write_error()); sound_play(SND_ERROR); }
@@ -645,13 +662,14 @@ static void nt_save(void) {
 /* closing (or opening something else) with changes not saved: they are kept, not lost */
 static void nt_keep_unsaved(void) {
     if (!nt_len) { nt_dirty = 0; return; }
-    if (nt_name[0] && nt_write(nt_dir, nt_name, nt_buf, nt_len)) { nt_dirty = 0; ui_notify("Your note was saved", 1, 4000); return; }
-    if (nl_sd() && nt_folder() && nt_write("/Notes", "Unsaved note.txt", nt_buf, nt_len)) { nt_dirty = 0; ui_notify("Kept in /Notes/Unsaved note.txt", 1, 6000); return; }
+    if (nt_name[0] && !nt_lossy && nt_write(nt_dir, nt_name, nt_buf, nt_len)) { nt_dirty = 0; ui_notify("Your note was saved", 1, 4000); return; }
+    char nm[64] = "Unsaved note.txt"; int sd = nl_sd() && nt_folder(); if (sd) nt_free_name(nm);
+    if (sd && nt_write("/Notes", nm, nt_buf, nt_len)) { nt_dirty = 0; char m[96] = "Kept in /Notes/"; cat_(m, nm); ui_notify(m, 1, 6000); return; }
     ui_notify("Your note could not be kept (SD card?)", 0, 6000);
 }
 static void rd_close(void) { if (NT_EDIT && nt_dirty) nt_keep_unsaved(); }
 /* ---- Open: the notes in /Notes ---- */
-#define NT_LMAX 48
+#define NT_LMAX 400
 static FatEnt nt_ents[NT_LMAX]; static int nt_nents, nt_ltop;
 static void nt_open_list(void) {
     nt_msg[0] = 0; nt_nents = 0; nt_ltop = 0;
@@ -712,10 +730,11 @@ static void rd_find(void) {
 static int ml_loaded, ml_top, ml_checked, ml_failed, ml_busy;
 static int ml_alerts = 15, ml_new, ml_stale; static u32 ml_last_bg; static char ml_seen[80];   /* new-mail alerts: every N minutes (0 off) */
 static char ml_server[72], ml_user[64], ml_pass[64];
+
 static void ml_load_cfg(void);
 void apps_mail_cfg(void) { ml_load_cfg(); }          /* Calendar: the Google sign-in in MAIL.CFG */
 static void ml_load_cfg(void) {
-    if (ml_loaded) return; ml_loaded = 1;
+    if (ml_loaded || !apps_sd_soon()) return; ml_loaded = 1;
     static char t[1536]; u32 got = 0;
     if (!fat_read("/halcyon/MAIL.CFG", t, sizeof t - 1, &got) && !fat_read("/MAIL.CFG", t, sizeof t - 1, &got)) return;
     t[got] = 0; mail_cfg.port = 995;
@@ -730,7 +749,7 @@ static void ml_load_cfg(void) {
         else if (!mem_cmp(l, "client_secret=", 14)) { dst = mail_cfg.client_secret; max = 63; l += 14; }
         else if (!mem_cmp(l, "refresh=", 8)) { dst = mail_cfg.refresh; max = 255; l += 8; }
         else if (!mem_cmp(l, "seen=", 5)) { dst = ml_seen; max = 79; l += 5; }
-        else if (!mem_cmp(l, "alerts=", 7)) { int v = 0; for (l += 7; *l >= '0' && *l <= '9'; l++) v = v * 10 + (*l - '0'); ml_alerts = v; }
+        else if (!mem_cmp(l, "alerts=", 7)) { int v = 0; for (l += 7; *l >= '0' && *l <= '9'; l++) { if (v < 10000) v = v * 10 + (*l - '0'); } ml_alerts = v > 1440 ? 1440 : v; }
         else if (!mem_cmp(l, "port=", 5)) { int v = 0; for (l += 5; *l >= '0' && *l <= '9'; l++) v = v * 10 + (*l - '0'); if (v > 0 && v < 65536) mail_cfg.port = (u16)v; }
         if (dst) { int i = 0; for (; l[i] && i < max; i++) dst[i] = l[i]; dst[i] = 0; }
         if (!keep) break; l = e + 1;
@@ -1075,10 +1094,11 @@ static const u16 sk_pal[SK_NC] = {
     RGB(150,80,170), RGB(90,30,110), RGB(130,90,50), RGB(80,50,30), RGB(255,180,190), RGB(240,120,160), RGB(180,230,140), RGB(250,240,200) };
 enum { SK_PEN, SK_ERASE, SK_LINE, SK_BOX, SK_RING, SK_FILL };
 static const char *const sk_tool_name[6] = { "Pen", "Erase", "Line", "Box", "Ring", "Fill" };
-/* undo: eight copies of the picture, in the heap */
+/* undo: eight copies of the picture (not in the heap: other programs use that while Sketch is open) */
 #define SK_UNDO 8
 static int sk_nundo, sk_undo_at;
-static u8 *sk_undo_buf(int i) { u32 hs; u8 *h = plat_heap(&hs); return h + (36u << 20) + (u32)i * SK_W * SK_H; }
+static u8 sk_undo_px[SK_UNDO][SK_W * SK_H];
+static u8 *sk_undo_buf(int i) { return sk_undo_px[i]; }
 static void sk_push(void) { memcpy(sk_undo_buf(sk_undo_at), sk_px, sizeof sk_px); sk_undo_at = (sk_undo_at + 1) % SK_UNDO; if (sk_nundo < SK_UNDO) sk_nundo++; }
 static void sk_undo(void) { if (!sk_nundo) return; sk_undo_at = (sk_undo_at + SK_UNDO - 1) % SK_UNDO; sk_nundo--; memcpy(sk_px, sk_undo_buf(sk_undo_at), sizeof sk_px); }
 static void sk_open(int arg) { (void)arg; static int init; if (!init) { init = 1; memset(sk_px, 0, sizeof sk_px); } }
@@ -1452,6 +1472,8 @@ static int nl_find_fw(char *path, int pathsz) {
     else if (!looked) nl_log(0, "  no .app/.cxi files in /halcyon, /gm9/out, /gm9 or /");
     return 0;
 }
+/* the Wi-Fi chip stopped answering while in use (wifi.c gave up on it): begin again from its start */
+static void nl_chip_check(void) { if (nl_info.stage >= 9 && !plat_wifi_ready()) { nl_info.stage = 0; nl_on = 0; nl_fw_ok = 0; nl_online = 0; } }
 static void nl_firmware(void) {
     nl_n = 0; nl_ran = 1;
     if (nl_info.stage < 6 || !nl_on) { nl_log(1, "Bringing up the Wi-Fi bus first..."); ui_draw_now(); if (!nl_probe()) { sound_play(SND_ERROR); return; } }
@@ -1484,7 +1506,7 @@ static void nl_firmware(void) {
 static WifiNet nets[32]; static int nets_n = -1;
 static const char *sec_name(int s) { return s == SEC_WPA2 ? "WPA2" : s == SEC_WPA ? "WPA " : s == SEC_WEP ? "WEP " : "open"; }
 static void nl_scan(void) {
-    nl_n = 0; nl_ran = 1;
+    nl_n = 0; nl_ran = 1; nl_chip_check();
     if (nl_info.stage < 9) { nl_log(1, "Starting the Wi-Fi firmware first..."); ui_draw_now(); nl_firmware(); if (nl_info.stage < 9) return; nl_n = 0; }
     nl_log(1, "Scanning (about 20 seconds)..."); ui_draw_now();
     nets_n = plat_wifi_scan(nets, 32, nl_log);
@@ -1526,6 +1548,8 @@ const char *apps_cfg_dir(void); int apps_sd(void);
 static const char *nl_cfg_dir(void) { FatEnt t[1]; return fat_list("/halcyon", t, 1) >= 0 ? "/halcyon" : "/"; }
 const char *apps_cfg_dir(void) { return nl_cfg_dir(); }
 int apps_sd(void) { return nl_sd(); }
+/* the card, for settings read once: without one it is looked for again, but not at every frame */
+int apps_sd_soon(void) { static u32 last; if (fat_mounted()) return 1; if (last && plat_ms() - last < 5000) return 0; last = plat_ms() | 1; return nl_sd(); }
 static int hexv(char c) { c |= 32; return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 static void nl_load_saved(void) {
     saved.have = 0;
@@ -1584,7 +1608,7 @@ static void nl_do_connect(void);
 static void nl_join_saved(void) {
     nl_n = 0; nl_ran = 1;
     char m[44] = "Saved network: "; int k = strlen_(m); for (int i = 0; saved.net.ssid[i] && k < 43; i++) m[k++] = saved.net.ssid[i]; m[k] = 0; nl_log(1, m);
-    ui_draw_now();
+    ui_draw_now(); nl_chip_check();
     if (nl_info.stage < 9) { nl_firmware(); if (nl_info.stage < 9) return; }
     nets[0] = saved.net; nets_n = 1; nl_sel = 0;
     memcpy(nl_pass, saved.key, 65);
@@ -1592,6 +1616,7 @@ static void nl_join_saved(void) {
 }
 static void nl_do_connect(void) {
     WifiNet *n = &nets[nl_sel];          /* the join may update its channel */
+    nl_chip_check(); if (nl_info.stage < 9) { nl_firmware(); if (nl_info.stage < 9) return; }
     nl_n = 0;
     char m[44] = "Joining "; int k = strlen_(m); for (int i = 0; n->ssid[i] && k < 43; i++) m[k++] = n->ssid[i]; m[k] = 0; nl_log(1, m);
     ui_draw_now();
@@ -1781,8 +1806,8 @@ void reader_rewrap(void) { int t = rd_top; rd_wrap(); rd_top = t; rd_scroll(0); 
 /* Files: a picture opens in Reader, and big on the top screen */
 static char last_pic_path[128];                                  /* the last picture opened in Files (for Look) */
 /* ---- the Pictures viewer: the picture big on the top screen, the controls on the bottom one ---- */
-#define PV_MAX 128
-static char pv_dir[160], pv_names[PV_MAX][48]; static int pv_n, pv_i, pv_hot = -1, pv_show, pv_show_t; static char pv_msg[48];
+#define PV_MAX 1000
+static char pv_dir[160], pv_names[PV_MAX][64]; static int pv_n, pv_i, pv_hot = -1, pv_show, pv_show_t; static char pv_msg[48];
 static const char *const pic_ext2[] = { "PNG", "JPG", "JPEG", "GIF", "WEBP", 0 };
 void pictures_forget(void) { pv_zok = 0; }                     /* the zoom memory was used for something else */
 static void pv_zoom_make(void) {                               /* decode again, 2x or 4x the fitted size */
@@ -1818,7 +1843,7 @@ int pictures_load_file(const char *title, const char *path) {   /* Files: open t
     for (int k = 0; k < dl; k++) pv_dir[k] = path[k]; pv_dir[dl] = 0;
     static FatEnt ents[PV_MAX]; int n = fat_list(pv_dir, ents, PV_MAX); pv_n = 0; int at = 0;
     for (int i = 0; i < n && pv_n < PV_MAX; i++) if (!ents[i].dir && ext_is(ents[i].name, pic_ext2)) {
-        int k = 0; for (; ents[i].name[k] && k < 47; k++) pv_names[pv_n][k] = ents[i].name[k]; pv_names[pv_n][k] = 0;
+        int k = 0; for (; ents[i].name[k] && k < 63; k++) pv_names[pv_n][k] = ents[i].name[k]; pv_names[pv_n][k] = 0;
         if (!mem_cmp(ents[i].name, b, strlen_(b) + 1)) at = pv_n;
         pv_n++;
     }
@@ -2545,13 +2570,14 @@ static void web_follow(int n) {
 static void web_url_done(int ok) { if (ok) web_open(web_url, 1); }
 static void web_search_done(int ok) {
     if (!ok || !web_query[0]) return;
-    char q[200], u[WURL] = "http://frogfind.com/?q="; url_encode(web_query, q, sizeof q); cat_(u, q);
+    char q[640], u[WURL] = "http://frogfind.com/?q="; url_encode(web_query, q, sizeof q); cat_(u, q);
     web_open(u, 1);
 }
 void web_test_open(const char *u, int back);   /* for the simulator's tests */
 static void web_back(void) {
     if (!web_nhist) { web_log(0, "No earlier page"); return; }
-    char u[WURL]; web_copy(u, web_hist[--web_nhist]); web_open(u, 0);
+    char u[WURL]; web_copy(u, web_hist[--web_nhist]); int n = web_nhist;
+    if (!web_open(u, 0) && web_nhist == n) web_nhist++;            /* it didn't come: Back can try it again */
 }
 void web_open_url(const char *url) { ui_open(APP_WEB, -3); web_copy(web_url, url); ui_draw_now(); web_open(url, 1); }   /* News: open an article */
 void web_test_open(const char *u, int back) { ui_open(APP_WEB, -1); if (back) web_back(); else web_open(u, 1); }
@@ -2565,10 +2591,12 @@ static void bm_defaults(void) {
     bm_n = 0;
     for (unsigned i = 0; i < sizeof d / sizeof *d; i++) { web_copy(bm_url[bm_n], d[i][0]); int k = 0; for (; d[i][1][k]; k++) bm_title[bm_n][k] = d[i][1][k]; bm_title[bm_n][k] = 0; bm_n++; }
 }
+static int bm_nosd;
 static void bm_load(void) {
-    if (bm_n >= 0) return;
+    if (bm_n >= 0 && !(bm_nosd && fat_mounted())) return;
     static char t[BM_MAX * 270]; u32 got = 0;
-    if (!nl_sd() || !cfg_read("BOOKMARK.TXT", t, sizeof t - 1, &got)) { bm_defaults(); return; }
+    if (!nl_sd()) { bm_defaults(); bm_nosd = 1; return; }
+    bm_nosd = 0; if (!cfg_read("BOOKMARK.TXT", t, sizeof t - 1, &got)) { bm_defaults(); return; }
     t[got] = 0; bm_n = 0;
     for (char *l = t; *l && bm_n < BM_MAX;) {
         char *e = l; while (*e && *e != '\n') e++;
@@ -2657,14 +2685,13 @@ static int save_file(const char *url, const char *ext_hint, const u8 *data, u32 
     if (!nl_sd()) { web_log(0, "No SD card to save to"); return 0; }
     char name[16]; short_name(url, ext_hint, name);
     const char *dir = nl_cfg_dir();
-    static FatEnt ents[400]; int n = fat_list(dir, ents, 400);
-    for (int tries = 0; tries < 9; tries++) {                         /* keep earlier downloads: NAME~2, NAME~3 ... */
-        int clash = 0;
-        for (int i = 0; i < n && !clash; i++) { const char *a = ents[i].name, *b = name; while (*a && (*a | 32) == (*b | 32)) a++, b++; clash = !*a && !*b; }
-        if (!clash) break;
-        char base[9]; int k = 0; while (name[k] && name[k] != '.' && k < 6) { base[k] = name[k]; k++; } base[k++] = '~'; base[k++] = (char)('2' + tries); base[k] = 0;
-        const char *dot = name; while (*dot && *dot != '.') dot++;
-        char nn[16] = ""; cat_(nn, base); cat_(nn, dot); web_copy(name, nn);
+    char first[16]; web_copy(first, name); const char *dot = first; while (*dot && *dot != '.') dot++;
+    for (int num = 2; ; num++) {                                      /* keep earlier downloads: NAME~2, NAME~3 ... */
+        FatEnt e; char p[40] = ""; cat_(p, dir); if (dir[1]) cat_(p, "/"); cat_(p, name);
+        if (!fat_stat(p, &e)) break;
+        if (num > 999) { web_log(0, "Not saved: too many files with that name"); return 0; }
+        char d[8]; itoa_(num, d); int k = 0, most = 7 - strlen_(d); for (; first[k] && first + k < dot && k < most; k++) name[k] = first[k];
+        name[k] = 0; cat_(name, "~"); cat_(name, d); cat_(name, dot);
     }
     web_log(1, "Saving to the SD card..."); ui_draw_now();
     RtcTime r; plat_rtc(&r);
@@ -2706,17 +2733,19 @@ static void br_save(void) {
 static void web_cookies_sync(int load) {
     static int loaded; static u32 last_save;
     if (!nl_sd()) return;
+    static char t[64 * 620];
     if (!loaded || load) {
-        loaded = 1; u32 got = 0; static char t[64 * 340];
+        loaded = 1; u32 got = 0;
         if (cfg_read("COOKIES.TXT", t, sizeof t - 1, &got)) http_cookies_load(t, got);
         return;
     }
     if (!http_cookies_dirty() || (last_save && plat_ms() - last_save < 10000)) return;
-    static char t[64 * 340]; u32 n = http_cookies_save(t, sizeof t);
+    u32 n = http_cookies_save(t, sizeof t);
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : 0, ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
-    if (fat_save(nl_cfg_dir(), "COOKIES.TXT", t, n, fd, ft)) last_save = plat_ms();
+    last_save = plat_ms() | 1; fat_save(nl_cfg_dir(), "COOKIES.TXT", t, n, fd, ft);
 }
+static void web_tick(void) { if (http_cookies_dirty()) web_cookies_sync(0); }   /* a sign-in changed just after the last save */
 /* ---- proxies (e.g. Protoweb): /halcyon/PROXY.CFG; a primary and a secondary for http:// pages ---- */
 static char web_home[WURL];                                      /* the home page (empty: HOME_URL) */
 #define GOOGLE_URL "https://www.google.com/"
@@ -2727,7 +2756,7 @@ static const char *home_url(void) { return web_home[0] ? web_home : pxc.on ? HOM
 static void px_apply(void) { http_proxy_set(pxc.on, pxc.primary, pxc.secondary); }
 static void px_load(void) {
     if (pxc.loaded) return;
-    pxc.loaded = 1;
+    if (nl_sd()) pxc.loaded = 1;
     static char t[900]; u32 got = 0;
     if (nl_sd() && cfg_read("PROXY.CFG", t, sizeof t - 1, &got)) {
         t[got] = 0;
@@ -2927,7 +2956,7 @@ static void web_app_open(int arg) {                         /* opening Web: the 
     if (net_cfg.up) { ui_draw_now(); web_open(web_url, 1); } else bm_show();
 }
 static void web_cstick(int dx, int dy) { if (dy) page_scroll(dy); if (dx) page_hscroll(dx); ui_dirty(); }
-static const App app_web = { "Web", icon_web, 300, 186, web_app_open, web_draw, web_press, web_drag, web_release, 0, 1, 0, web_cstick };
+static const App app_web = { "Web", icon_web, 300, 186, web_app_open, web_draw, web_press, web_drag, web_release, web_tick, 1, 0, web_cstick };
 
 /* =============================== System ===============================
  * One program, four tabs: About, Network (Wi-Fi), Look (desktop and window colours, the
@@ -3003,10 +3032,10 @@ static int picture_fill(const char *path, u16 *dst, int w, int h) {   /* a pictu
 }
 /* pictures on the SD card to choose from: the card's top folder, /wallpapers, /pictures, /halcyon,
  * and the 3DS camera's folders in /DCIM */
-#define LOOK_MAXPICS 64
+#define LOOK_MAXPICS 200
 static char look_pics[LOOK_MAXPICS][128]; static int look_npics, look_pick = -1, look_scanned;
 static void look_scan_dir(const char *dir) {
-    static FatEnt ents[96]; int n = fat_list(dir, ents, 96);
+    static FatEnt ents[400]; int n = fat_list(dir, ents, 400);
     for (int i = 0; i < n && look_npics < LOOK_MAXPICS; i++) {
         if (ents[i].dir || !ext_is(ents[i].name, pic_ext)) continue;
         char *o = look_pics[look_npics]; o[0] = 0; if (dir[1]) { cat_(o, dir); } cat_(o, "/"); if (strlen_(o) + strlen_(ents[i].name) >= 127) continue; cat_(o, ents[i].name);
@@ -3016,9 +3045,9 @@ static void look_scan_dir(const char *dir) {
 static void look_scan(void) {
     look_scanned = 1; look_npics = 0; look_pick = -1;
     if (!nl_sd()) return;
-    static const char *const dirs[] = { "/wallpapers", "/Wallpapers", "/pictures", "/Pictures", "/halcyon/wallpapers", "/halcyon/screens", "/screens", "/halcyon", "/", 0 };
+    static const char *const dirs[] = { "/wallpapers", "/pictures", "/halcyon/wallpapers", "/halcyon/screens", "/screens", "/halcyon", "/", 0 };
     for (int i = 0; dirs[i]; i++) look_scan_dir(dirs[i]);
-    static FatEnt d[32]; int n = fat_list("/DCIM", d, 32);
+    static FatEnt d[120]; int n = fat_list("/DCIM", d, 120);
     for (int i = 0; i < n; i++) if (d[i].dir && d[i].name[0] != '.') { char p[96] = "/DCIM/"; cat_(p, d[i].name); look_scan_dir(p); }
     for (int i = 0; i < look_npics; i++) if (!mem_cmp(look_pics[i], ui_look.pic, strlen_(look_pics[i]) + 1)) look_pick = i;
 }
@@ -3060,7 +3089,7 @@ static void look_load(void) {
     t[got] = 0;
     for (char *l = t; *l;) {
         char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; if (e > l && e[-1] == '\r') e[-1] = 0;
-        int v = 0; for (char *q = l; *q; q++) if (*q == '=') { for (char *z = q + 1; *z >= '0' && *z <= '9'; z++) v = v * 10 + (*z - '0'); break; }
+        int v = 0; for (char *q = l; *q; q++) if (*q == '=') { for (char *z = q + 1; *z >= '0' && *z <= '9' && v < 10000000; z++) v = v * 10 + (*z - '0'); break; }
         if (!mem_cmp(l, "wall=", 5)) ui_look.wall = (u8)v; else if (!mem_cmp(l, "desk=", 5)) ui_look.desk = (u8)v;
         else if (!mem_cmp(l, "accent=", 7)) ui_look.accent = (u8)v; else if (!mem_cmp(l, "face=", 5)) ui_look.face = (u8)v;
         else if (!mem_cmp(l, "text=", 5)) ui_look.text = (u8)v; else if (!mem_cmp(l, "label=", 6)) ui_look.label = (u8)v;
@@ -3076,7 +3105,7 @@ static void look_load(void) {
         else if (!mem_cmp(l, "alarmon=", 8)) ui_look.alarm_on = (u8)(v != 0);
         else if (!mem_cmp(l, "alarmday=", 9)) ui_look.alarm_daily = (u8)(v != 0);
         else if (!mem_cmp(l, "alarmradio=", 11)) { int k = 0; for (; l[11 + k] && l[11 + k] != '\r' && k < 35; k++) ui_look.alarm_radio[k] = l[11 + k]; ui_look.alarm_radio[k] = 0; }
-        else if (!mem_cmp(l, "world=", 6)) { const char *q = l + 6; for (int i = 0; i < 5 && *q; i++) { int w = 0; while (*q >= '0' && *q <= '9') w = w * 10 + (*q++ - '0'); ui_look.world[i] = (u8)w; if (*q == ',') q++; } }
+        else if (!mem_cmp(l, "world=", 6)) { const char *q = l + 6; for (int i = 0; i < 5 && *q; i++) { int w = 0; while (*q >= '0' && *q <= '9') { if (w < 1000) w = w * 10 + (*q - '0'); q++; } ui_look.world[i] = (u8)(w < 255 ? w : 255); if (*q == ',') q++; } }
         else if (!mem_cmp(l, "reversi=", 8)) ui_look.rv_level = (u8)(v & 3);
         else if (!mem_cmp(l, "chess=", 6)) ui_look.ch_level = (u8)(v & 3);
         else if (!mem_cmp(l, "wiki=", 5)) ui_look.wiki_lang = (u8)(v % 5);
@@ -3091,8 +3120,8 @@ static void look_load(void) {
         else if (!mem_cmp(l, "swlevel=", 8)) ui_look.sw_level = (u8)(v < 3 ? v : 0);
         else if (!mem_cmp(l, "pinmute=", 8)) ui_look.pin_mute = (u8)(v != 0);
         else if (!mem_cmp(l, "saverwait=", 10)) ui_look.saver_wait = (u8)(v < 6 ? v : 0);
-        else if (!mem_cmp(l, "saver=", 6)) { int k = 0; for (; l[6 + k] && k < 47; k++) ui_look.saver[k] = l[6 + k]; ui_look.saver[k] = 0; }
-        else if (!mem_cmp(l, "icons=", 6)) { int k = 0; for (; l[6 + k] && k < 159; k++) ui_look.icons[k] = l[6 + k]; ui_look.icons[k] = 0; }
+        else if (!mem_cmp(l, "saver=", 6)) { int k = 0; for (; l[6 + k] && k < 127; k++) ui_look.saver[k] = l[6 + k]; ui_look.saver[k] = 0; }
+        else if (!mem_cmp(l, "icons=", 6)) { int k = 0; for (; l[6 + k] && k < 255; k++) ui_look.icons[k] = l[6 + k]; ui_look.icons[k] = 0; }
         else if (!mem_cmp(l, "startico=", 9)) ui_look.startico = (u8)(v < 8 ? v : 0);
         else if (!mem_cmp(l, "startlbl=", 9)) { int k = 0; for (; l[9 + k] && k < 11; k++) ui_look.startlbl[k] = l[9 + k]; ui_look.startlbl[k] = 0; }
         *e = sv; l = *e ? e + 1 : e;
@@ -3452,6 +3481,8 @@ static int ieq_(const char *a, const char *b) { while (*a && (*a | 32) == (*b | 
 static int recycle_put(const char *path, u32 size, int dir, char *msg) {
     msg[0] = 0;
     if (ieq_(path, "/halcyon") || ieq_(path, "/halcyon/RECYCLE.TXT") || ieq_(path, "/RECYCLE.TXT")) { cat_(msg, "Halcyon needs this one - it stays"); return 0; }
+    if (strlen_(path) > 163) { cat_(msg, "Can't delete: it is too many folders deep"); return 0; }
+    if (nl_sd()) rb_load();                                /* (the list on the card: it may not have been read yet) */
     if (rb_n >= RB_MAX) { cat_(msg, "The Recycle Bin is full - empty it first"); return 0; }
     if (!fat_hide(path, 1)) { cat_(msg, "Can't delete: "); cat_(msg, fat_write_error()); return 0; }
     RbEnt *e = &rb[rb_n]; int k = 0; for (; path[k] && k < 163; k++) e->path[k] = path[k]; e->path[k] = 0;
@@ -3478,18 +3509,23 @@ static void rb_restore(void) {
     }
     rb_save(); ui_dirty();
 }
-static void rb_erase(int i) { fat_erase(rb[i].path, 1); rb_drop(i); }
+static int rb_erase(int i) { if (!fat_erase(rb[i].path, 1) && mem_cmp(fat_write_error(), "not found", 10)) return 0; rb_drop(i); return 1; }   /* 0: still on the card, and in the list */
 static void rb_delete(void) {
     if (rb_sel < 0 || rb_sel >= rb_n) { rb_msg[0] = 0; cat_(rb_msg, "Pick something to delete"); rb_armed = 0; return; }
     if (rb_armed != 1) { rb_armed = 1; rb_msg[0] = 0; cat_(rb_msg, "Tap Delete again to erase it for good"); return; }
-    rb_armed = 0; rb_erase(rb_sel); rb_save(); rb_msg[0] = 0; cat_(rb_msg, "Erased"); ui_dirty();
+    rb_armed = 0; rb_msg[0] = 0;
+    if (rb_erase(rb_sel)) { rb_save(); cat_(rb_msg, "Erased"); } else { cat_(rb_msg, "Not erased: "); cat_(rb_msg, fat_write_error()); sound_play(SND_ERROR); }
+    ui_dirty();
 }
 static void rb_empty(void) {
     if (!rb_n) { rb_msg[0] = 0; cat_(rb_msg, "The Recycle Bin is already empty"); rb_armed = 0; return; }
     if (rb_armed != 2) { char t[12]; itoa_(rb_n, t); rb_armed = 2; rb_msg[0] = 0; cat_(rb_msg, "Tap Empty again to erase "); cat_(rb_msg, t); cat_(rb_msg, rb_n == 1 ? " item" : " items"); return; }
     rb_armed = 0; rb_msg[0] = 0; cat_(rb_msg, "Emptying..."); ui_draw_now();
-    while (rb_n) rb_erase(rb_n - 1);
-    rb_save(); rb_sel = -1; rb_top = 0; rb_msg[0] = 0; cat_(rb_msg, "The Recycle Bin is empty"); sound_play(SND_DING); ui_dirty();
+    int kept = 0; for (int i = rb_n - 1; i >= 0; i--) if (!rb_erase(i)) kept++;
+    rb_save(); rb_sel = -1; rb_top = 0; rb_msg[0] = 0;
+    if (kept) { char t[12]; itoa_(kept, t); cat_(rb_msg, "Not erased ("); cat_(rb_msg, fat_write_error()[0] ? fat_write_error() : "card error"); cat_(rb_msg, "): "); cat_(rb_msg, t); sound_play(SND_ERROR); }
+    else { cat_(rb_msg, "The Recycle Bin is empty"); sound_play(SND_DING); }
+    ui_dirty();
 }
 #define RB_W 240
 #define RB_H 150
@@ -3682,10 +3718,10 @@ static void th_dirs(void) {
     cat_(th_icons, "/halcyon/themes/"); cat_(th_icons, ui_look.theme); cat_(th_sounds, th_icons); cat_(th_icons, "/icons"); cat_(th_sounds, "/sounds");
 }
 static void apps_icons(void) {
-    th_dirs(); static FatEnt ents[64]; const char *const dirs[3] = { th_icons, "/halcyon/icons", "/icons" };
+    th_dirs(); static FatEnt ents[200]; const char *const dirs[3] = { th_icons, "/halcyon/icons", "/icons" };
     u32 hsz; u8 *h = plat_heap(&hsz); if (!h) return;
     for (int dk = 0; dk < 3; dk++) {
-        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 64) : 0;
+        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 200) : 0;
         for (int i = 0; i < n; i++) {
             if (ents[i].dir || ents[i].size > (4u << 20) || !ents[i].size) continue;
             for (int a = 0; a <= NAPPS + 1; a++) {
@@ -3702,11 +3738,11 @@ static void apps_icons(void) {
 }
 void apps_sounds(void) {
     theme_sounds(); if (!nl_sd()) return;
-    th_dirs(); static FatEnt ents[64]; const char *const dirs[3] = { th_sounds, "/halcyon/sounds", "/sounds" };
+    th_dirs(); static FatEnt ents[200]; const char *const dirs[3] = { th_sounds, "/halcyon/sounds", "/sounds" };
     u32 hsz; u8 *h = plat_heap(&hsz); if (!h) return;
     u8 done[NSND] = { 0 };
     for (int dk = 0; dk < 3; dk++) {
-        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 64) : 0;
+        int n = dirs[dk][0] ? fat_list(dirs[dk], ents, 200) : 0;
         for (int i = 0; i < n; i++) {
             if (ents[i].dir || !ents[i].size) continue;
             for (int s = 0; s < NSND; s++) {

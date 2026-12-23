@@ -267,8 +267,8 @@ static int tokens(int type, int ctx, const u16 dq[2], int n, s16 *out) {
     }
     return 16;
 }
-#define MUL1(a) ((((a) * 20091) >> 16) + (a))
-#define MUL2(a) (((a) * 35468) >> 16)
+#define MUL1(a) (((int)((u32)(a) * 20091u) >> 16) + (a))
+#define MUL2(a) ((int)((u32)(a) * 35468u) >> 16)
 static void idct_add(const s16 *in, u8 *dst, int stride) {
     int C[16], *t = C;
     for (int i = 0; i < 4; i++, t += 4) {

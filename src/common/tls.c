@@ -24,8 +24,8 @@ static struct {
     u64 wseq, rseq;
     u8 master[48], crand[32], srand[32];
     Sha256 h256; Sha512 h384;            /* running hashes of the handshake (the suite picks one) */
-    u8 in[18 * 1024]; u32 in_len;        /* raw bytes from TCP */
-    u8 app[17 * 1024]; u32 app_off, app_len;   /* decrypted application data */
+    u8 in[18 * 1024 + 8]; u32 in_len;        /* raw bytes from TCP */
+    u8 app[16384 + 2048]; u32 app_off, app_len;   /* decrypted application data */
 } S;
 static const char *err = "";
 const char *tls_error(void) { return err; }
@@ -167,6 +167,7 @@ static int next_handshake(u8 *type, u8 **body, u32 *blen, u32 timeout) {
         static u8 rec[16384 + 2048]; u32 n;
         int t = read_record(rec, &n, timeout);
         if (t < 0) return 0;
+        if (t == 21 && S.ver != 13 && n >= 2 && rec[0] == 1 && rec[1] == 112) continue;      /* only a warning: the server didn't expect this name, and goes on */
         if (t == 21) { err = n >= 2 ? alert_name(rec[1]) : "alert"; return 0; }
         if (t == 20 && S.ver != 12) continue;                         /* TLS 1.3 compatibility ChangeCipherSpec */
         if (t != 22) { err = "unexpected record during handshake"; return 0; }

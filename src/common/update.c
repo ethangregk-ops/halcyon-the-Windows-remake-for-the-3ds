@@ -51,7 +51,7 @@ static u32 jstr(const char *p, const char *e, char *o, u32 max) {     /* a JSON 
     o[k] = 0; return k;
 }
 static void load_cfg(void) {
-    static int done; if (done) return; done = 1;
+    static int done; if (done || !apps_sd_soon()) return; done = 1;
     char p[48] = "", t[160]; u32 n = 0; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "UPDATE.CFG");
     if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &n)) return; t[n] = 0;
     for (char *l = t; *l;) {
@@ -102,7 +102,7 @@ static int get(const char *url, u8 *b, u32 max, u32 *n, int show) {   /* follows
         st = http_stream_open2(host, 443, path, 0, 1, 0);
         if (st <= 0 && !again) { again = 1; tls_prefer12(host); hop--; continue; }        /* once more, over TLS 1.2 */
         if (st >= 300 && st < 400 && http_location[0]) {
-            http_stream_close(); u[0] = 0; if (http_location[0] == '/') { cat_(u, "https://"); cat_(u, host); }
+            http_stream_close(); u[0] = 0; if (http_location[0] == '/') { cat_(u, "https:"); if (http_location[1] != '/') { cat_(u, "//"); cat_(u, host); } }
             int l = strlen_(u); for (int i = 0; http_location[i] && l < 1023; i++) u[l++] = http_location[i]; u[l] = 0; continue;
         }
         break;
@@ -250,8 +250,10 @@ static void install(void) {
     char bak[110] = ""; cat_(bak, where); cat_(bak, ".bak"); char bakname[48] = ""; cat_(bakname, name); cat_(bakname, ".bak");
     int had = fat_stat(where, &e) && !e.dir;
     if (had) { if (fat_stat(bak, &e)) fat_erase(bak, 0); if (!fat_rename(where, bakname)) { char m[120] = "Couldn't keep the old one: "; cat_(m, fat_write_error()); failed(m); return; } }
-    if (!fat_save(dir, name, b, n, fd, ft)) {
-        char m[120] = "Not saved: "; cat_(m, fat_write_error());
+    int ok = fat_save(dir, name, b, n, fd, ft), bad = 0;
+    if (ok) { u32 got = 0; u8 *c = b + (8u << 20); if (!fat_read(where, c, 8u << 20, &got) || got != n || mem_cmp(c, b, (int)n)) { ok = 0; bad = 1; } }      /* read it back: a worn card can lie */
+    if (!ok) {
+        char m[120] = "Not saved: "; cat_(m, bad ? "the card didn't keep it whole" : fat_write_error());
         FatEnt x; if (fat_stat(where, &x)) fat_erase(where, 0);
         if (had) fat_rename(bak, name);                                 /* put the old one back */
         failed(m); return;

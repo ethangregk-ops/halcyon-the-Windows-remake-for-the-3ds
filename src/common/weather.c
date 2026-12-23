@@ -9,7 +9,7 @@
 
 static int in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
 static void field(int x, int y, int w, int h, u16 bg) { gfx_fill(x, y, w, h, bg); gfx_bevel(x, y, w, h, 1); }
-static void two(char *o, int v) { char t[4]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
+static void two(char *o, int v) { char t[12]; if (v < 10) cat_(o, "0"); itoa_(v, t); cat_(o, t); }
 const char *apps_cfg_dir(void); int apps_sd(void); void fat_now(u16 *fd, u16 *ft);
 
 /* ---- what we know ---- */
@@ -21,7 +21,7 @@ static int cur_t, cur_feel, cur_hum, cur_wind, cur_code, cur_day = 1; static cha
 #define NH 48
 static int h_n, h_t[NH], h_code[NH], h_rain[NH], h_day[NH]; static char h_time[NH][6];   /* "14:00" */
 static int d_n, d_max[7], d_min[7], d_code[7], d_rain[7]; static char d_date[7][11];
-static u32 fetched_ms;
+static u32 fetched_ms, tried_ms;
 /* search results */
 static int s_n; static char s_name[6][64], s_lat[6][16], s_lon[6][16];
 static int mode;                                          /* 0 the forecast, 1 choosing from search results */
@@ -39,6 +39,7 @@ static const char *num10(const char *p, int *v) {          /* "12.34" -> 123; nu
     if (*p == 'n') { *v = 0; return p + 4; }
     for (; (*p >= '0' && *p <= '9') || *p == '.'; p++) {
         if (*p == '.') { frac = 0; continue; }
+        if (a > 9999) continue;                               /* (no weather has such a number) */
         if (frac < 0) a = a * 10 + (*p - '0'); else if (frac++ == 0) a = a * 10 + (*p - '0');
     }
     if (frac <= 0) a *= 10;
@@ -121,8 +122,8 @@ static void save(void) {
     u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "WEATHER.CFG", t, (u32)strlen_(t), fd, ft);
 }
 static void load(void) {
-    static int done; if (done) return; done = 1;
-    static char t[256]; u32 got = 0; if (!apps_sd()) return;
+    static int done; if (done || !apps_sd_soon()) return; done = 1;
+    static char t[256]; u32 got = 0;
     char path[40] = ""; cat_(path, apps_cfg_dir()); if (path[1]) cat_(path, "/"); cat_(path, "WEATHER.CFG");
     if (!fat_read(path, t, sizeof t - 1, &got)) return; t[got] = 0;
     for (char *l = t; *l;) {
@@ -148,7 +149,7 @@ static int get(const char *host, const char *path, u32 *n) {
     b[*n] = 0; return 1;
 }
 static void fetch(void) {
-    if (!lat[0]) return;
+    if (!lat[0]) return; tried_ms = plat_ms();
     static char path[400]; path[0] = 0;
     cat_(path, "/v1/forecast?latitude="); cat_(path, lat); cat_(path, "&longitude="); cat_(path, lon);
     cat_(path, "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day");
@@ -219,7 +220,7 @@ static void search_done(int ok) {
 }
 static void choose(int i) {
     place[0] = 0; cat_(place, s_name[i]); lat[0] = 0; cat_(lat, s_lat[i]); lon[0] = 0; cat_(lon, s_lon[i]);
-    mode = 0; save(); ui_draw_now(); fetch();
+    mode = 0; have = 0; save(); ui_draw_now(); fetch();         /* (not the last place's weather under the new name) */
 }
 
 /* ---- the window ---- */
@@ -232,7 +233,7 @@ static void w_open(int arg) {
 static const char *const wd[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 static int weekday(const char *date) {                     /* "2026-12-21" */
     int y = 0, m = 0, d = 0, i = 0; for (; i < 4; i++) y = y * 10 + (date[i] - '0'); m = (date[5] - '0') * 10 + date[6] - '0'; d = (date[8] - '0') * 10 + date[9] - '0';
-    if (m < 3) { m += 12; y--; } return (d + 13 * (m + 1) / 5 + y + y / 4 - y / 100 + y / 400 + 6) % 7;
+    if (m < 3) { m += 12; y--; } return (((d + 13 * (m + 1) / 5 + y + y / 4 - y / 100 + y / 400 + 6) % 7) + 7) % 7;
 }
 static void w_draw(int cx, int cy) {
     gfx_fill(cx, cy, W_W, W_H, C_FACE);
@@ -316,7 +317,7 @@ static void w_press(int x, int y, int btn, int dbl) {
     }
 }
 static void w_release(void) { hot = -1; }
-static void w_tick(void) { if (lat[0] && net_cfg.up && have && !busy && plat_ms() - fetched_ms > 30 * 60000) fetch(); }   /* every half hour while open */
+static void w_tick(void) { if (lat[0] && net_cfg.up && have && !busy && plat_ms() - fetched_ms > 30 * 60000 && plat_ms() - tried_ms > 5 * 60000) fetch(); }   /* every half hour while open; no answer: again after 5 minutes */
 const char *const icon_weather[] = {
 "................","..y..y..........","...yyy..........",".yyyyyyy........","..yyyyy.kkk.....",".y.yyykkwwwkk...","...y.kwwwwwwwk..","....kwwwwwwwwwk.",
 "..kkwwwwwwwwwwk.",".kwwwwwwwwwwwwk.",".kwwwwwwwwwwwwk.","..kkkkkkkkkkkk..","...b...b...b....","..b...b...b.....",".b...b...b......","................"};

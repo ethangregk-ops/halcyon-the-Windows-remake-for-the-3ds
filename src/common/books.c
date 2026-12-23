@@ -34,7 +34,7 @@ static u8 *area(u32 mb) { u32 n; u8 *h = plat_heap(&n); return h ? h + (mb << 20
 static struct { u32 at, len; char name[64]; } ps[NPOS]; static int nps, ps_ok; static int size_ = 1, paper;     /* text: 0 small, 1 medium, 2 large; paper: 0 white, 1 sepia, 2 night */
 static u32 num(const char **p) { u32 v = 0; while (**p >= '0' && **p <= '9') v = v * 10 + (u32)(*(*p)++ - '0'); return v; }
 static void ps_load(void) {
-    if (ps_ok) return; ps_ok = 1; static char t[NPOS * 90]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "BOOKPOS.TXT"); if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return; t[got] = 0;
+    if (ps_ok || !apps_sd_soon()) return; ps_ok = 1; static char t[NPOS * 90]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "BOOKPOS.TXT"); if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return; t[got] = 0;
     for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; const char *q = l; if (!mem_cmp(l, "look ", 5)) { q = l + 5; size_ = (int)(num(&q) % 3); if (*q) q++; paper = (int)(num(&q) % 3); } else if (nps < NPOS) { u32 a = num(&q), n; if (*q == '|') { q++; n = num(&q); if (*q == '|') { ps[nps].at = a; ps[nps].len = n; copy(ps[nps++].name, q + 1, 64); } } } *e = sv; l = *e ? e + 1 : e; }
 }
 static void ps_save(void) { static char t[NPOS * 90]; char n[12]; t[0] = 0; cat_(t, "look "); itoa_(size_, n); cat_(t, n); cat_(t, " "); itoa_(paper, n); cat_(t, n); cat_(t, "\n"); for (int i = 0; i < nps; i++) { itoa_((int)ps[i].at, n); cat_(t, n); cat_(t, "|"); itoa_((int)ps[i].len, n); cat_(t, n); cat_(t, "|"); cat_(t, ps[i].name); cat_(t, "\n"); } u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "BOOKPOS.TXT", t, (u32)strlen_(t), fd, ft); }
@@ -42,11 +42,11 @@ static int ps_find(const char *n) { ps_load(); for (int i = 0; i < nps; i++) if 
 static void ps_set(const char *n, u32 at, u32 len) { int i = ps_find(n); if (i < 0) { if (nps == NPOS) { for (int j = 1; j < NPOS; j++) ps[j - 1] = ps[j]; nps--; } i = nps++; copy(ps[i].name, n, 64); } ps[i].at = at; ps[i].len = len; ps_save(); }
 
 /* ---- a ZIP, read from the card as needed ---- */
-static char zpath[100]; static u8 *cdir; static u32 cd_n; static int zn;
+static char zpath[224]; static u8 *cdir; static u32 cd_n; static int zn;
 static u32 g16(const u8 *p) { return p[0] | p[1] << 8; }
 static u32 g32(const u8 *p) { return g16(p) | g16(p + 2) << 16; }
 static int zip_open(const char *path) {
-    copy(zpath, path, 100); u32 got, size = 0; u8 *b = area(50); if (!b || !fat_read_at(path, 0, b, 16, &got, &size) || size < 100) return 0;
+    copy(zpath, path, 224); u32 got, size = 0; u8 *b = area(50); if (!b || !fat_read_at(path, 0, b, 16, &got, &size) || size < 100) return 0;
     u32 tail = size > 66000 ? 66000 : size; if (!fat_read_at(path, size - tail, b, tail, &got, &size) || got < 22) return 0;
     for (u32 i = got - 22;; i--) { if (g32(b + i) == 0x06054b50) { u32 off = g32(b + i + 16); cd_n = g32(b + i + 12); zn = (int)g16(b + i + 10); if (cd_n > (1u << 20) || off + cd_n > size) return 0; cdir = area(51); return fat_read_at(path, off, cdir, cd_n, &got, &size) && got == cd_n; } if (!i) return 0; }
 }
@@ -248,8 +248,8 @@ int books_open_file(const char *path) {
 
 /* ---- the shelf ---- */
 static void scan(void) {
-    scanned = 1; nbk = 0; top_ = 0; sel_ = -1; static FatEnt e[NBOOK]; int n = apps_sd() ? fat_list("/Books", e, NBOOK) : 0;
-    for (int i = 0; i < n; i++) if (!e[i].dir && e[i].name[0] != '.' && (ext(e[i].name, ".epub") || ext(e[i].name, ".txt"))) { copy(bk[nbk].name, e[i].name, 64); bk[nbk++].size = e[i].size; }
+    scanned = 1; nbk = 0; top_ = 0; sel_ = -1; static FatEnt e[600]; int n = apps_sd() ? fat_list("/Books", e, 600) : 0;
+    for (int i = 0; i < n && nbk < NBOOK; i++) if (!e[i].dir && e[i].name[0] != '.' && (ext(e[i].name, ".epub") || ext(e[i].name, ".txt"))) { copy(bk[nbk].name, e[i].name, 64); bk[nbk++].size = e[i].size; }
 }
 /* free classics (Project Gutenberg's numbers); a search shows others */
 typedef struct { u32 id; char t[72], a[40]; } Find; static Find fd_[60]; static int nfd, searched; static char query[60];

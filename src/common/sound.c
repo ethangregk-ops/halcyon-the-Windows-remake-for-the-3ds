@@ -19,12 +19,12 @@ static int parse_wav(const u8 *d, u32 n, const u8 **pcm, u32 *bytes, u32 *rate) 
     u32 off = 12; int fmt_ok = 0;
     while (off + 8 <= n) {
         u32 id = rd32(d + off), sz = rd32(d + off + 4);
-        const u8 *c = d + off + 8;
-        if (id == 0x20746d66) {                         /* "fmt " */
+        const u8 *c = d + off + 8; if (sz > n - off - 8) sz = n - off - 8;      /* cut short: use what is there */
+        if (id == 0x20746d66) {
+            if (sz < 16) return 0;                         /* "fmt " */
             if (rd16(c) != 1 || rd16(c + 2) != 1 || rd16(c + 14) != 16) return 0;
             *rate = rd32(c + 4); fmt_ok = 1;
         } else if (id == 0x61746164 && fmt_ok) {         /* "data" */
-            if (off + 8 + sz > n) sz = n - off - 8;   /* truncated file: play what we have */
             *pcm = c; *bytes = sz & ~3u; return 1;
         }
         off += 8 + ((sz + 1) & ~1u);
@@ -37,13 +37,12 @@ static u32 wav_to_mono16(const u8 *d, u32 n, s16 *dst, u32 room, u32 *rate) {
     if (n < 44 || rd32(d) != 0x46464952 || rd32(d + 8) != 0x45564157) return 0;
     u32 off = 12; int ch = 0, bits = 0, align = 0;
     while (off + 8 <= n) {
-        u32 id = rd32(d + off), sz = rd32(d + off + 4); const u8 *c = d + off + 8;
-        if (id == 0x20746d66 && off + 8 + 16 <= n) {
+        u32 id = rd32(d + off), sz = rd32(d + off + 4); const u8 *c = d + off + 8; if (sz > n - off - 8) sz = n - off - 8;
+        if (id == 0x20746d66 && sz >= 16) {
             u16 tag = rd16(c); ch = rd16(c + 2); *rate = rd32(c + 4); align = rd16(c + 12); bits = rd16(c + 14);
             if (tag == 0xFFFE && sz >= 26) tag = rd16(c + 24);           /* WAVE_FORMAT_EXTENSIBLE */
-            if (tag != 1 || ch < 1 || ch > 8 || (bits != 8 && bits != 16 && bits != 24) || align < ch * bits / 8) return 0;
+            if (*rate < 1000 || *rate > 200000 || tag != 1 || ch < 1 || ch > 8 || (bits != 8 && bits != 16 && bits != 24) || align < ch * bits / 8) return 0;
         } else if (id == 0x61746164 && ch) {
-            if (off + 8 + sz > n) sz = n - off - 8;
             u32 frames = sz / (u32)align, out = 0, B = (u32)bits / 8;
             if (frames > room / 2) frames = room / 2;
             for (u32 f = 0; f < frames; f++) {

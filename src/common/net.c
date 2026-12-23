@@ -204,7 +204,7 @@ int net_dhcp(void (*log)(int, const char *)) {
         /* announce ourselves, then learn the router's MAC address */
         send_arp(1, (const u8 *)"\0\0\0\0\0\0", net_cfg.ip, bcast_mac);
         if (gw[0] || gw[1] || gw[2] || gw[3]) {
-            memcpy(arp_want, gw, 4);
+            memcpy(arp_want, gw, 4); arp_got = 0; memset(arp_cache, 0, sizeof arp_cache);      /* (after a new connection the old answers no longer count) */
             for (int i = 0; i < 3 && !arp_got; i++) {
                 arp_got = 0; send_arp(1, (const u8 *)"\0\0\0\0\0\0", gw, bcast_mac);
                 if (pump(1000, &arp_got) < 0) break;
@@ -281,7 +281,7 @@ int net_dns(const char *name, u8 ip[4], void (*log)(int, const char *)) {
     int dots = 0, num = 1; for (const char *c = name; *c; c++) { if (*c == '.') dots++; else if (*c < '0' || *c > '9') num = 0; }
     if (num && dots == 3) { int v = 0, k = 0; for (const char *c = name;; c++) { if (*c == '.' || !*c) { ip[k++] = (u8)v; v = 0; if (!*c) break; } else v = v * 10 + (*c - '0'); } return 1; }
     u8 mac_to[6]; if (!next_hop(net_cfg.dns, mac_to)) { LOG(0, put("DNS server unreachable")); return 0; }
-    static u8 q[300]; u16 k = 12;
+    static u8 q[340]; u16 k = 12;
     for (int t = 0; t < 3; t++) {
         dns_id = rand16(); dns_port = (u16)(49152 + (rand16() & 0x3FFF));
         memset(q, 0, 12); w16(q, dns_id); w16(q + 2, 0x0100); w16(q + 4, 1);       /* recursion desired, 1 question */
@@ -300,6 +300,7 @@ int net_dns(const char *name, u8 ip[4], void (*log)(int, const char *)) {
             if (n < 12 || (m[0] << 8 | m[1]) != dns_id || !(m[2] & 0x80)) continue;
             int rcode = m[3] & 15;
             if (rcode == 3) { LOG(0, put("No such host: "); put(name)); return 0; }
+            if (rcode == 2 && t < 2) break;                              /* the server stumbled: ask again */
             if (rcode) { LOG(0, put("DNS error "); putn((u32)rcode)); return 0; }
             u16 qd = rd16(m + 4), an = rd16(m + 6); int i = 12;
             for (u16 j = 0; j < qd && i >= 0; j++) { i = skip_name(m, n, (u16)i); if (i >= 0) i += 4; }
@@ -543,7 +544,7 @@ static int chunks_complete(const u8 *b, u32 n) {
             for (;;) { if (r + 1 < n && b[r] == '\r' && b[r + 1] == '\n') return 1; if (r < n && b[r] == '\n') return 1;
                        while (r < n && b[r] != '\n') r++; if (r >= n) return 0; r++; }
         }
-        if (n - r < sz + 2) return 0;
+        if (sz > n || n - r < sz + 2) return 0;
         r += sz; while (r < n && b[r] != '\n') r++; if (r >= n) return 0; r++;
     }
 }
@@ -551,7 +552,7 @@ static int chunks_complete(const u8 *b, u32 n) {
 /* ---- cookies (kept in memory until the system restarts) ---- */
 #define CK_MAX 64
 static u8 lc(u8 c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
-typedef struct { char dom[64], path[48], name[48], val[160]; u8 host_only, secure, used, http; u32 exp; } Cookie;   /* exp: day number, 0 = this session */
+typedef struct { char dom[64], path[48], name[48], val[400]; u8 host_only, secure, used, http; u32 exp; } Cookie;   /* exp: day number, 0 = this session */
 static Cookie jar[CK_MAX]; static int jar_dirty;
 static s32 days_from_civil(int y, int m, int d) {           /* days since 1970-01-01 */
     y -= m <= 2; int era = (y >= 0 ? y : y - 399) / 400; int yoe = y - era * 400;
@@ -586,7 +587,7 @@ static void cookie_set(const char *host, const char *path, const char *h) {   /*
     while (h[i] == ' ') i++;
     while (h[i] && h[i] != '=' && h[i] != ';' && k < 47) c.name[k++] = h[i++]; c.name[k] = 0;
     if (h[i] != '=' || !k) return;
-    i++; k = 0; while (h[i] && h[i] != ';' && k < 159) c.val[k++] = h[i++]; c.val[k] = 0;
+    i++; k = 0; while (h[i] && h[i] != ';' && k < 399) c.val[k++] = h[i++]; c.val[k] = 0; if (h[i] && h[i] != ';') return;      /* too long to keep: half of it would only confuse the site */
     k = 0; for (; host[k] && k < 63; k++) c.dom[k] = (char)lc((u8)host[k]); c.dom[k] = 0;
     k = 0; { int last = 0; for (int j = 0; path[j] && path[j] != '?'; j++) if (path[j] == '/') last = j; for (; k < last && k < 47; k++) c.path[k] = path[k]; } 
     if (!k) c.path[k++] = '/'; c.path[k] = 0;
@@ -617,7 +618,10 @@ static void cookie_set(const char *host, const char *path, const char *h) {   /*
     }
     if (js_asks && (c.http || (slot >= 0 && jar[slot].http))) return;
     if (remove) { if (slot >= 0) { jar[slot].used = 0; jar_dirty = 1; } return; }
-    if (slot < 0) slot = freeslot >= 0 ? freeslot : 0;
+    if (slot < 0) slot = freeslot;
+    if (slot < 0) { static int turn; for (int j = 0; j < CK_MAX && slot < 0; j++) if (expired(&jar[j])) slot = j;      /* full: one that ran out, one for this session only, or each in its turn */
+                    for (int j = 0; j < CK_MAX && slot < 0; j++) { int q = (turn + j) % CK_MAX; if (!jar[q].exp) slot = q; }
+                    if (slot < 0) slot = turn; turn = (slot + 1) % CK_MAX; }
     if (mem_cmp(&jar[slot], &c, sizeof c)) { jar[slot] = c; jar_dirty = 1; }
 }
 static void cookie_header(const char *host, const char *path, int secure, char *out, int max) {
@@ -657,7 +661,7 @@ void http_cookies_load(const char *t, u32 len) {
     while (i < len && j < CK_MAX) {
         u32 e = i; while (e < len && t[e] != '\n') e++;
         if (t[i] != '#' && e > i) {
-            Cookie c; memset(&c, 0, sizeof c); char *f[4] = { c.dom, c.path, c.name, c.val }; int lim[4] = { 63, 47, 47, 159 }, fld = 0, k = 0; u32 num[4] = {0, 0, 0, 0};
+            Cookie c; memset(&c, 0, sizeof c); char *f[4] = { c.dom, c.path, c.name, c.val }; int lim[4] = { 63, 47, 47, 399 }, fld = 0, k = 0; u32 num[4] = {0, 0, 0, 0};
             for (u32 q = i; q < e; q++) {
                 if (t[q] == '\t') { fld++; k = 0; continue; }
                 if (t[q] == '\r') continue;
@@ -770,23 +774,25 @@ static int conn_open(const char *host, u16 port, int secure, int *pi, void (*log
     conn.port = cport; conn.secure = secure; conn.alive = 1;
     return 1;
 }
+#define REQ_MAX 8192
+static char req[REQ_MAX];
 /* The request's head. extra: more header lines ("Name: value\r\n"), or 0 */
-static void build_request(char *req, const char *method, const char *host, u16 port, const char *path, int pi, int secure,
+static void build_request(const char *method, const char *host, u16 port, const char *path, int pi, int secure,
                           const u8 *body, u32 blen, const char *ctype, const char *extra) {
-    static char abs_url[2600], ck[1200];
+    static char abs_url[2600], ck[2400];
     if (pi >= 0) { abs_url[0] = 0; cat_(abs_url, "http://"); cat_(abs_url, host); if (port != 80) { char t[8]; itoa_(port, t); cat_(abs_url, ":"); cat_(abs_url, t); } cat_(abs_url, path[0] ? path : "/"); }
     req[0] = 0;
-    cat_(req, method); cat_(req, " "); cat_(req, pi >= 0 ? abs_url : path[0] ? path : "/"); cat_(req, old_style ? " HTTP/1.0\r\nHost: " : " HTTP/1.1\r\nHost: "); cat_(req, host);
-    if ((secure && port != 443) || (!secure && port != 80)) { char t[8]; itoa_(port, t); cat_(req, ":"); cat_(req, t); }
-    if (http_agent) { cat_(req, "\r\nUser-Agent: "); cat_(req, http_agent); }
-    else cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
-    cat_(req, "\r\nAccept: "); cat_(req, http_accept ? http_accept : "text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5"); cat_(req, "\r\n");
-    if (extra) cat_(req, extra);
-    if (!extra || extra == http_auth) cat_(req, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");
+    cat_n(req, REQ_MAX, method); cat_n(req, REQ_MAX, " "); cat_n(req, REQ_MAX, pi >= 0 ? abs_url : path[0] ? path : "/"); cat_n(req, REQ_MAX, old_style ? " HTTP/1.0\r\nHost: " : " HTTP/1.1\r\nHost: "); cat_n(req, REQ_MAX, host);
+    if ((secure && port != 443) || (!secure && port != 80)) { char t[8]; itoa_(port, t); cat_n(req, REQ_MAX, ":"); cat_n(req, REQ_MAX, t); }
+    if (http_agent) { cat_n(req, REQ_MAX, "\r\nUser-Agent: "); cat_n(req, REQ_MAX, http_agent); }
+    else cat_n(req, REQ_MAX, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
+    cat_n(req, REQ_MAX, "\r\nAccept: "); cat_n(req, REQ_MAX, http_accept ? http_accept : "text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5"); cat_n(req, REQ_MAX, "\r\n");
+    if (extra) cat_n(req, REQ_MAX, extra);
+    if (!extra || extra == http_auth) cat_n(req, REQ_MAX, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");
     cookie_header(host, path[0] ? path : "/", secure != 0, ck, sizeof ck); if (http_no_cookies) ck[0] = 0;
-    if (ck[0]) { cat_(req, "Cookie: "); cat_(req, ck); cat_(req, "\r\n"); }
-    if (body) { char t[12]; cat_(req, "Content-Type: "); cat_(req, ctype ? ctype : "application/x-www-form-urlencoded"); cat_(req, "\r\nContent-Length: "); itoa_((int)blen, t); cat_(req, t); cat_(req, "\r\n"); }
-    cat_(req, "\r\n");
+    if (ck[0]) { cat_n(req, REQ_MAX, "Cookie: "); cat_n(req, REQ_MAX, ck); cat_n(req, REQ_MAX, "\r\n"); }
+    if (body) { char t[12]; cat_n(req, REQ_MAX, "Content-Type: "); cat_n(req, REQ_MAX, ctype ? ctype : "application/x-www-form-urlencoded"); cat_n(req, REQ_MAX, "\r\nContent-Length: "); itoa_((int)blen, t); cat_n(req, REQ_MAX, t); cat_n(req, REQ_MAX, "\r\n"); }
+    cat_n(req, REQ_MAX, "\r\n");
     { int k = 0; for (; req[k] && k + 1 < (int)sizeof http_last_request; k++) http_last_request[k] = req[k] == '\r' ? ' ' : req[k]; http_last_request[k] = 0; }
 }
 static void stream_interrupt(void);
@@ -803,14 +809,13 @@ static int http_request1(const char *method, const char *host, u16 port, const c
     http_proxy_used = pi;
     int reuse = conn.alive && conn.port == cport && conn.secure == secure && !mem_cmp(conn.host, chost, strlen_(chost) + 1);
     if (!reuse) http_close();
-    static char req[5600];
     u32 got = 0, hdr = 0, hlen = 0, t0 = 0; int status = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (!reuse) {
             int r = conn_open(host, port, secure, &pi, log);
             if (r <= 0) return r;
         }
-        build_request(req, method, host, port, path, pi, secure, body, blen, ctype, http_auth[0] ? http_auth : 0);
+        build_request(method, host, port, path, pi, secure, body, blen, ctype, http_auth[0] ? http_auth : 0);
         int ok = C_SEND((const u8 *)req, (u32)strlen_(req)) >= 0 && (!body || !blen || C_SEND(body, blen) >= 0);
         got = 0; hdr = 0; hlen = 0; status = 0; t0 = plat_ms();
         int clen = -1, chunked = 0, close_after = 0, complete = 0, failed = !ok;
@@ -826,7 +831,7 @@ static int http_request1(const char *method, const char *host, u16 port, const c
                 if (got > 12 && buf[0] == 'H' && buf[4] == '/') { u32 k = 9; status = 0; while (k < got && buf[k] >= '0' && buf[k] <= '9') status = status * 10 + (buf[k++] - '0'); }
                 if (status == 100) { memcpy(buf, buf + be, got - be); got -= be; continue; }   /* 100 Continue */
                 hdr = be; hlen = i;
-                char v[24]; if (header_val(buf, i, "content-length:", 0, v, sizeof v)) { clen = 0; for (int q = 0; v[q] >= '0' && v[q] <= '9'; q++) clen = clen * 10 + (v[q] - '0'); }
+                char v[24]; if (header_val(buf, i, "content-length:", 0, v, sizeof v)) { clen = 0; for (int q = 0; v[q] >= '0' && v[q] <= '9'; q++) clen = clen > 200000000 ? 2000000000 : clen * 10 + (v[q] - '0'); }
                 chunked = header_has(buf, i, "transfer-encoding:", "chunked");
                 close_after = header_has(buf, i, "connection:", "close") || buf[7] == '0';         /* HTTP/1.0 reply */
                 if (status == 204 || status == 304 || (status >= 100 && status < 200) || !mem_cmp(method, "HEAD", 4)) clen = 0;
@@ -856,7 +861,7 @@ static int http_request1(const char *method, const char *host, u16 port, const c
     if (http_heads) { u32 k = 0; for (u32 q = 0; q < i && k + 1 < http_heads_max; q++) if (buf[q] != '\r') http_heads[k++] = buf[q] ? (char)buf[q] : ' '; http_heads[k] = 0; }
     http_location[0] = 0; header_val(buf, i, "location:", 0, http_location, sizeof http_location);
     http_ctype[0] = 0; header_val(buf, i, "content-type:", 0, http_ctype, sizeof http_ctype);
-    if (!http_no_cookies) { static char sc[600]; for (int k = 0; k < 40 && header_val(buf, i, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
+    if (!http_no_cookies) { static char sc[900]; for (int k = 0; k < 40 && header_val(buf, i, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
     int chunked = header_has(buf, i, "transfer-encoding:", "chunked"), gz = header_has(buf, i, "content-encoding:", "gzip");
     u32 bodyoff = hdr <= got ? hdr : got;
     memcpy(buf, buf + bodyoff, got - bodyoff);
@@ -901,12 +906,12 @@ int http_stream_open2(const char *host, u16 port, const char *path, u32 from, in
     int again = http_stream_keep && pi < 0 && conn.alive && conn.port == port && conn.secure == secure && !mem_cmp(conn.host, host, strlen_(host) + 1);
 retry:
     if (!again) { http_close(); if (conn_open(host, port, secure, &pi, log) <= 0) return secure ? -1 : 0; }
-    static char req[5600], extra[600];
+    static char extra[600];
     extra[0] = 0;
     if (from || http_stream_to) { char t[12]; cat_(extra, "Range: bytes="); itoa_((int)from, t); cat_(extra, t); cat_(extra, "-"); if (http_stream_to) { itoa_((int)http_stream_to, t); cat_(extra, t); } cat_(extra, "\r\n"); }
     if (http_stream_referer[0]) { cat_(extra, "Referer: "); cat_(extra, http_stream_referer); cat_(extra, "\r\n"); }   /* the page the player was on */
     cat_(extra, http_stream_keep ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
-    build_request(req, "GET", host, port, path, pi, secure, 0, 0, 0, extra);
+    build_request("GET", host, port, path, pi, secure, 0, 0, 0, extra);
     if (s_send((const u8 *)req, (u32)strlen_(req)) < 0) { if (again) { again = 0; goto retry; } LOG(0, put("Send failed: "); put(terr)); http_stream_close_raw(); return 0; }
     /* the reply's head */
     u32 n = 0, be = 0, hl = 0, t0 = plat_ms();
@@ -924,7 +929,7 @@ retry:
     { u32 k = 0; for (; k < hl && k + 1 < sizeof http_last_headers; k++) http_last_headers[k] = sx.hb[k] == '\r' ? ' ' : (char)sx.hb[k]; http_last_headers[k] = 0; }
     http_location[0] = 0; header_val(sx.hb, hl, "location:", 0, http_location, sizeof http_location);
     http_ctype[0] = 0; header_val(sx.hb, hl, "content-type:", 0, http_ctype, sizeof http_ctype);
-    { static char sc[600]; for (int k = 0; k < 40 && header_val(sx.hb, hl, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
+    { static char sc[900]; for (int k = 0; k < 40 && header_val(sx.hb, hl, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
     char v[64]; u32 clen = 0; int have_len = 0;
     if (header_val(sx.hb, hl, "content-length:", 0, v, sizeof v)) { have_len = 1; for (int q = 0; v[q] >= '0' && v[q] <= '9'; q++) clen = clen * 10 + (u32)(v[q] - '0'); }
     http_stream_start = 0; http_stream_total = 0;

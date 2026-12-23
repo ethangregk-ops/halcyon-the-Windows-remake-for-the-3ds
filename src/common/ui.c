@@ -629,7 +629,7 @@ static void draw_keyboard(void) {
         shown[k] = 0; gfx_text(fx + 4, fy + 5, shown, C_TEXT);
         gfx_vline(fx + 4 + (cur - st) * 6 - 1, fy + 4, 10, C_TEXT);
     } else {
-    for (int i = 0; i < n && k < 70; i++) shown[k++] = (kb_secret && !kb_show) ? '*' : kb_buf[i];
+    for (int i = n > 70 ? n - 70 : 0; i < n; i++) shown[k++] = (kb_secret && !kb_show) ? '*' : kb_buf[i];
     shown[k] = 0;
     int maxc = (fw - 10) / 6; const char *vis = k > maxc ? shown + (k - maxc) : shown;
     int ex = gfx_text(fx + 4, fy + 5, vis, C_TEXT);
@@ -835,6 +835,10 @@ int ui_full_touch;                                /* the press a full-screen pro
 void ui_fullscreen(const UiFull *f) { ui_full = f; capture = -1; drag_win = -1; menu_open = 0; dirty = 1; }
 void apps_boot(void);
 void apps_wake(void);
+static void go_to_sleep(void) {                       /* what plays is paused first (the sound hardware goes quiet) and can be carried on afterwards */
+    void music_yield(void); void netaudio_yield(void); void video_wake(void);
+    video_wake(); music_yield(); netaudio_yield(); plat_sleep(); apps_wake();
+}
 int ui_step(const Input *inp, u32 now_ms) {
     { static int booted; if (!booted && now_ms > 1500) { booted = 1; apps_boot(); } }
     now = now_ms;
@@ -851,6 +855,7 @@ int ui_step(const Input *inp, u32 now_ms) {
         if (!last_input) last_input = now;
         if (saver_on()) {
             u32 evs = plat_events();
+            if (evs & (EVT_LID_CLOSE | EVT_POWER_PRESS)) { saver_end(); go_to_sleep(); last_input = plat_ms(); prev = inp->held | (inp->touch ? BTN_A : 0); was_touch = inp->touch; dirty = 1; return 1; }
             if (active || evs) { saver_end(); last_input = now; prev = inp->held | (inp->touch ? BTN_A : 0); was_touch = inp->touch; dirty = 1; if (evs & EVT_POWER_HELD) request_power(0); return 1; }
             { static u32 ls; if (now / 1000 != ls) { ls = now / 1000; if (ls % 5 == 1) { void mail_bg_tick(void); mail_bg_tick(); } void clocktools_tick(void); clocktools_tick(); } }   /* new mail, even under the screen saver */
             return 1;
@@ -864,8 +869,7 @@ int ui_step(const Input *inp, u32 now_ms) {
     if (ev & EVT_POWER_HELD) { request_power(0); return 1; }          /* long press: shut down */
     if (ev & EVT_HOME) { ui_home(); return 1; }
     if (ev & (EVT_POWER_PRESS | EVT_LID_CLOSE)) {                     /* short press or lid: sleep */
-        plat_sleep();
-        apps_wake();
+        go_to_sleep();
         prev = inp->held | (inp->touch ? BTN_A : 0);                  /* ignore buttons held while waking */
         was_touch = inp->touch; drag_win = -1; capture = -1; press_btn = -1; size_win = -1; dk_on = 0;
         dirty = 1; return 1;
@@ -939,6 +943,7 @@ int ui_step(const Input *inp, u32 now_ms) {
 
     if (kb_open && (down & BTN_B)) { kb_type(103); down &= ~BTN_B; dirty = 1; }
     if (kb_open && (down & BTN_START)) { kb_type(kb_live ? 105 : 104); down &= ~BTN_START; dirty = 1; }
+    if (kb_open) down &= ~(BTN_X | BTN_Y | BTN_SELECT); else if (dlg_open) down &= ~(BTN_X | BTN_Y | BTN_SELECT | BTN_START);     /* nothing behind them moves */
     if (down & BTN_A) press(cur_x, cur_y, 0);
     if (down & BTN_B) press(cur_x, cur_y, 1);
     if (up & BTN_A) release(cur_x, cur_y);
@@ -1318,7 +1323,7 @@ static void draw_taskbar(void) {
     gfx_text(tx + 22, TB_Y + 5, t, C);
 }
 /* A short message in a balloon above the tray (e.g. joining Wi-Fi at start-up). */
-static char note_text[44]; static int note_ok; static u32 note_until;
+static char note_text[92]; static int note_ok; static u32 note_until;
 /* HOME: hide every window on both screens (the desktop shows); pressed again, they come back */
 static u8 home_hid[NAPPS]; static int home_on;
 void ui_home(void) {
@@ -1347,18 +1352,21 @@ void ui_recover(void) {
     dirty = 1;
 }
 void ui_notify(const char *m, int ok, u32 ms) {
-    int k = 0; while (m[k] && k < 43) { note_text[k] = m[k]; k++; } note_text[k] = 0;
+    int k = 0; while (m[k] && k < 91) { note_text[k] = m[k]; k++; } note_text[k] = 0;
     note_ok = ok; note_until = now + ms; dirty = 1;
 }
 static void draw_note(void) {
     if (!note_text[0]) return;
     if ((s32)(now - note_until) > 0) { note_text[0] = 0; dirty = 1; return; }
-    int w = gfx_textw(note_text) + 26, x = BOT_X0 + BOT_W - w - 4, y = TB_Y - 24 - (g_style == 1 && dk_size > (DK_SMALL + 2) * 16 ? 20 : 0);
-    gfx_fill(x, y, w, 20, RGB(255, 253, 225)); gfx_rect(x, y, w, 20, C_TEXT);
+    char a[92], *b = a; int k = 0; for (; note_text[k]; k++) a[k] = note_text[k]; a[k] = 0;
+    if (gfx_textw(a) > BOT_W - 36) { int cut = 46; while (cut > 20 && a[cut] != ' ') cut--; if (cut > 20) { a[cut] = 0; b = a + cut + 1; } }      /* a long one: two lines */
+    int two = b != a, h = two ? 31 : 20, wa = gfx_textw(a), wb = gfx_textw(b), w = (wa > wb ? wa : wb) + 26; if (w > BOT_W - 8) w = BOT_W - 8;
+    int x = BOT_X0 + BOT_W - w - 4, y = TB_Y - 24 - (g_style == 1 && dk_size > (DK_SMALL + 2) * 16 ? 20 : 0);
+    gfx_fill(x, y - (h - 20), w, h, RGB(255, 253, 225)); gfx_rect(x, y - (h - 20), w, h, C_TEXT);
     for (int i = 0; i < 5; i++) gfx_hline(x + w - 30 + i, y + 20 + i, 9 - 2 * i, i ? RGB(255, 253, 225) : C_TEXT);
     gfx_line(x + w - 30, y + 20, x + w - 26, y + 24, C_TEXT); gfx_line(x + w - 22, y + 20, x + w - 26, y + 24, C_TEXT);
-    gfx_icon(x + 3, y + 2, icon_network);
-    gfx_text(x + 22, y + 6, note_text, note_ok ? C_TEXT : RGB(170, 40, 30));
+    gfx_icon(x + 3, y + 2 - (h - 20) / 2, icon_network); u16 c = note_ok ? C_TEXT : RGB(170, 40, 30);
+    if (two) gfx_text(x + 22, y - 5, a, c); gfx_text(x + 22, y + 6, b, c);
 }
 static void draw_menu(void) {
     int y0 = menu_y(), h = menu_h();

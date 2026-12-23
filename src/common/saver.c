@@ -12,16 +12,16 @@ static u16 *frame; static u8 *file, *work;
 static struct { int x, y, z; } star[160];
 static int sun_x = 100, sun_y = 60, sun_dx = 2, sun_dy = 1;
 #define NSAVER 24
-static char sv_names[NSAVER][48]; static int sv_n = -1;
+static char sv_names[NSAVER][128]; static int sv_n = -1;
 static const char *const wait_name[6] = { "Off", "1 minute", "2 minutes", "5 minutes", "10 minutes", "30 minutes" };
 static const u8 wait_min[6] = { 0, 1, 2, 5, 10, 30 };
 static int sd_ok(void) { if (fat_mounted()) return 1; SdInfo info; char e[96]; return plat_sd_init(&info) && fat_mount(info.sectors, e, sizeof e); }
 static int is_gif(const char *n) { int L = strlen_(n); return L > 4 && n[L - 4] == '.' && (n[L - 3] | 32) == 'g' && (n[L - 2] | 32) == 'i' && (n[L - 1] | 32) == 'f'; }
 void saver_scan(void) {                                        /* the GIFs on the card: their full paths */
     sv_n = 0; if (!sd_ok()) return;
-    static FatEnt e[48]; static const char *const dirs[2] = { "/halcyon/screensavers", "/screensavers" };
-    for (int k = 0; k < 2; k++) { int n = fat_list(dirs[k], e, 48);
-        for (int i = 0; i < n && sv_n < NSAVER; i++) if (!e[i].dir && is_gif(e[i].name) && strlen_(dirs[k]) + strlen_(e[i].name) < 46) {
+    static FatEnt e[120]; static const char *const dirs[2] = { "/halcyon/screensavers", "/screensavers" };
+    for (int k = 0; k < 2; k++) { int n = fat_list(dirs[k], e, 120);
+        for (int i = 0; i < n && sv_n < NSAVER; i++) if (!e[i].dir && is_gif(e[i].name) && strlen_(dirs[k]) + strlen_(e[i].name) < 126) {
             sv_names[sv_n][0] = 0; cat_(sv_names[sv_n], dirs[k]); cat_(sv_names[sv_n], "/"); cat_(sv_names[sv_n], e[i].name); sv_n++; } }
 }
 int saver_count(void) { if (sv_n < 0) saver_scan(); return 2 + sv_n; }       /* choices: stars, sun, the GIFs */

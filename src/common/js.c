@@ -16,6 +16,8 @@ static u32 used;
 static const char *err_msg = "";
 static void **jb;                                  /* the innermost catcher */
 static void fail(const char *m);
+static void deep(void);
+#define STACK_MOST (224u << 10)                    /* of the 256 KB stack scripts run on */
 static void *alloc(u32 n) {
     n = (n + 7) & ~7u;
     if (used + n > ARENA) fail("out of memory");
@@ -56,8 +58,9 @@ static Str *str_cat(Str *a, Str *b) { Str *r = alloc(sizeof(Str) + a->len + b->l
 
 /* numbers */
 static double fl(double x) { if (x != x || x > 9e15 || x < -9e15) return x; long long i = (long long)x; double d = (double)i; return d > x ? d - 1 : d; }
-static double js_sqrt(double x) { if (x <= 0) return x == 0 ? 0 : 0.0 / 0.0; double r = x > 1 ? x : 1; for (int i = 0; i < 60; i++) r = 0.5 * (r + x / r); return r; }
+static double js_sqrt(double x) { if (x <= 0) return x == 0 ? 0 : 0.0 / 0.0; if (x != x || x > 1.7e308) return x; double r = x > 1 ? x : 1; for (int i = 0; i < 600; i++) { double q = 0.5 * (r + x / r); if (q == r) break; r = q; } return r; }
 static double js_exp(double x) {
+    if (x != x) return x;
     if (x > 700) return 1.0 / 0.0; if (x < -700) return 0;
     int k = (int)fl(x / 0.6931471805599453); double r = x - k * 0.6931471805599453, s = 1, t = 1;
     for (int i = 1; i < 30; i++) { t *= r / i; s += t; }
@@ -66,6 +69,7 @@ static double js_exp(double x) {
 }
 static double js_log(double x) {
     if (x <= 0) return x == 0 ? -1.0 / 0.0 : 0.0 / 0.0;
+    if (x > 1.7e308) return x;
     int k = 0; while (x > 2) { x /= 2; k++; } while (x < 1) { x *= 2; k--; }
     double y = (x - 1) / (x + 1), y2 = y * y, s = 0, t = y;
     for (int i = 1; i < 60; i += 2) { s += t / i; t *= y2; }
@@ -73,6 +77,7 @@ static double js_log(double x) {
 }
 static double js_pow(double b, double e) {
     if (e == fl(e) && e > -1e9 && e < 1e9) { long long n = (long long)(e < 0 ? -e : e); double r = 1, x = b; while (n) { if (n & 1) r *= x; x *= x; n >>= 1; } return e < 0 ? 1 / r : r; }
+    if (b == 0 && e == e) return e > 0 ? 0 : 1.0 / 0.0;
     if (b <= 0) return 0.0 / 0.0;
     return js_exp(e * js_log(b));
 }
@@ -121,7 +126,7 @@ static double str_num(const char *s, u32 n, int whole) {   /* whole: the entire 
         if (i < n && s[i] == '.') { i++; double f = 0.1; while (i < n && s[i] >= '0' && s[i] <= '9') { v += (s[i++] - '0') * f; f /= 10; any = 1; } }
         if (any && i < n && (s[i] | 32) == 'e') {
             u32 j = i + 1; int en = 0; if (j < n && (s[j] == '-' || s[j] == '+')) en = s[j++] == '-';
-            if (j < n && s[j] >= '0' && s[j] <= '9') { int e = 0; while (j < n && s[j] >= '0' && s[j] <= '9') e = e * 10 + (s[j++] - '0'); v *= js_pow(10, en ? -e : e); i = j; }
+            if (j < n && s[j] >= '0' && s[j] <= '9') { int e = 0; while (j < n && s[j] >= '0' && s[j] <= '9') { if (e < 10000) e = e * 10 + (s[j] - '0'); j++; } v *= js_pow(10, en ? -e : e); i = j; }
         }
     }
     if (!any) return 0.0 / 0.0;
@@ -173,6 +178,7 @@ static int truthy(Val v) {
 }
 static Str *date_str(double ms);
 static Str *to_str(Val v) {
+    deep();
     switch (v.t) {
     case T_STR: return v.s; case T_NUM: return num_str(v.n); case T_BOOL: return str_c(v.b ? "true" : "false");
     case T_NULL: return str_c("null"); case T_UNDEF: return str_c("undefined");
@@ -378,7 +384,7 @@ static Node *args(void) {                                  /* after "(" */
     expect(")"); return first;
 }
 static Node *new_target(void) {                          /* after "new": a name and its . / [ ] parts */
-    Node *x;
+    Node *x; deep();
     if (is_kw("new")) { next(); x = mk(N_NEW); x->a = new_target(); if (is_p("(")) { next(); x->b = args(); } return x; }
     x = primary();
     for (;;) {
@@ -493,6 +499,7 @@ static Node *stmt(void) {
         if (is_kw("var")) { next(); init = var_list(); } else if (!is_p(";")) init = expr();
         no_in_flag = 0;
         if (is_kw("in")) {
+            if (!init || (init->t != S_VAR && init->t != N_ID && init->t != N_MEMBER && init->t != N_INDEX)) fail("unexpected in");
             next(); x = mk(S_FORIN); x->a = init; x->b = expr(); expect(")"); x->c = stmt();
         } else {
             x = mk(S_FOR); x->a = init; expect(";"); if (!is_p(";")) x->b = expr(); expect(";"); if (!is_p(")")) x->c = expr(); expect(")"); x->d = stmt();
@@ -530,9 +537,11 @@ typedef struct Env { struct Env *up; Obj *vars; } Env;
 static Env *genv;
 static long steps;
 static int call_depth;
+static __UINTPTR_TYPE__ stack_top;                    /* where the scripts' stack began */
 enum { C_NORMAL, C_RETURN, C_BREAK, C_CONT };
 static Val ret_val;
-static void tick(void) { if (++steps > 4000000) fail("the script ran too long"); }
+static void deep(void) { __UINTPTR_TYPE__ p = (__UINTPTR_TYPE__)__builtin_frame_address(0); if (stack_top - p > STACK_MOST && stack_top > p) { call_depth = 0; fail("too much recursion"); } }
+static void tick(void) { if (++steps > 4000000) fail("the script ran too long"); deep(); }
 static Prop *lookup(Env *e, Str *k) { for (; e; e = e->up) { Prop *p = own(e->vars, k); if (p) return p; } return 0; }
 static Val *ref_var(Env *e, Str *k) { Prop *p = lookup(e, k); return p ? &p->v : 0; }
 static Val eval(Node *x, Env *e);
@@ -647,8 +656,14 @@ static void assign_to(Node *t, Env *e, Val v) {
         if (r) *r = v; else set_own(G, t->s, v);           /* undeclared: a global */
         return;
     }
+    if (t->t != N_MEMBER && t->t != N_INDEX) throw_err("can't assign to that");
     Val base = eval(t->a, e); Str *k = t->t == N_MEMBER ? t->s : to_str(eval(t->b, e));
     put(base, k, v);
+}
+static Val *eval_args(Node *a, Env *e, int *n) {           /* a call's arguments, all of them */
+    int k = 0; for (Node *q = a; q; q = q->next) k++;
+    Val *v = alloc((u32)(k ? k : 1) * sizeof(Val)); *n = k;
+    for (k = 0; a; a = a->next) { Val x = eval(a, e); v[k++] = x; } return v;
 }
 static Val eval(Node *x, Env *e) {
     tick();
@@ -682,15 +697,11 @@ static Val eval(Node *x, Env *e) {
         if (x->a->t == N_MEMBER || x->a->t == N_INDEX) { Str *k; f = eval_ref_get(x->a, e, &self, &k);
             if (f.t != T_OBJ) { Str *m = str_cat(k, str_c(" is not a function")); throw_err(m->s); } }
         else { f = eval(x->a, e); if (f.t != T_OBJ && x->a->t == N_ID) { Str *m = str_cat(x->a->s, str_c(" is not a function")); throw_err(m->s); } }
-        Val av[16]; int n = 0;
-        for (Node *a = x->b; a; a = a->next) { Val v = eval(a, e); if (n < 16) av[n++] = v; }
-        Val *ap = alloc((u32)(n ? n : 1) * sizeof(Val)); memcpy(ap, av, (u32)n * sizeof(Val));
+        int n; Val *ap = eval_args(x->b, e, &n);
         return call(f, self, ap, n);
     }
     case N_NEW: {
-        Val f = eval(x->a, e); Val av[16]; int n = 0;
-        for (Node *a = x->b; a; a = a->next) { Val v = eval(a, e); if (n < 16) av[n++] = v; }
-        Val *ap = alloc((u32)(n ? n : 1) * sizeof(Val)); memcpy(ap, av, (u32)n * sizeof(Val));
+        Val f = eval(x->a, e); int n; Val *ap = eval_args(x->b, e, &n);
         return construct(f, ap, n);
     }
     case N_UNARY: {
@@ -887,8 +898,8 @@ static int re_match_here(const char *p, const char *pe, const char *s, const cha
     if (q < pe && (*q == '*' || *q == '+' || *q == '?')) { mn = *q == '+'; mx = *q == '?' ? 1 : 1 << 30; q++; }
     else if (q < pe && *q == '{') {
         const char *r = q + 1; int a = 0, b = -1, ok = 0;
-        while (r < pe && *r >= '0' && *r <= '9') { a = a * 10 + (*r++ - '0'); ok = 1; }
-        if (r < pe && *r == ',') { r++; if (r < pe && *r >= '0' && *r <= '9') { b = 0; while (r < pe && *r >= '0' && *r <= '9') b = b * 10 + (*r++ - '0'); } else b = 1 << 30; } else b = a;
+        while (r < pe && *r >= '0' && *r <= '9') { if (a < 100000) a = a * 10 + (*r - '0'); r++; ok = 1; }
+        if (r < pe && *r == ',') { r++; if (r < pe && *r >= '0' && *r <= '9') { b = 0; while (r < pe && *r >= '0' && *r <= '9') { if (b < 100000) b = b * 10 + (*r - '0'); r++; } } else b = 1 << 30; } else b = a;
         if (ok && r < pe && *r == '}') { mn = a; mx = b; q = r + 1; }
     }
     if (q < pe && *q == '?') q++;                            /* lazy marks: treated as greedy */
@@ -982,8 +993,8 @@ static Str *repl_text(Val with, Str *s, u32 ms, u32 me) {
     return w;
 }
 static Val s_replace(Val self, Val *a, int n) {
-    Str *s = this_str(self); Val with = ARG(1); (void)n;
-    if (is_re(a[0])) {
+    Str *s = this_str(self); Val with = ARG(1);
+    if (is_re(ARG(0))) {
         int g = (int)a[0].o->num & 1, ic = ((int)a[0].o->num & 2) != 0; Str *r = str_c(""); u32 from = 0, last = 0, ms, me;
         while (from <= s->len && re_search(a[0].o->src, ic, s->s, s->len, from, &ms, &me)) {
             r = str_cat(r, str_n(s->s + last, ms - last)); r = str_cat(r, repl_text(with, s, ms, me)); last = me;
@@ -1063,6 +1074,7 @@ static Val a_splice(Val self, Val *a, int n) {
 }
 static Val sort_fn;
 static int sort_less(Val x, Val y) {
+    tick();
     if (x.t == T_UNDEF) return 0; if (y.t == T_UNDEF) return 1;
     if (sort_fn.t == T_OBJ) { Val ar[2] = { x, y }; return to_num(call(sort_fn, UNDEF, ar, 2)) < 0; }
     return cmp_str(to_str(x), to_str(y)) < 0;
@@ -1149,6 +1161,7 @@ static s32 days_civil(int y, int m, int d) { y -= m <= 2; s32 era = (y >= 0 ? y 
 static void civil(s32 z, int *y, int *m, int *d) { z += 719468; s32 era = (z >= 0 ? z : z - 146096) / 146097; u32 doe = (u32)(z - era * 146097); u32 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; int yy = (int)yoe + era * 400; u32 doy = doe - (365 * yoe + yoe / 4 - yoe / 100); u32 mp = (5 * doy + 2) / 153; *d = (int)(doy - (153 * mp + 2) / 5 + 1); *m = (int)(mp < 10 ? mp + 3 : mp - 9); *y = yy + (*m <= 2); }
 static double now_ms(void) { RtcTime r; plat_rtc(&r); if (!r.ok) return 0; return ((double)days_civil(r.year, r.month, r.day) * 86400.0 + r.hour * 3600 + r.min * 60 + r.sec) * 1000.0 + plat_ms() % 1000; }
 static void parts(double ms, int *y, int *mo, int *d, int *h, int *mi, int *s, int *wd) {
+    if (!(ms > -8.64e15 && ms < 8.64e15)) ms = 0;
     double days = fl(ms / 86400000.0); s32 z = (s32)days; double rem = ms - days * 86400000.0; int sec = (int)(rem / 1000);
     civil(z, y, mo, d); *h = sec / 3600; *mi = sec / 60 % 60; *s = sec % 60; *wd = (int)(((z % 7) + 11) % 7);
 }
@@ -1164,8 +1177,9 @@ static double this_date(Val self) { if (self.t != T_OBJ || self.o->kind != K_DAT
 static Val f_Date(Val self, Val *a, int n) {
     double ms = now_ms();
     if (n == 1) ms = a[0].t == T_STR ? now_ms() : to_num(a[0]);
-    else if (n >= 2) { int v[7] = { 1970, 0, 1, 0, 0, 0, 0 }; for (int i = 0; i < n && i < 7; i++) v[i] = (int)to_num(a[i]); if (v[0] < 100) v[0] += 1900;
-        ms = ((double)days_civil(v[0] + v[1] / 12, v[1] % 12 + 1, 1) + v[2] - 1) * 86400000.0 + v[3] * 3600000.0 + v[4] * 60000.0 + v[5] * 1000.0 + v[6]; }
+    else if (n >= 2) { int v[7] = { 1970, 0, 1, 0, 0, 0, 0 }; for (int i = 0; i < n && i < 7; i++) v[i] = clampi(to_num(a[i]), -100000000, 100000000); if (v[0] >= 0 && v[0] < 100) v[0] += 1900;
+        int yy = clampi(v[0], -200000, 200000), mm = clampi(v[1], -1200000, 1200000), my = mm < 0 ? -((11 - mm) / 12) : mm / 12;      /* month -1: last December */
+        ms = ((double)days_civil(yy + my, mm - my * 12 + 1, 1) + v[2] - 1) * 86400000.0 + v[3] * 3600000.0 + v[4] * 60000.0 + v[5] * 1000.0 + v[6]; }
     if (self.t != T_OBJ || self.o->proto != P_date) return vstr(date_str(ms));   /* Date() called plainly: a string */
     self.o->kind = K_DATE; self.o->num = ms; return self;
 }
@@ -1190,7 +1204,7 @@ static Val b_writeln(Val self, Val *a, int n) { b_write(self, a, n); out_put(str
 static Val b_alert(Val self, Val *a, int n) {
     (void)self; (void)n; Str *s = to_str(ARG(0)); int k = (int)clen(alerts);
     for (u32 i = 0; i < s->len && k < (int)sizeof alerts - 2; i++) alerts[k++] = s->s[i] == '\n' ? ' ' : s->s[i];
-    alerts[k++] = '\n'; alerts[k] = 0; return UNDEF;
+    if (k < (int)sizeof alerts - 1) alerts[k++] = '\n'; alerts[k] = 0; return UNDEF;
 }
 static Val b_confirm(Val self, Val *a, int n) { b_alert(self, a, n); return vbool(1); }
 static Val b_prompt(Val self, Val *a, int n) { (void)self; return n > 1 ? a[1] : vnull(); }
@@ -1214,10 +1228,12 @@ static Val b_element(Val self, Val *a, int n) {                /* a stand-in ele
 static Obj *sel_obj;
 void js_set_select(const char *const *values, int n, int selected) {
     if (!G) return;
+    void *buf[5]; void **outer = jb; jb = buf; stack_top = 0; if (__builtin_setjmp(buf)) { jb = outer; sel_obj = 0; return; }      /* no memory left */
     sel_obj = obj_new(P_obj); Obj *opts = arr_new();
     for (int i = 0; i < n; i++) { Obj *o = obj_new(P_obj); setc(o, "value", vstr(str_c(values[i]))); setc(o, "text", vstr(str_c(values[i]))); arr_push(opts, vobj(o)); }
     setc(sel_obj, "options", vobj(opts)); setc(sel_obj, "selectedIndex", vnum(selected));
     setc(sel_obj, "value", vstr(str_c(selected >= 0 && selected < n ? values[selected] : "")));
+    jb = outer;
 }
 static void url_part(Obj *loc, Str *u) {                      /* location.href and its pieces */
     setc(loc, "href", vstr(u));
@@ -1232,7 +1248,7 @@ static void url_part(Obj *loc, Str *u) {                      /* location.href a
 }
 static Obj *ctor(const char *name, Native f, Obj *proto) { Obj *c = native(f); setc(c, "prototype", vobj(proto)); setc(proto, "constructor", vobj(c)); setc(G, name, vobj(c)); return c; }
 void js_page(const char *url, const char *title) {
-    used = 0; err_msg = ""; nav_url[0] = 0; nav_back_flag = 0; alerts[0] = 0; steps = 0; call_depth = 0; sel_obj = 0;
+    used = 0; err_msg = ""; nav_url[0] = 0; nav_back_flag = 0; alerts[0] = 0; steps = 0; call_depth = 0; sel_obj = 0; timers = 0; thrown = UNDEF; stack_top = 0;
     void *buf[5]; void **outer = jb; jb = buf;
     if (__builtin_setjmp(buf)) { jb = outer; G = 0; return; }
     P_obj = obj_new(0); P_func = obj_new(P_obj); P_arr = obj_new(P_obj); P_str = obj_new(P_obj); P_num = obj_new(P_obj);
@@ -1337,6 +1353,7 @@ static void on_big_stack(void (*f)(void)) { f(); }
 static const char *run_code; static u32 run_n; static int run_ok;
 static char result[80];                                       /* the last expression's value, as text */
 static void run_inner(void) {
+    stack_top = (__UINTPTR_TYPE__)__builtin_frame_address(0);
     void *buf[5]; void **outer = jb; jb = buf;
     run_ok = 1;
     if (__builtin_setjmp(buf) == 0) {
@@ -1360,15 +1377,16 @@ int js_run(const char *code, u32 n, char *out, u32 *len, u32 max) {
 }
 static Val timer_fn;
 static void timer_inner(void) {
+    stack_top = (__UINTPTR_TYPE__)__builtin_frame_address(0); thrown = UNDEF;
     void *buf[5]; void **outer = jb; jb = buf;
     if (__builtin_setjmp(buf) == 0) call(timer_fn, vobj(G), 0, 0);
     jb = outer;
 }
 void js_run_timers(char *out, u32 *len, u32 max) {
     if (!G || !timers) return;
-    Obj *t = timers; timers = arr_new();
-    for (u32 i = 0; i < t->alen && i < 32; i++) {
-        Val f = t->arr[i];
+    Val due[32]; u32 nd = timers->alen < 32 ? timers->alen : 32; if (nd) memcpy(due, timers->arr, nd * sizeof(Val)); timers->alen = 0;
+    for (u32 i = 0; i < nd; i++) {
+        Val f = due[i];
         if (f.t == T_STR) js_run(f.s->s, f.s->len, out, len, max);
         else if (f.t == T_OBJ) { timer_fn = f; out_buf = out; out_len = len; out_max = max; steps = 0; call_depth = 0; on_big_stack(timer_inner); out_buf = 0; }
     }

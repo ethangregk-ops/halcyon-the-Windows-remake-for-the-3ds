@@ -1,5 +1,21 @@
 Halcyon release notes
 
+1.2.1
+Nothing new in this one: all of Halcyon was read through and tested again, and what was wrong or slow was put right.
+- Start menu: folders open on a tap. They could open and close again at once.
+- Damaged or hostile files and pages: pictures (JPEG, GIF, WebP), sounds, videos, web pages, scripts and a server's secure connection could make Halcyon read or write outside its memory. (Please update for this.)
+- Web: scripts of old pages that call themselves without end, or run out of memory, stop with a message instead of the blue screen. Back can be tried again when a page doesn't come. Sign-ins with long cookies are kept. Long style sheets take less time.
+- Files: two long names that look alike, or names in letters Halcyon can't draw, stay apart and open the right file. Folders with up to 1000 things are shown whole, copying a folder says if something was left out, and the Recycle Bin keeps what it couldn't erase. A damaged card can't make Halcyon go round in circles.
+- Inbox: a new note never replaces another with the same name, and a file with letters Halcyon can't show is not saved over. Email: messages made like web pages, and very long lines, are shown properly.
+- Wi-Fi: joins again better after a break, looks a name up again when the first answer is lost, and starts the Wi-Fi chip again if it stops answering.
+- Sleep: the brightness you chose comes back when it wakes. Music, radio, podcasts and videos pause, and Play carries on.
+- Clock: an alarm can't be missed while a program is busy, and reading the time on the hour can't be an hour out. Calendar: Google events at the edge of a month are in the right month.
+- Settings, stations, feeds, subscriptions and events are never replaced by an empty list when the card couldn't be read.
+- Halcyon Update reads the new version back from the card before it takes the old one's place.
+- Radio, Podcasts and downloads follow more kinds of redirects. YouTube tries a missing thumbnail again.
+- Games: Chess can't run too deep, Solitaire's Undo works after a win, and high scores are kept properly.
+- Compressed pages, PNG pictures, books and zip files open faster.
+
 1.2.0
 - YouTube (Start > Entertainment): search, or look through this week's most watched in seven categories, with thumbnails. Tap a video for its page: Play, the channel, About (its description) and related videos. The picture plays on the top screen in 144p, 240p or 360p; tap the button at the top right to change it. Drag the bar to jump. Subscriptions and history are kept on your SD card only: there is no account and no sign-in.
 - YouTube doesn't offer this to other programs, so it can stop working at any time, and some videos refuse (live ones, those for a signed-in or grown-up viewer, and those made for kids).

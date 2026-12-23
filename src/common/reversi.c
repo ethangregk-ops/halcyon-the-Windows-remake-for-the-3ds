@@ -53,7 +53,7 @@ static int eval(const Pos *p, int who) {
 static u32 rng = 12345;
 static int rnd(int n) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 16) % (u32)n); }
 static int search(const Pos *p, int who, int depth, int a, int b) {
-    int list[32], n = moves(p, who, list);
+    int list[64], n = moves(p, who, list);
     if (!depth) return eval(p, who);
     if (!n) { if (!moves(p, 3 - who, 0)) { int d, l; count(p, &d, &l); int v = who == 1 ? d - l : l - d; return v * 1000; }
               return -search(p, 3 - who, depth - 1, -b, -a); }
@@ -61,7 +61,7 @@ static int search(const Pos *p, int who, int depth, int a, int b) {
     return a;
 }
 static int ai_move(const Pos *p, int who) {
-    int list[32], n = moves(p, who, list); if (!n) return -1;
+    int list[64], n = moves(p, who, list); if (!n) return -1;
     int lvl = ui_look.rv_level;
     if (lvl == 0) {                                     /* Easy: mostly whatever turns the most, sometimes anything */
         if (rnd(3) == 0) return list[rnd(n)];

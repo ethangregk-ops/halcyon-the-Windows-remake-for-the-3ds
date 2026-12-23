@@ -113,7 +113,7 @@ static void parse_hs(const char *v, Css *c) {
 }
 char html_refresh[HTML_LINK_LEN]; int html_refresh_delay, html_nframes, html_main_frame, html_frameset;
 void html_field_show(char *text, int f) {
-    HtmlField *d = &html_fields[f];
+    HtmlField *d = &html_fields[f]; if (d->slot == HTML_NO_SLOT) return;
     if (d->type == FLD_CHECK || d->type == FLD_RADIO) { text[d->slot + 1] = d->checked ? (d->type == FLD_CHECK ? 'x' : '*') : ' '; return; }
     if (d->type == FLD_SELECT) {                            /* the chosen option's text, then a down arrow */
         const char *t = d->nopt && d->cur < d->nopt ? html_opts[d->opt0 + d->cur].text : "";
@@ -259,7 +259,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     if (IS("font") && attr(body, body_end, "color", av, sizeof av) && parse_color(av, &rgb)) { EMIT('\x0e'); HEX6(rgb); fl |= F_COL; }
                     else if (css.has_color) { EMIT('\x0e'); HEX6(css.color); fl |= F_COL; }
                     if (IS("font") && attr(body, body_end, "size", av, sizeof av)) {
-                        int rel = av[0] == '+' || av[0] == '-', v = 0; for (int q = rel; av[q] >= '0' && av[q] <= '9'; q++) v = v * 10 + (av[q] - '0');
+                        int rel = av[0] == '+' || av[0] == '-', v = 0; for (int q = rel; av[q] >= '0' && av[q] <= '9' && v < 100; q++) v = v * 10 + (av[q] - '0');
                         if ((rel && av[0] == '+' && v >= 2) || (!rel && v >= 5)) { EMIT('\x01'); fl |= F_BIG; }
                     }
                     if (IS("big")) { EMIT('\x01'); fl |= F_BIG; }
@@ -340,7 +340,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             if (IS("meta") && !close && !html_refresh[0]) {          /* <meta http-equiv="refresh" content="0; url=..."> */
                 char he[16], ct[HTML_LINK_LEN];
                 if (attr(body, body_end, "http-equiv", he, sizeof he) && (he[0] | 32) == 'r' && attr(body, body_end, "content", ct, sizeof ct)) {
-                    int d = 0, k = 0; while (ct[k] >= '0' && ct[k] <= '9') d = d * 10 + (ct[k++] - '0');
+                    int d = 0, k = 0; while (ct[k] >= '0' && ct[k] <= '9') { if (d < 100000) d = d * 10 + (ct[k] - '0'); k++; }
                     while (ct[k] && ct[k] != '=') k++;
                     if (ct[k] == '=') { k++; while (ct[k] == ' ' || ct[k] == '\'' || ct[k] == '"') k++;
                         int q = 0; while (ct[k] && ct[k] != '\'' && ct[k] != '"' && q < HTML_LINK_LEN - 1) html_refresh[q++] = ct[k++]; html_refresh[q] = 0;
@@ -526,12 +526,13 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     if (d->type == FLD_HIDDEN) { /* not shown */ }
                     else if (d->type == FLD_SUBMIT && IS("button")) { NEWLINK(f); btn_open = html_nlinks; LSTART(); EMITS("[ "); }
                     else if (d->type == FLD_SUBMIT) { NEWLINK(f); LSTART(); EMITS("[ "); EMITS(d->value[0] ? d->value : "Send"); EMITS(" ]"); EMITN(); space = 1; }
-                    else if (d->type == FLD_CHECK || d->type == FLD_RADIO) { NEWLINK(f); LSTART(); d->slot = o; EMITS(d->type == FLD_CHECK ? "[ ]" : "( )"); if (o >= 3) html_field_show(out, f); EMITN(); space = 1; }
+                    else if (d->type == FLD_CHECK || d->type == FLD_RADIO) { NEWLINK(f); LSTART(); d->slot = o; EMITS(d->type == FLD_CHECK ? "[ ]" : "( )"); if (o == d->slot + 3) html_field_show(out, f); else d->slot = HTML_NO_SLOT; EMITN(); space = 1; }
                     else {                                             /* text box or list: label, then a fixed-width slot */
                         NEWLINK(f);
                         if (d->label[0]) { EMITS(d->label); EMIT(':'); EMIT(' '); }
                         LSTART(); EMIT('['); d->slot = o; for (int q = 0; q < HTML_SLOT; q++) EMIT(d->type == FLD_SELECT ? ' ' : '_');
-                        if (o + 2 < max && d->type != FLD_SELECT) html_field_show(out, f);
+                        if (o != d->slot + HTML_SLOT) d->slot = HTML_NO_SLOT;      /* the page's text was cut off here */
+                        if (d->type != FLD_SELECT) html_field_show(out, f);
                         EMIT(']'); EMITN(); space = 1;
                     }
                 }
@@ -547,7 +548,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             if (IS("select") && close && sel_field >= 0) {             /* the list's choice goes into its slot */
                 HtmlField *d = &html_fields[sel_field];
                 if (d->nopt) { const HtmlOpt *op = &html_opts[d->opt0 + d->cur]; int k = 0; for (; op->value[k]; k++) d->value[k] = op->value[k]; d->value[k] = 0; }
-                if (d->slot && d->slot + HTML_SLOT < o) html_field_show(out, sel_field);
+                if (d->slot) html_field_show(out, sel_field);
                 sel_field = -1;
             }
             if (IS("option") && !close && sel_field >= 0 && html_nopts < HTML_MAX_OPTS) {
@@ -634,7 +635,7 @@ int url_split(const char *url, char *host, int hmax, u16 *port, char *path, int 
     else if (!mem_cmp(u, "https://", 8)) { u += 8; *port = 443; secure = 1; }
     int k = 0; while (*u && *u != '/' && *u != ':' && *u != '?' && k < hmax - 1) host[k++] = *u++;
     host[k] = 0;
-    if (*u == ':') { u++; int p = 0; while (*u >= '0' && *u <= '9') p = p * 10 + (*u++ - '0'); if (p > 0 && p < 65536) *port = (u16)p; }
+    if (*u == ':') { u++; int p = 0; while (*u >= '0' && *u <= '9') { if (p < 100000) p = p * 10 + (*u - '0'); u++; } if (p > 0 && p < 65536) *port = (u16)p; }
     k = 0; if (*u != '/') path[k++] = '/';
     while (*u && k < pmax - 1) path[k++] = *u++;
     path[k] = 0;

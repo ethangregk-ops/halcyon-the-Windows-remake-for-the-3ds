@@ -1,4 +1,4 @@
-Welcome to Halcyon 1.0
+Welcome to Halcyon
 
 Halcyon is a small graphical operating environment that runs directly on the Nintendo 3DS hardware. There is no Horizon OS, no homebrew launcher and no emulator underneath it: the ARM11 core drives the LCDs, reads the buttons and talks to the power controller itself.
 
@@ -21,10 +21,11 @@ Built-in programs
 - Help     everything about Halcyon, with Find (Start > Help)
 - Files    browse the HSYS system volume and the SD card: open, delete (to the Recycle Bin), rename, copy and paste, make folders
 - Recycle Bin   restore deleted files, or empty it to free the space
-- Accessories: Abacus (a calculator), Sketch (draw, and save to /Pictures), Sound Recorder, Calendar
-- Entertainment: Music (MP3 and WAV from /Music), Video, Pictures
-- Games: Solitaire, Pinball, Sweeper
+- Accessories: Abacus (a calculator), Sketch, Sound Recorder, Calendar, Weather, Maps, Wikipedia, Books, Chat, Themes
+- Entertainment: Media Player (music from /Music), Video, YouTube, Pictures, Camera, Radio, Podcasts, News
+- Games: Chess, Reversi, Solitaire, Pinball, Sweeper
 - Web      browse the web (old sites look their age, through Protoweb)
+- Halcyon Update   new versions, over Wi-Fi
 
 Halcyon has a sound scheme: a startup chime, clicks, window sounds and a goodnight tune. Set volume= or sounds=0 in HALCYON.INI.
 

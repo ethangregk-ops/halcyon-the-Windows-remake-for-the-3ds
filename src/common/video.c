@@ -132,7 +132,7 @@ static void parse_mp4(void) {
             memcpy(V.moov, V.file + at + h, z - h);
             if (!mp4_moov(&mp4f, V.moov, z - h) || !mp4_tracks(&mp4f, -1)) { char why[80] = "Halcyon can't play this kind of MP4"; if (V.note[0] && mp4f.t[0].kind) { cat_(why, ": "); cat_(why, V.note); } why[79] = 0; mp4_no(why); return; }
             V.moov_ok = 1;
-        } else if (ty == MP4_FCC('m','o','o','f') && V.moov_ok) {        /* a part: its index, then its data */
+        } else if (ty == MP4_FCC('m','o','o','f') && V.moov_ok && z) {        /* a part: its index, then its data */
             u32 t2, h2, z2; if (z > V.have - at) break;
             int r2 = mp4_box(V.file + at + z, V.have - at - z, &t2, &h2, &z2); if (r2 <= 0) break;
             if (t2 == MP4_FCC('m','d','a','t') && (!z2 || z2 > V.have - at - z)) { if (!V.complete) break; z2 = V.have - at - z; }

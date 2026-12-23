@@ -69,6 +69,8 @@ void *memcpy(void *d, const void *s, __SIZE_TYPE__ n);
 void *memmove(void *d, const void *s, __SIZE_TYPE__ n);
 int strlen_(const char *s);
 void itoa_(int v, char *out);
-void cat_(char *dst, const char *src);
+/* add text to a string. Where the compiler can see how big the buffer is, the text is cut to fit it */
+void cat_n(char *d, __SIZE_TYPE__ room, const char *s);
+#define cat_(d, s) cat_n((d), __builtin_object_size((d), 1), (s))
 int mem_cmp(const void *a, const void *b, int n);
 #endif

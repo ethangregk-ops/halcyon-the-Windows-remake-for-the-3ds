@@ -48,7 +48,7 @@ static void clean_nick(char *o, const char *s) {             /* what servers acc
 }
 static void clean_room(char *o, const char *s) { int k = 0; while (*s == ' ') s++; if (*s && *s != '#' && *s != '&') o[k++] = '#'; for (; *s && k < 38; s++) if ((u8)*s > ' ' && *s != ',' && *s != ':') o[k++] = *s; o[k] = 0; if (k == 1) o[0] = 0; }
 static void cfg_load(void) {
-    if (loaded_cfg) return; loaded_cfg = 1; static char t[1400]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "CHAT.CFG");
+    if (loaded_cfg || !apps_sd_soon()) return; loaded_cfg = 1; static char t[1400]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "CHAT.CFG");
     if (apps_sd() && fat_read(p, t, sizeof t - 1, &got)) { t[got] = 0;
         for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; if (e > l && e[-1] == '\r') e[-1] = 0;
             if (!mem_cmp(l, "nick=", 5)) clean_nick(want_nick, l + 5); else if (!mem_cmp(l, "server=", 7) && l[7]) copy(server, l + 7, sizeof server); else if (!mem_cmp(l, "room=", 5)) clean_room(room, l + 5); else if (!mem_cmp(l, "private=", 8)) privs = l[8] == '1'; else if (!mem_cmp(l, "ignore=", 7) && nign < 16) copy(ign[nign++], l + 7, 18);

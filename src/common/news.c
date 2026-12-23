@@ -34,7 +34,7 @@ static void save(void) {
     u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "NEWS.TXT", t, (u32)strlen_(t), fd, ft);
 }
 static void load(void) {
-    static int done; if (done) return; done = 1;
+    static int done; if (done) return; if (apps_sd_soon()) { done = 1; nfeed = 0; }     /* no card yet: the usual feeds, and look again */
     static char t[NFEED * 240 + 64]; u32 got = 0;
     char path[40] = ""; cat_(path, apps_cfg_dir()); if (path[1]) cat_(path, "/"); cat_(path, "NEWS.TXT");
     if (apps_sd() && fat_read(path, t, sizeof t - 1, &got)) {
@@ -146,7 +146,7 @@ static void parse(const char *x, u32 n) {
         } else if (element(is, ie, "link", &ts, &tl) == 1) clean(ts, tl, it->link, sizeof it->link, 1);
         it->date[0] = 0;
         if (element(is, ie, "pubDate", &ts, &tl) == 1 || element(is, ie, "published", &ts, &tl) == 1 || element(is, ie, "updated", &ts, &tl) == 1 || element(is, ie, "dc:date", &ts, &tl) == 1) {
-            char d[48]; clean(ts, tl, d, sizeof d, 1);
+            char d[48] = ""; clean(ts, tl, d, sizeof d, 1);
             if (d[0] >= '0' && d[0] <= '9' && d[4] == '-') { k = 0; for (int i = 0; d[i] && i < 16 && k < 27; i++) it->date[k++] = d[i] == 'T' ? ' ' : d[i]; it->date[k] = 0; }   /* 2026-12-21T07:30 */
             else { k = 0; const char *q = d; if (q[3] == ',') q += 5; for (int i = 0; q[i] && i < 17 && k < 27; i++) it->date[k++] = q[i]; it->date[k] = 0; }   /* "21 Dec 2026 07:30" */
         }
@@ -191,15 +191,15 @@ static void fetch(void) {
     char m[40] = ""; char k[8]; itoa_(nitem, k); cat_(m, k); cat_(m, " headlines"); say(m);
 }
 /* reading one: the summary in Inbox; [1] opens the article in Web */
-static int reading = -1;
-static void open_link(int n) { if (n == 1 && reading >= 0 && items[reading].link[0]) web_open_url(items[reading].link); }
+static char reading[240];                              /* its address: the list may show another feed by then */
+static void open_link(int n) { if (n == 1 && reading[0]) web_open_url(reading); }
 static void read_item(int i) {
     static char t[3600]; Item *it = &items[i]; t[0] = 0;
     cat_(t, it->title); cat_(t, "\n"); if (it->date[0]) { cat_(t, it->date); cat_(t, "  -  "); } cat_(t, f_name[loaded >= 0 ? loaded : 0]); cat_(t, "\n\n");
     u32 k = (u32)strlen_(t); for (u32 j = 0; j < it->dlen && k + 60 < sizeof t; j++) t[k++] = descs[it->doff + j]; t[k] = 0;
     if (!it->dlen) cat_(t, "(No summary in the feed.)");
     if (it->link[0]) cat_(t, "\n\nRead the whole article in Web [1]");
-    reading = i; reader_open_page(f_name[loaded >= 0 ? loaded : 0], t, (u32)strlen_(t), it->link[0] ? open_link : 0);
+    reading[0] = 0; cat_(reading, it->link); reader_open_page(f_name[loaded >= 0 ? loaded : 0], t, (u32)strlen_(t), it->link[0] ? open_link : 0);
 }
 
 /* ---- the window ---- */
@@ -210,7 +210,8 @@ static void read_item(int i) {
 static int rows(void) { return (N_H - LIST_Y - 14) / ROW; }
 static char new_url[200], new_name[32];
 static void name_done(int ok) {
-    if (!ok || nfeed >= NFEED) return;
+    if (!ok) return; if (nfeed >= NFEED) { say("The list is full: remove a feed first"); sound_play(SND_ERROR); return; }
+    for (char *c = new_name; *c; c++) if (*c == '|') *c = '/';
     if (!new_name[0]) { const char *h = new_url; if (!mem_cmp(h, "https://", 8)) h += 8; else if (!mem_cmp(h, "http://", 7)) h += 7; int k = 0; while (h[k] && h[k] != '/' && k < 31) { new_name[k] = h[k]; k++; } new_name[k] = 0; }
     char l[240] = ""; cat_(l, new_name); cat_(l, "|"); cat_(l, new_url); add_line(l); save();
     cur = nfeed - 1; ui_draw_now(); fetch();

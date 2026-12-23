@@ -14,6 +14,11 @@ int main(int c, char **v) {
     if (!strcmp(v[2], "rename")) { int ok = fat_rename(v[3], v[4]); printf("%d %s\n", ok, ok ? "" : fat_write_error()); return 0; }
     if (!strcmp(v[2], "hide")) { int ok = fat_hide(v[3], v[4][0] == '1'); printf("%d %s\n", ok, ok ? "" : fat_write_error()); return 0; }
     if (!strcmp(v[2], "erase")) { int ok = fat_erase(v[3], v[4][0] == '1'); printf("%d %s\n", ok, ok ? "" : fat_write_error()); return 0; }
+    if (!strcmp(v[2], "names")) {                                   /* every name in DIR, and how the file by that name begins */
+        static FatEnt l[400]; int n = fat_list(v[3], l, 400);
+        for (int i = 0; i < n; i++) { char p[300], b[64] = ""; u32 g = 0, z; snprintf(p, sizeof p, "%s/%s", v[3][1] ? v[3] : "", l[i].name); int ok = fat_read_at(p, 0, b, 63, &g, &z); b[ok ? g : 0] = 0; printf("%s|%s\n", l[i].name, b); }
+        return 0;
+    }
     if (!strcmp(v[2], "append")) {                                  /* append DIR NAME @file : empty file, then the data in uneven pieces */
         static char d[12 << 20]; FILE *df = fopen(v[5] + 1, "rb"); u32 n = (u32)fread(d, 1, sizeof d, df); fclose(df);
         if (!fat_save(v[3], v[4], "", 0, 0, 0)) { printf("0 %s\n", fat_write_error()); return 0; }
