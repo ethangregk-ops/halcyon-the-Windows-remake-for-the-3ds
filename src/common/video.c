@@ -66,7 +66,7 @@ static void show_details(void);
 /* ---------------- memory ---------------- */
 static int vid_mem(void) {
     u32 sz; u8 *h = plat_heap(&sz);
-    if (!h || sz < VID_BASE + VID_SPARK + VID_MOOV + VID_INDEX + (8u << 20) + IMAGE_HEAP_TAIL) return 0;
+    if (!h || sz < VID_BASE + VID_SPARK + VID_MOOV + VID_INDEX + (4u << 20) + IMAGE_HEAP_TAIL) return 0;
     spark_init(h + VID_BASE, VID_SPARK);
     V.dec = h + VID_BASE; V.moov = h + VID_BASE + VID_SPARK;
     V.tag = (FlvTag *)(h + VID_BASE + VID_SPARK + VID_MOOV);

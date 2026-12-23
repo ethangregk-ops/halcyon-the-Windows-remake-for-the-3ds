@@ -46,7 +46,7 @@ void saver_begin(void) {
     int c = saver_choice_of(ui_look.saver); kind = c >= 2 ? 2 : c;
     for (int i = 0; i < 160; i++) { star[i].x = (int)(plat_ms() * (i + 7) * 2654435761u % 800) - 400; star[i].y = (int)((i * 7919u + plat_ms()) % 480) - 240; star[i].z = 1 + (int)((i * 104729u) % 255); }
     if (kind == 2) {                                            /* the GIF: into memory well above everything else */
-        u32 hs; u8 *h = plat_heap(&hs); file = h + (64u << 20); frame = (u16 *)(h + (72u << 20)); work = h + (73u << 20);
+        u32 hs; u8 *h = plat_heap(&hs); file = h + hs - (30u << 20); frame = (u16 *)(h + hs - (22u << 20)); work = h + hs - (21u << 20);   /* 64, 72 and 73 MB of 94 */
         u32 got = 0;
         if (sd_ok() && fat_read(sv_names[c - 2], file, 8u << 20, &got) && gif_anim_open(file, got, work, 12u << 20, 400, 240, &gw, &gh)) { gif_ok = 1; delay_left = 0; }
         else kind = 0;

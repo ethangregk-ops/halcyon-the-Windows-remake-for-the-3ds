@@ -140,7 +140,9 @@ int help_topic(const char *name) { hp_load(); for (int i = 0; i < hp_nt; i++) if
 /* =============================== Welcome =============================== */
 static const char *const tips[] = {
     "Press SELECT on a Start menu item to put that program on the desktop - or to take it off again.",
+#ifndef HALCYON_APP
     "Press HOME to hide every window at once. Press it again and they all come back.",
+#endif
     "Press L and R together to take a screenshot of both screens. It goes in /Screenshots.",
     "Windows can live on either screen: drag a title bar off the bottom of the top screen.",
     "Double-tap a title bar to make the window fill its screen. Double-tap again to put it back.",
@@ -158,7 +160,9 @@ static const char *const tips[] = {
     "Hold R while moving the pointer to go faster, or L to move one pixel at a time.",
     "Deleted files wait in the Recycle Bin. Open it to put one back.",
     "Calendar notes pop up in a balloon when Halcyon starts on that day.",
+#ifndef HALCYON_APP
     "Pinball: finish missions to climb from Stargazer to Nebula Master.",
+#endif
     "Web's Proxy button shows old-style sites through Protoweb, the web as it was in the 1990s.",
     "Anything you read in Inbox can be written on: tap Type to edit a copy.",
     "In Sketch, Undo takes back up to 8 steps.",

@@ -31,6 +31,10 @@ static void put(const char *s) { cat_(line, s); }
 static void puti(const u8 ip[4]) { char t[16]; ip_str(ip, t); cat_(line, t); }
 static void putn(u32 v) { char t[12]; itoa_((int)v, t); cat_(line, t); }
 
+#ifdef HALCYON_APP                                /* the app edition: src/app/netsys.c, on the system's sockets */
+int tcp_recv_some(u8 *buf, u32 max, u32 budget);
+#define terr tcp_error()
+#else
 /* ---------------- sending ---------------- */
 static int send_ip(const u8 dst_mac[6], const u8 src[4], const u8 dst[4], u8 proto, const u8 *payload, u16 n) {
     u8 *h = txb;
@@ -483,6 +487,7 @@ void tcp_close(void) {
     T.state = T_CLOSED;
 }
 
+#endif
 /* ---------------- HTTP/1.1 client: keep-alive, cookies, GET and POST ---------------- */
 static int header_has(const u8 *b, u32 n, const char *name, const char *val) {   /* any case */
     int nl = strlen_(name), vl = strlen_(val);

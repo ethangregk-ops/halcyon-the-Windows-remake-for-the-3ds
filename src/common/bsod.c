@@ -103,6 +103,9 @@ void bsod_show(int code, const char *detail, const CrashRegs *r) {
     int choice = plat_crash_wait(booted_ui, 0);            /* 1: carry on, 0: restart */
     crashing = 0;
     if (choice && booted_ui) plat_crash_resume();
+#ifdef HALCYON_APP
+    void app_fatal_exit(void); app_fatal_exit();
+#endif
     plat_power(1);
     for (;;) {}
 }

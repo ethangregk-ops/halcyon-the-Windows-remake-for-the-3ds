@@ -165,6 +165,9 @@ static void look(void) {                                          /* "Find updat
 }
 /* once a day, when you're not busy and nothing else uses the line (called every few seconds) */
 void update_bg_tick(void) {
+#ifdef HALCYON_APP
+    return;                                                   /* releases are the .firm */
+#endif
     static u32 online, next; u32 now = plat_ms();
     if (ui_look.upd_off || !net_cfg.up) { online = 0; return; }
     if (!online) { online = now ? now : 1; next = now + 60000; return; }        /* a minute after going online */

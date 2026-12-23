@@ -223,8 +223,10 @@ void gfx_icon_scaled(int x, int y, const char *const *art, int s) {
             if (art[j][i] != '.') gfx_fill(x + i * s, y + j * s, s, s, icon_col(art[j][i]));
 }
 int mem_cmp(const void *a, const void *b, int n) { const u8 *p = a, *q = b; for (int i = 0; i < n; i++) if (p[i] != q[i]) return p[i] - q[i]; return 0; }
+#ifndef HALCYON_APP                              /* (the app edition has a C library) */
 int memcmp(const void *a, const void *b, __SIZE_TYPE__ n) {
     const u8 *p = a, *q = b;
     for (; n; n--, p++, q++) if (*p != *q) return *p - *q;
     return 0;
 }
+#endif

@@ -13,6 +13,7 @@ games and more.
 - [Features](#features)
 - [What you need](#what-you-need)
 - [Install](#install)
+- [The app edition (demo)](#the-app-edition-demo)
 - [First start](#first-start)
 - [Controls](#controls)
 - [Building from source](#building-from-source)
@@ -82,6 +83,16 @@ To go back to your usual system, use Start > Power... > Power off.
 
 **Updating:** from 1.0.1 on, Halcyon updates itself over Wi-Fi: Start > Halcyon Update (System > About > Updates before 1.0.3). Or copy the new `halcyon.firm` over the old one; your settings stay.
 
+## The app edition (demo)
+A second way to try Halcyon: `release/halcyon-app-demo.cia` puts its desktop on the HOME Menu as an ordinary program, running on the 3DS's own system instead of in its place. It is an early demo: it starts on a New 3DS XL, but its programs have been reported not to work there yet (they do in an emulator), and that is being looked into.
+
+![The app edition](docs/app-demo.png)
+
+- **You need** a New 3DS, New 3DS XL or New 2DS XL with Luma3DS, and FBI to install it (*Remote Install > Scan QR Code*, or copy the `.cia` to the card). An older 3DS doesn't have the memory; there it only says so.
+- **Wi-Fi** is the 3DS's own: choose the network in System Settings.
+- **Its files** are in `SD:/halcyon-app/`. It leaves the bare-metal edition's `SD:/halcyon/` alone.
+- **Not in the demo:** games, Camera, Sound Recorder, Halcyon Update, and modern pages' scripts.
+
 ## First start
 - **Wi-Fi:** open Network Neighborhood (or System > Network), choose your network and type its password. Halcyon saves the network key in `SD:/halcyon/WIFI.CFG` (never the password itself) and joins it by itself next time.
 - **Clock:** set the date and time in System > Clock (secure websites need it).
@@ -123,10 +134,15 @@ Layout:
     src/arm9/    the ARM9 stub: hands the SD slot to the ARM11, then waits
     src/common/  everything else, shared with the simulator: window manager, programs, network stack
                  (DHCP, DNS, TCP, HTTP, TLS), decoders, FAT
+    src/app/     the app edition: the same programs on the 3DS's own system, through libctru
     system/      files packed into the firm (help, sounds, licence, settings)
     sdcard/      the halcyon folder for the SD card
     tools/       font, sound and root-store generators, FIRM builder, tests
     sim/         the host simulator and its test programs
+
+The app edition (`src/app/`) is built from the same `src/common/`. It needs devkitPro's devkitARM and libctru (`3ds-dev`), `makerom` and `bannertool`:
+
+    make app DEVKITPRO=/opt/devkitpro MAKEROM=makerom BANNERTOOL=bannertool   # -> build/halcyon-app-demo.cia
 
 ## Status
 Halcyon has been used day to day on a New 3DS XL. The Old 3DS (268 MHz, 128 MB) is checked on paper (memory map, the New-3DS-only parts, and the heaviest work: AAC radio, secure connections, Chess, maps), but not yet on a console: reports are welcome. Video plays more slowly there.
@@ -141,6 +157,7 @@ Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - The H.264 decoder is Halcyon's own. The standard's number tables in `src/common/h264_tables.h` were taken from **FFmpeg** (LGPL 2.1 or later).
 - **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). Its mathematics come from newlib's libm.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
+- **libctru** by devkitPro and others (zlib licence), in the app edition only: the bare-metal edition doesn't use it.
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.
 - The AAC tables (Huffman codebooks, scalefactor bands, TNS limits) are the values from ISO/IEC 14496-3, taken from FFmpeg's `aactab.c` (LGPL 2.1+).
 

@@ -106,3 +106,5 @@ clean:
 	rm -rf $(B) halcyon.firm
 
 .PHONY: all sim clean
+
+-include src/app/app.mk

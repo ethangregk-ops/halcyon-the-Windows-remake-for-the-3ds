@@ -99,7 +99,7 @@ static void save_cfg(void) {
     save_file("YOUTUBE.CFG", t);
 }
 static void load_cfg(void) {
-    static char t[3000]; u32 got = 0; char p[48]; path_of(p, "YOUTUBE.CFG"); qual = webjs_ok() ? 240 : 144;
+    static char t[3000]; u32 got = 0; char p[48]; path_of(p, "YOUTUBE.CFG"); qual = plat_model()[0] == 'N' && plat_model()[1] == 'e' ? 240 : 144;
     if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return;
     t[got] = 0;
     for (char *l = t; *l;) {

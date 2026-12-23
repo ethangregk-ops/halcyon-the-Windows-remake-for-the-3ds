@@ -9,7 +9,7 @@
 #define TITLE_H 13
 #define MENU_W 180
 #define ITEM_H 18
-int update_has_new(void); void update_open_new(void); void update_bg_tick(void);
+int app_left_out(int a); int update_has_new(void); void update_open_new(void); void update_bg_tick(void);
 #define TRAY_UPD (update_has_new() ? 15 : 0)     /* a newer Halcyon is out: its icon, first in the tray */
 #define TRAY_W (89 + TRAY_UPD)       /* the tray: sound, Wi-Fi, battery, clock */
 
@@ -110,6 +110,7 @@ void ui_set_title(int a, const char *t) {
     int i = 0; while (t[i] && i < 27) { win[a].title[i] = t[i]; i++; } win[a].title[i] = 0;
 }
 void ui_open(int a, int arg) {
+    if (app_left_out(a)) { ui_notify("That isn't in the demo", 0, 3000); return; }
     if (!win[a].open) {
         win[a].open = 1; win[a].min = 0; zorder[nz++] = a;
         ui_set_title(a, apps[a]->name);
@@ -313,6 +314,15 @@ static Box win_btn(int a, int k) {
 }
 static int on_btn(int a, int k, int x, int y) { Box b = win_btn(a, k); return in(x, y, b.x, b.y, b.w, b.h); }
 
+/* The app edition (src/app, a demo): programs it doesn't have. It has no Games folder, the system does the updates' and
+ * the Wi-Fi's work, and the cameras and the microphone aren't in it yet. */
+int app_left_out(int a) {
+#ifdef HALCYON_APP
+    return a == APP_SOLITAIRE || a == APP_PINBALL || a == APP_SWEEPER || a == APP_REVERSI || a == APP_CHESS || a == APP_UPDATE || a == APP_CAMERA || a == APP_RECORDER;
+#else
+    (void)a; return 0;
+#endif
+}
 /* the desktop's icons: your choice (SELECT adds or removes them), kept in LOOK.CFG as icons= */
 static const char *const app_key[NAPPS] = { "system", "files", "inbox", "abacus", "sketch", "sweeper", "web", "video",
                                             "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books", "youtube" };
@@ -330,7 +340,7 @@ static void desk_from_look(void) {           /* icons= "system,network,..." (emp
         const char *e = p; while (*e && *e != ',') e++;
         for (int a = 0; a < NAPPS; a++) {
             int L = strlen_(app_key[a]);
-            if (e - p == L && !mem_cmp(p, app_key[a], L)) { int dup = 0; for (int k = 0; k < n; k++) if (desk_apps[k] == a) dup = 1; if (!dup) desk_apps[n++] = a; }
+            if (e - p == L && !mem_cmp(p, app_key[a], L) && !app_left_out(a)) { int dup = 0; for (int k = 0; k < n; k++) if (desk_apps[k] == a) dup = 1; if (!dup) desk_apps[n++] = a; }
         }
         p = *e ? e + 1 : e;
     }
@@ -359,10 +369,19 @@ static void desk_toggle(int a) {
     desk_to_look(); ui_notify(m, 1, 3000); dirty = 1;
 }
 /* the Start menu: programs, then folders that open to the side (100 = Power..., 200+ = a folder) */
+#ifdef HALCYON_APP
+static const int menu_items[] = { APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, -1, APP_HELP, 100 };
+#define NMENU 11
+#else
 static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
 #define NMENU 13
+#endif
 static const char *const folder_name[3] = { "Accessories", "Entertainment", "Games" };
+#ifdef HALCYON_APP
+static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, -1 }, { -1 } };
+#else
 static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
+#endif
 static int sub_open = -1, sub_hot = -1, menu_pick;     /* pick: the next tap puts a program on (or off) the desktop */
 #define SUB_W 124
 static int menu_h(void) { int h = 6; for (int i = 0; i < NMENU; i++) h += menu_items[i] < 0 ? 6 : ITEM_H; return h; }
@@ -780,7 +799,13 @@ static void draw_shutdown(const u16 *p, int reboot) {
         gfx_fill(0, 150, VW, 90, RGB(14, 18, 40));
         gfx_text2x(200 - 54, 180, "Goodnight", RGB(230, 220, 240));
     }
-    gfx_textc(BOT_X0, BOT_Y0 + 110, BOT_W, reboot ? "Restarting..." : "Halcyon is powering off...", RGB(170, 170, 200));
+    gfx_textc(BOT_X0, BOT_Y0 + 110, BOT_W, 
+#ifdef HALCYON_APP
+        "Back to the HOME Menu..."
+#else
+        reboot ? "Restarting..." : "Halcyon is powering off..."
+#endif
+        , RGB(170, 170, 200));
 }
 static int preview = -1; static u32 preview_t; static const u16 *preview_pic;
 void ui_preview_screen(int shutdown) { preview = shutdown; preview_t = now; preview_pic = apps_screen(shutdown, 1); dirty = 1; }
@@ -877,7 +902,7 @@ int ui_step(const Input *inp, u32 now_ms) {
     /* touch: the pointer jumps to the stylus before any press is processed */
     if (inp->touch) {
         int tx = BOT_X0 + inp->tx, ty = BOT_Y0 + inp->ty;
-        if (!was_touch) { cur_x = tx; cur_y = ty; dirty = 1; if (menu_open) menu_hover(cur_x, cur_y); }
+        if (!was_touch) { int was = sub_open; cur_x = tx; cur_y = ty; dirty = 1; if (menu_open) { menu_hover(cur_x, cur_y); if (menu_hot >= 0 && menu_items[menu_hot] >= 200) sub_open = was; } }   /* a folder: press() opens it */
         else move_cursor(tx, ty, held);
     }
     was_touch = inp->touch;
@@ -1379,8 +1404,12 @@ static void draw_dialog(void) {
     frame(DLG_X, DLG_Y, DLG_W, DLG_H, 1, 1); title_text(DLG_X, DLG_Y, DLG_W, "Power", 1, -1);
     gfx_icon(DLG_X + 10, DLG_Y + 22, icon_power);
     gfx_text(DLG_X + 32, DLG_Y + 26, "What should Halcyon do?", C_TEXT);
+    #ifdef HALCYON_APP
+    const char *l[3] = { "Exit", 0, "Cancel" };
+#else
     const char *l[3] = { "Power off", "Restart", "Cancel" };
-    for (int i = 0; i < 3; i++) gfx_button(DLG_X + 10 + i * 62, DLG_Y + DLG_H - 26, 56, 18, dlg_hot == i, l[i]);
+#endif
+    for (int i = 0; i < 3; i++) if (l[i]) gfx_button(DLG_X + 10 + i * 62, DLG_Y + DLG_H - 26, 56, 18, dlg_hot == i, l[i]);
 }
 
 /* Only the top screen's program picture changed (a video): draw just that, when nothing else

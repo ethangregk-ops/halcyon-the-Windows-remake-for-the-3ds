@@ -37,7 +37,13 @@ static void sys_draw(int cx, int cy) {                          /* System > Abou
     gfx_bevel(cx + 7, cy + 7, 62, 62, 1);
     gfx_text2x(cx + 78, cy + 10, "Halcyon", C_TEXT);
     gfx_text(cx + 78, cy + 30, "Version " HALCYON_VER, C_TEXT);
-    gfx_text(cx + 78, cy + 42, "Bare-metal, no host OS", C_SHADOW);
+    gfx_text(cx + 78, cy + 42, 
+#ifdef HALCYON_APP
+             "App edition: a demo"
+#else
+             "Bare-metal, no host OS"
+#endif
+             , C_SHADOW);
     { char d[32] = "3D: "; int dp = ui_depth3d(); const char *m = plat_model();
       if (dp) { char t[8]; itoa_(dp * 10, t); cat_(d, t); cat_(d, "% depth"); }
       else cat_(d, m[0] == 'N' ? "not on New 3DS yet" : "off (3D slider)");
@@ -56,9 +62,11 @@ static void sys_draw(int cx, int cy) {                          /* System > Abou
     itoa_(hsys_count(), t);
     b[0] = 0; cat_(b, "System:   HSYS, "); cat_(b, t); cat_(b, " files"); gfx_text(cx + 10, y, b, C_TEXT); y += 11;
     if (net_cfg.up) { char ip[16]; ip_str(net_cfg.ip, ip); b[0] = 0; cat_(b, "Network:  "); cat_(b, ip); gfx_text(cx + 10, y, b, C_TEXT); }
+#ifndef HALCYON_APP
     gfx_button(cx + 188, cy + 162, 74, 15, crash_armed == 1, crash_armed == 1 ? "Tap again" : "Error test");
     gfx_button(cx + 110, cy + 162, 74, 15, crash_armed == 2, crash_armed == 2 ? "Tap again" : "Freeze test");
     gfx_button(cx + 10, cy + 162, 96, 15, 0, "Updates...");
+#endif
 }
 
 /* =============================== Files ================================ */
@@ -74,6 +82,9 @@ static char files_status[112] = "";
 /* Files' and Wi-Fi's 2 MB work buffers live outside the program's fixed memory (plat_big_area) */
 #define FILE_BUF_SZ (2u << 20)
 #define FW_WORK_SZ (2u << 20)
+/* The heap is 94 MB on the bare console; the app edition may get less. What lies at its end counts from there. */
+#define HEAP_HIGH(hs) ((hs) - (14u << 20))                                /* 80 MB of 94 */
+static u32 copy_max(void) { u32 hs; plat_heap(&hs); hs -= 30u << 20; return hs < (64u << 20) ? hs : 64u << 20; }
 static u8 *big_area(void) { static u8 *a; if (!a) { u32 sz; a = plat_big_area(&sz); } return a; }
 #define file_buf (big_area())
 #define fw_work (big_area() + FILE_BUF_SZ)
@@ -237,14 +248,14 @@ static int copy_tree(const char *src, const char *dstdir, const char *name, int 
     if (!fat_mkdir(dstdir, name, fd, ft)) return 0;
     char dst[224]; dst[0] = 0; cat_(dst, dstdir); if (dstdir[1]) cat_(dst, "/"); cat_(dst, name);
     if (depth >= 8) return 1;
-    u32 hs; u8 *h = plat_heap(&hs); FatEnt *ents = (FatEnt *)(h + (80u << 20) + (u32)depth * 256 * sizeof(FatEnt));
+    u32 hs; u8 *h = plat_heap(&hs); FatEnt *ents = (FatEnt *)(h + HEAP_HIGH(hs) + (u32)depth * 256 * sizeof(FatEnt));
     int n = fat_list(src, ents, 256);
     for (int i = 0; i < n; i++) {
         char sp[224]; sp[0] = 0; if (strlen_(src) + strlen_(ents[i].name) + 2 >= 224) { copy_fail++; continue; }
         cat_(sp, src); cat_(sp, "/"); cat_(sp, ents[i].name);
         if (ents[i].dir) { if (!copy_tree(sp, dst, ents[i].name, depth + 1)) copy_fail++; continue; }
         u32 got = 0;
-        if (ents[i].size > (64u << 20) || !fat_read(sp, h + (16u << 20), 64u << 20, &got) || !fat_save(dst, ents[i].name, h + (16u << 20), got, fd, ft)) copy_fail++;
+        if (ents[i].size > copy_max() || !fat_read(sp, h + (16u << 20), copy_max(), &got) || !fat_save(dst, ents[i].name, h + (16u << 20), got, fd, ft)) copy_fail++;
         else copied++;
         if ((copied & 7) == 0) { char t[40] = "Copying... "; char k[8]; itoa_(copied, k); cat_(t, k); cat_(t, " files"); fstatus(t, 0); ui_draw_now(); }
     }
@@ -281,7 +292,7 @@ static void files_new_folder(void) {
 static void files_copy_sel(void) {
     if (!files_sd_only()) return;
     if (files_sel < 0 || files_sel >= sd_n) { fstatus("Pick a file to copy", 0); return; }
-    if (!sd_ents[files_sel].dir && sd_ents[files_sel].size > (64u << 20)) { fstatus("Too big to copy (64 MB at most)", 0); sound_play(SND_ERROR); return; }
+    if (!sd_ents[files_sel].dir && sd_ents[files_sel].size > copy_max()) { char m[48] = "Too big to copy ("; itoa_((int)(copy_max() >> 20), m + 17); cat_(m, " MB at most)"); fstatus(m, 0); sound_play(SND_ERROR); return; }
     files_clip_dir = sd_ents[files_sel].dir;
     files_full(files_clip, sd_ents[files_sel].name);
     int k = 0; for (; sd_ents[files_sel].name[k]; k++) files_clip_name[k] = sd_ents[files_sel].name[k]; files_clip_name[k] = 0;
@@ -310,7 +321,7 @@ static void files_paste(void) {
         if (copy_fail) { cat_(t, ", "); itoa_(copy_fail, k); cat_(t, k); cat_(t, " failed"); }
         fstatus(t, 0); sound_play(copy_fail ? SND_ERROR : SND_CLICK); return;
     }
-    if (!fat_stat(files_clip, &e) || !fat_read(files_clip, buf, 64u << 20, &got)) { fstatus("Can't read the copied file (moved or deleted?)", 0); sound_play(SND_ERROR); return; }
+    if (!fat_stat(files_clip, &e) || !fat_read(files_clip, buf, copy_max(), &got)) { fstatus("Can't read the copied file (moved or deleted?)", 0); sound_play(SND_ERROR); return; }
     u16 fd, ft; fat_now(&fd, &ft);
     if (fat_save(sd_path, name, buf, got, fd, ft)) { sd_refresh(); files_reselect(name); fstatus("Pasted ", name); sound_play(SND_CLICK); }
     else { fstatus("Can't paste: ", fat_write_error()); sound_play(SND_ERROR); }
@@ -367,7 +378,9 @@ static void files_draw(int cx, int cy) {
     gfx_button(cx + 126, cy + 122, 32, 14, files_hot == 6, "Copy");
     gfx_button(cx + 160, cy + 122, 36, 14, files_hot == 7 || !files_clip[0], "Paste");
     gfx_button(cx + 2, cy + 138, 64, 12, files_hot == 8, "New folder");
+#ifndef HALCYON_APP                              /* (it tests the card itself) */
     gfx_button(cx + 68, cy + 138, 52, 12, files_hot == 3, "SD check");
+#endif
     { char t[24]; itoa_(n, t); cat_(t, " object(s)"); gfx_text(cx + 226 - gfx_textw(t), cy + 140, t, C_SHADOW); }
     gfx_clip(cx + 2, cy + 152, 226, 13);
     if (files_status[0]) gfx_text(cx + 4, cy + 154, files_status, C_TEXT);
@@ -392,7 +405,11 @@ static void files_press(int x, int y, int btn, int dbl) {
     if (in(x, y, 126, 122, 32, 14)) { files_hot = 6; files_copy_sel(); }
     if (in(x, y, 160, 122, 36, 14)) { files_hot = 7; files_paste(); }
     if (in(x, y, 2, 138, 64, 12)) { files_hot = 8; files_new_folder(); }
+#ifdef HALCYON_APP
+    (void)sd_check;
+#else
     if (in(x, y, 68, 138, 52, 12)) { files_hot = 3; sd_check(); }
+#endif
 }
 static void files_release(void) { files_hot = -1; }
 static const App app_files = { "Files", icon_files, 230, 166, 0, files_draw, files_press, 0, files_release, 0 };
@@ -1612,6 +1629,17 @@ static void nl_show_log(void) {
     reader_open_text("Network log", chk, (u32)strlen_(chk));
 }
 #define NL_ROWS 13
+#ifdef HALCYON_APP
+static void nl_draw(int cx, int cy) {                           /* the 3DS's own system does the joining */
+    gfx_icon_scaled(cx + 14, cy + 16, icon_network, 2); char t[44] = "Online"; gfx_text2x(cx + 62, cy + 18, net_cfg.up ? t : "Not online", C_TEXT);
+    if (net_cfg.up) { t[0] = 0; cat_(t, "Address: "); ip_str(net_cfg.ip, t + 9); gfx_text(cx + 62, cy + 38, t, C_SHADOW); }
+    field(cx + 8, cy + 66, 254, 84, C_PAPER);
+    gfx_text(cx + 16, cy + 76, "The 3DS joins Wi-Fi for this edition.", C_TEXT);
+    gfx_text(cx + 16, cy + 94, "To choose a network: HOME Menu >", C_TEXT); gfx_text(cx + 16, cy + 106, "System Settings > Internet Settings.", C_TEXT);
+    gfx_text(cx + 16, cy + 126, "Wi-Fi itself is switched on and off", C_SHADOW); gfx_text(cx + 16, cy + 136, "in the HOME Menu's settings (top left).", C_SHADOW);
+}
+static void nl_press(int x, int y, int btn, int dbl) { (void)x; (void)y; (void)btn; (void)dbl; (void)nl_stage; (void)nl_probe; (void)nl_scan; (void)nl_join; (void)nl_forget; (void)nl_show_log; }
+#else
 static void nl_draw(int cx, int cy) {                           /* Network Neighborhood (drawn 16 px lower, as it was under System's tabs) */
     int bcy = cy; cy += 16;
     gfx_icon(cx + 4, cy + 3, icon_network);
@@ -1662,6 +1690,7 @@ static void nl_press(int x, int y, int btn, int dbl) {
     else if (in(x, y, 178, 178, 30, 16)) { nl_online = 0; net_cfg.up = 0; nl_hot = 1; plat_wifi_off(); nl_on = 0; nl_info.stage = 0; nl_fw_ok = 0; nl_log(1, "Radio powered down"); }
     else if (in(x, y, 211, 178, 30, 16)) { nl_hot = 3; nl_show_log(); }
 }
+#endif
 static void nl_release(void) { nl_hot = -1; }
 /* After sleeping: if the router let go of us (or Wi-Fi was switched off for sleep), rejoin quietly. */
 void video_wake(void);
@@ -2013,7 +2042,7 @@ static void web_js(const char *code) {
 #define WC_MAX (1u << 20)
 typedef struct { char url[WURL], final[WURL], ctype[64]; u32 len, sum, used; int sec; } WcEnt;
 static WcEnt wc[WC_SLOTS]; static u32 wc_clock;
-static u8 *wc_data(int i) { u32 hs; u8 *h = plat_heap(&hs); return h + (80u << 20) + (u32)i * WC_MAX; }
+static u8 *wc_data(int i) { u32 hs; u8 *h = plat_heap(&hs); return h + HEAP_HIGH(hs) + (u32)i * WC_MAX; }
 static u32 wc_sum(const u8 *d, u32 n) { u32 a = 1, b = 0; for (u32 i = 0; i < n; i++) { a = (a + d[i]) % 65521; b = (b + a) % 65521; } return b << 16 | a; }
 static void wc_put(const char *url, const char *final, const u8 *d, u32 n, int sec) {
     if (n > WC_MAX || !n) return;
@@ -3309,6 +3338,9 @@ static void sys_win_press(int x, int y, int btn, int dbl) {
     (void)btn; (void)dbl;
     if (y < 15) { int t = (x - 2) / TAB_W; if (t >= 0 && t < SYS_TABS) { sys_tab = t; sound_play(SND_CLICK); } return; }
     if (sys_tab != TAB_ABOUT) crash_armed = 0;
+#ifdef HALCYON_APP
+    if (sys_tab == TAB_ABOUT) return;
+#endif
     if (sys_tab == TAB_ABOUT) { if (in(x, y, 10, 176, 96, 15)) { crash_armed = 0; ui_open(APP_UPDATE, 0); return; } if (in(x, y, 188, 176, 74, 15)) crash_test(); else if (in(x, y, 110, 176, 74, 15)) freeze_test(); else crash_armed = 0; return; }
     if (sys_tab == TAB_CLOCK && in(x, y, 196, 176, 70, 16)) { sys_hot = 40; ui_look.clock12 = !ui_look.clock12; ui_look_apply(); look_save(); return; }
     if (sys_tab == TAB_CLOCK && y >= 156 && y < 171) for (int i = 0; i < 5; i++) if (x >= ct_bx[i] && x < ct_bx[i] + ct_bw[i]) { ct_panel = i; sound_play(SND_CLICK); return; }
