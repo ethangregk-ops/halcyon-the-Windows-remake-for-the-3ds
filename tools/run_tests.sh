@@ -23,6 +23,8 @@ $C -o build/sim/sparktest sim/sparktest.c src/common/spark.c src/common/flv.c sr
 $C -o build/sim/jstest sim/jstest.c src/common/js.c $G || exit 1
 $C -o build/sim/webjstest sim/webjstest.c src/common/webjs.c build/webjs_page.c build/sim/qjs_*.o src/common/html.c $G -lm || exit 1
 $C -o build/sim/domtest sim/domtest.c src/common/dom.c src/common/css.c src/common/html.c $G || exit 1
+$C -o build/sim/mp4test sim/mp4test.c src/common/mp4.c src/common/h264.c $G || exit 1
+$C -no-pie -Wl,--unresolved-symbols=ignore-all -o build/sim/youtubetest sim/youtubetest.c $G || exit 1
 $C -o build/sim/abacustest sim/abacustest.c src/common/abacus.c $G || exit 1
 $C -o build/sim/tuntest sim/tuntest.c src/common/net.c src/common/tls.c src/common/mail.c $PK $G || exit 1
 fails=0
@@ -45,6 +47,8 @@ t js         ./build/sim/jstest tools/js_tests.txt
 t webjs      ./build/sim/webjstest
 t dom        ./build/sim/domtest
 t video      python3 tools/test_video.py build/sim/sparktest
+t mp4        python3 tools/test_mp4.py build/sim/mp4test
+t youtube    ./build/sim/youtubetest
 t tcp        python3 tools/test_tcp_tun.py build/sim/tuntest
 t tls        python3 tools/test_tls_tun.py build/sim/tuntest
 t pop        python3 tools/test_pop_tun.py build/sim/tuntest

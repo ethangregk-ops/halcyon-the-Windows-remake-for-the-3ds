@@ -13,7 +13,7 @@ void plat_rtc(RtcTime *r) { memset(r, 0, sizeof *r); r->ok = 1; r->year = 2026; 
 void plat_random(u8 *o, u32 n) { while (n--) *o++ = (u8)rand(); }
 u8 *plat_js_area(u32 *n) { static u8 *a; if (!a) a = malloc(110u << 20); *n = 110u << 20; return a; }
 void plat_js_call(void (*f)(void *), void *a) { f(a); }
-int http_no_home, http_no_cookies, http_as_browser; const char *http_accept; char *http_heads; u32 http_heads_max; char http_location[1024], http_auth[2100];
+int http_no_home, http_no_cookies, http_as_browser; const char *http_accept; char *http_heads; u32 http_heads_max; char http_location[2200], http_auth[2100];
 static char jar[200];
 void http_cookie_js_get(const char *h, const char *p, int s, char *o, int m) { (void)h; (void)p; (void)s; snprintf(o, (size_t)m, "%s", jar); }
 void http_cookie_js_set(const char *h, const char *p, const char *l, int s) { (void)h; (void)p; (void)s; snprintf(jar, sizeof jar, "%.*s", (int)strcspn(l, ";"), l); }

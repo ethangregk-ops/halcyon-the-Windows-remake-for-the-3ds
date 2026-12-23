@@ -1,4 +1,4 @@
-# Halcyon 1.3.0
+# Halcyon 1.4.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -39,7 +39,8 @@ games and more.
 - **News** (RSS/Atom), **Weather** (Open-Meteo), **Wikipedia** (linked articles, five languages), **Maps** (OpenStreetMap, place search, offline cache).
 - **Chat**: IRC rooms over TLS, with ignore and private messages off by default.
 - **Calendar** with your own notes and your Google Calendar (read only).
-- **Video**: Flash video (.flv) from web pages or the SD card.
+- **YouTube**: search, categories, channels, related videos and thumbnails; plays in 144p, 240p or 360p. Subscriptions and history stay on the SD card. No account. (Unofficial: see [Status](#status).)
+- **Video**: MP4 (H.264 and AAC) and Flash video (.flv) from web pages or the SD card.
 
 **Programs**
 - **Media Player**: MP3, M4A, AAC and WAV; visualizations on the top screen, an 8-band equalizer, playlists, skins, album pictures; long files carry on where you stopped.
@@ -130,11 +131,14 @@ Layout:
 ## Status
 Halcyon has been used day to day on a New 3DS XL. The Old 3DS (268 MHz, 128 MB) is checked on paper (memory map, the New-3DS-only parts, and the heaviest work: AAC radio, secure connections, Chess, maps), but not yet on a console: reports are welcome. Video plays more slowly there.
 
+The YouTube program is unofficial and not connected with YouTube or Google. YouTube has no service for programs like this one, so Halcyon asks for videos the way one of YouTube's own apps does. That is not allowed by YouTube's terms of service, and it can stop working any day. The settings it uses are in `/halcyon/YOUTUBE.CFG` and can be changed without a new Halcyon. It shows no adverts and saves no videos.
+
 Used there: Wi-Fi, the web, Gmail, Google Calendar, radio and podcasts, maps, Wikipedia, cameras, games and the rest. Not supported: 3D on the New 3DS (its 3D screen's controller is undocumented), exFAT cards, sending email, and HE-AAC's extra treble (SBR: AAC+ stations play without their top octave).
 
 ## Licence and credits
 Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - **minimp3** by lieff (public domain, CC0) for MP3.
+- The H.264 decoder is Halcyon's own. The standard's number tables in `src/common/h264_tables.h` were taken from **FFmpeg** (LGPL 2.1 or later).
 - **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). Its mathematics come from newlib's libm.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.

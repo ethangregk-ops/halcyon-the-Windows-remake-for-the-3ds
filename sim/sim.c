@@ -287,6 +287,7 @@ int main(int argc, char **argv) {
         if (!strncmp(line, "aim", 3)) { float x, y, vx, vy; sscanf(line + 3, "%f %f %f %f", &x, &y, &vx, &vy); void pin_debug_aim(float, float, float, float); pin_debug_aim(x, y, vx, vy); continue; }
         if (!strncmp(line, "webopen", 7)) { char u[256]; sscanf(line + 7, "%255s", u); void web_test_open(const char *, int); web_test_open(u, 0); continue; }
         if (!strncmp(line, "kbtype ", 7)) { void ui_kb_type(const char *); { char *e = strchr(line, 10); if (e) *e = 0; } ui_kb_type(line + 7); continue; }
+        if (!strncmp(line, "vfile ", 6)) { char u[256]; sscanf(line + 6, "%255s", u); int video_open_file(const char *, const char *); char *b = u; for (char *q = u; *q; q++) if (*q == 47) b = q + 1; video_open_file(b, u); continue; }
         if (!strncmp(line, "webback", 7)) { void web_test_open(const char *, int); web_test_open("", 1); continue; }
         if (!strncmp(line, "open ", 5)) { const char *n = line + 5; for (int k = 0; k < NAPPS; k++) if (!strncmp(apps[k]->name, n, strlen(apps[k]->name))) { ui_open(k, 0); break; } continue; }
         if (!strncmp(line, "home", 4)) { sim_events |= EVT_HOME; ms += 16; ui_step(&cur, ms); continue; }

@@ -176,9 +176,19 @@ The silver themes have a dock instead of the taskbar. The sun at its left opens 
 Save mine keeps the look you've made in System > Look as a theme, in /halcyon/themes. To share it, copy that folder; to use someone else's, put their folder there. A theme can have its own icons and sounds folders, with the same names as your own.
 
 # Video and Pictures
-Video plays videos from the card or the web.
+Video plays .mp4 and .flv videos, from the card (open them in Files) or from a web page. The picture is on the top screen. Drag the bar to jump, and tap Stretch to change how the picture fills the screen.
+An .mp4 has to have H.264 pictures, which nearly all have. Small ones play best: 426 x 240 or 640 x 360. Bigger ones skip pictures, and very big ones can't be played.
 
 Pictures shows a picture on the top screen, with its controls on the bottom screen: Previous and Next, Slideshow, Zoom, Wallpaper and Edit (in Sketch).
+
+# YouTube
+YouTube (Start > Entertainment) needs Wi-Fi. It opens with this week's most watched: tap a category, or tap the box at the top to search. The arrows (or the C-stick) scroll, and at the end of the list the arrow gets more.
+Tap a video for its page. Play (or its picture) starts it, Channel shows everything from the same people, Subscribe keeps the channel in Channels, and About is the description. Related videos are below. < goes back.
+The button at the top right is the quality: 144p for slow Wi-Fi or an Old 3DS, 240p fits the top screen, 360p is sharper but may skip pictures. It counts from the next video you start.
+You can look around while a video plays: it may pause for a moment. New thumbnails wait until the video has loaded.
+Subscriptions and history are only on your SD card. There is no account, so nothing is shared with other devices.
+Can't be played: live videos, videos made for kids, and those that need you to sign in.
+If every video refuses: YouTube changes how it works now and then, and doesn't offer this to other programs. Look for a new Halcyon in Halcyon Update.
 
 # Sound Recorder
 Record with the 3DS microphone, up to 5 minutes. Play listens back; Save keeps a WAV file in /Recordings.
@@ -333,4 +343,5 @@ CHAT.CFG       your Chat nickname, room and the people you ignore
 MAPS.CFG       where Maps was looking (and /halcyon/maps: the map squares kept)
 PODCASTS.TXT   your podcasts (PODPOS.TXT: where you are in each episode)
 
+YouTube: /halcyon/YOUTUBE.CFG (quality and settings), YTSUBS.TXT (subscriptions), YTHIST.TXT (history).
 Your own files: /Notes, /Pictures, /Music, /Playlists, /Books, /Recordings, /Screenshots.

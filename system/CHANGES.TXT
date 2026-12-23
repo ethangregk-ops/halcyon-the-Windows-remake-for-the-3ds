@@ -1,5 +1,11 @@
 Halcyon release notes
 
+1.4.0
+- YouTube (Start > Entertainment): search, or look through this week's most watched in seven categories, with thumbnails. Tap a video for its page: Play, the channel, About (its description) and related videos. The picture plays on the top screen in 144p, 240p or 360p; tap the button at the top right to change it. Drag the bar to jump. Subscriptions and history are kept on your SD card only: there is no account and no sign-in.
+- YouTube doesn't offer this to other programs, so it can stop working at any time, and some videos refuse (live ones, those for a signed-in or grown-up viewer, and those made for kids).
+- Video plays .mp4 files (H.264 pictures with AAC sound), from the SD card and from web pages, as well as .flv.
+- Web: View source also shows what was asked for and how the site answered.
+
 1.3.0
 - Web: modern JavaScript, on a New 3DS. Pages that are built by scripts now open, and you can use them: their links, buttons, lists, tick boxes and text fields work. Halcyon runs a page's scripts only when the page is empty without them; Setup can also run them always or never. Hold B to stop slow ones. An Old 3DS doesn't have the memory for it, and keeps the small engine for old pages.
 - Web: scripts can't get at your home network, other sites' cookies or data, or the SD card. Known advert and tracking scripts are skipped.

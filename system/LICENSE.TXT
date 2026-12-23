@@ -35,3 +35,11 @@ Developed at SunPro, a Sun Microsystems, Inc. business.
 Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
+
+----------------------------------------------------------------
+H.264 number tables (src/common/h264_tables.h)
+
+The decoder is Halcyon's own. The number tables of the ITU-T H.264 standard
+that it needs were taken, in the form they are listed there, from FFmpeg 6.1
+(libavcodec), which is free software under the GNU Lesser General Public
+License, version 2.1 or later: https://ffmpeg.org

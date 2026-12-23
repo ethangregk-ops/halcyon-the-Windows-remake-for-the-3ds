@@ -315,7 +315,7 @@ static int on_btn(int a, int k, int x, int y) { Box b = win_btn(a, k); return in
 
 /* the desktop's icons: your choice (SELECT adds or removes them), kept in LOOK.CFG as icons= */
 static const char *const app_key[NAPPS] = { "system", "files", "inbox", "abacus", "sketch", "sweeper", "web", "video",
-                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books" };
+                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books", "youtube" };
 static const int desk_default[] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 static int desk_apps[NAPPS + 1] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 #define DESK_ROWS 4                        /* icons per column on the desktop */
@@ -362,7 +362,7 @@ static void desk_toggle(int a) {
 static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
 #define NMENU 13
 static const char *const folder_name[3] = { "Accessories", "Entertainment", "Games" };
-static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
+static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
 static int sub_open = -1, sub_hot = -1, menu_pick;     /* pick: the next tap puts a program on (or off) the desktop */
 #define SUB_W 124
 static int menu_h(void) { int h = 6; for (int i = 0; i < NMENU; i++) h += menu_items[i] < 0 ? 6 : ITEM_H; return h; }

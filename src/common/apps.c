@@ -140,7 +140,7 @@ static void files_open_sel(void) {
         return;
     }
     { const char *nm = sd_ents[i].name; int L = strlen_(nm);
-      if (L > 4 && nm[L - 4] == '.' && (nm[L - 3] | 32) == 'f' && (nm[L - 2] | 32) == 'l' && (nm[L - 1] | 32) == 'v') {
+      if (L > 4 && nm[L - 4] == '.' && (((nm[L - 3] | 32) == 'f' && (nm[L - 2] | 32) == 'l' && (nm[L - 1] | 32) == 'v') || ((nm[L - 3] | 32) == 'm' && ((nm[L - 2] | 32) == 'p' || (nm[L - 2] | 32) == '4') && (nm[L - 1] == '4' || (nm[L - 1] | 32) == 'v')))) {
           extern int video_open_file(const char *name, const char *path);
           fstatus("Loading video...", 0); ui_draw_now();
           fstatus(video_open_file(nm, full) ? "Playing (picture on the top screen)" : "Can't play this video", 0);
@@ -1892,7 +1892,7 @@ static void web_log(int ok, const char *m) {
 }
 static void web_follow(int n);
 static void web_load_pictures(void);
-static int web_redirects, web_src_link; static const char *web_src; static u32 web_src_len; static char web_src_req[256], web_src_hdr[1200];
+static int web_redirects, web_src_link; static const char *web_src; static u32 web_src_len; static char web_src_req[700], web_src_hdr[1200];
 static int br_web_scroll;
 static int br_mode;                                        /* Web's page area shows: 0 the web page, 1 bookmarks, 2 a list's choices */
 static int web_page_w(void);
@@ -1906,9 +1906,9 @@ void reader_release(const char *buf);
 int video_open_url(const char *url);
 int video_find(const u8 *p, u32 n, const char *page, char *out, int max, int *other);
 static char web_video[256]; static int web_video_other;            /* the video found in the page (or another kind seen) */
-static int is_video_url(const char *u) {                             /* .flv, or an old YouTube-style get_video */
+static int is_video_url(const char *u) {                             /* .flv, .mp4, or an old YouTube-style get_video */
     int n = 0; while (u[n] && u[n] != '?' && u[n] != '#') n++;
-    if (n > 4 && u[n - 4] == '.' && (u[n - 3] | 32) == 'f' && (u[n - 2] | 32) == 'l' && (u[n - 1] | 32) == 'v') return 1;
+    if (n > 4 && u[n - 4] == '.' && (((u[n - 3] | 32) == 'f' && (u[n - 2] | 32) == 'l' && (u[n - 1] | 32) == 'v') || ((u[n - 3] | 32) == 'm' && (u[n - 2] | 32) == 'p' && u[n - 1] == '4'))) return 1;
     for (int i = 0; u[i]; i++) if (!mem_cmp(u + i, "/get_video", 10) && (u[i + 10] == '?' || u[i + 10] == '.')) return 1;
     return 0;
 }
@@ -2213,7 +2213,7 @@ fetched:
         return ok;
     }
     web_cookies_sync(0);
-    if (st == 200 && ((len >= 3 && !mem_cmp(web_buf, "FLV", 3)) || !mem_cmp(http_ctype, "video/x-flv", 11) || !mem_cmp(http_ctype, "video/flv", 9))) {
+    if (st == 200 && ((len >= 3 && !mem_cmp(web_buf, "FLV", 3)) || !mem_cmp(http_ctype, "video/x-flv", 11) || !mem_cmp(http_ctype, "video/mp4", 9) || !mem_cmp(http_ctype, "video/flv", 9))) {
         web_log(1, "Video: playing in the Video window"); return video_open_url(u);   /* streams it again, playing as it comes */
     }
     if (st == 200 && http_ctype[0]) {                                 /* not a page or a picture: a download */
@@ -2232,7 +2232,7 @@ fetched:
     web_video[0] = 0; web_video_other = 0;
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
-    static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); }   /* fetching the styles changes these */
+    static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); copy_n(web_src_req, http_last_request, sizeof web_src_req); copy_n(web_src_hdr, http_last_headers, sizeof web_src_hdr); }   /* fetching the styles and scripts changes these */
     web_live = 0; webjs_close(); int ran = 0; web_js_count = 0;
     if (web_modern && web_scripting && webjs_ok() && ci_find(web_buf, len, "<script")) {   /* a modern page's scripts (webjs.c) */
         u32 had = web_letters(web_buf, len);
@@ -2289,7 +2289,6 @@ fetched:
         if (web_modern) cat_(web_text, ran ? "Its scripts ran, but put nothing on the page.\n\n" : !web_scripting ? "It is probably built by scripts, which are off (see Setup).\n\n" : !webjs_ok() ? "It is probably built by scripts, which need a New 3DS.\n\n" : "It is probably built by scripts that Halcyon can't run.\n\n");
         cat_(web_text, "\x05View source\x06"); { char nb[8]; itoa_(html_nlinks + 1, nb); cat_(web_text, nb); } cat_(web_text, "\x06 (the raw page)\n");
         web_src_link = html_nlinks + 1; web_src = src_copy; web_src_len = src_len;
-        { int q = 0; for (; http_last_request[q] && q < 255; q++) web_src_req[q] = http_last_request[q]; web_src_req[q] = 0; } { int q = 0; for (; http_last_headers[q] && q < 1199; q++) web_src_hdr[q] = http_last_headers[q]; web_src_hdr[q] = 0; }
         tl = (u32)strlen_(web_text);
     } else web_src_link = 0;
     if (html_nlinks) { cat_(m, ", "); itoa_(html_nlinks, t); cat_(m, t); cat_(m, " links"); }
@@ -3706,7 +3705,7 @@ static void net_win_draw(int cx, int cy) {
 }
 static void net_win_press(int x, int y, int btn, int dbl) { nl_press(x, y + 16, btn, dbl); }
 static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, 0, nl_release, 0 };
-extern const App app_chat, app_books;
+extern const App app_chat, app_books, app_youtube;
 extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update, app_themes;
 static const App app_pictures;
-const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update, &app_themes, &app_chat, &app_books };
+const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update, &app_themes, &app_chat, &app_books, &app_youtube };

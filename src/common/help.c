@@ -153,6 +153,7 @@ static const char *const tips[] = {
     "Media Player > Visuals chooses what the top screen shows while music plays.",
     "Themes changes the whole look at once: try Daylight Glass or Violet Silver.",
     "Books has free classics: tap Get books, then a title.",
+    "YouTube (Start > Entertainment) has a quality button at the top right: 240p fits the top screen.",
     "Tap the sound icon in the taskbar to choose speakers, headphones or automatic.",
     "Hold R while moving the pointer to go faster, or L to move one pixel at a time.",
     "Deleted files wait in the Recycle Bin. Open it to put one back.",

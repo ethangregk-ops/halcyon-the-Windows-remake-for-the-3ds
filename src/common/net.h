@@ -24,7 +24,7 @@ extern void (*net_line_hook)(void);                           /* told once when 
 const char *tcp_error(void);
 /* HTTP/1.1 with keep-alive (one kept connection) and in-memory cookies. Returns the status
  * code (0 on failure); the body (de-chunked, un-gzipped) is copied to buf. */
-extern char http_location[1024];   /* Location header of the last response */
+extern char http_location[2200];   /* Location header of the last response */
 int  http_get(const char *host, u16 port, const char *path, u8 *buf, u32 max, u32 *len, int secure, void (*log)(int ok, const char *msg));   /* secure: 1 = https, 2 = https allowing an untrusted certificate. -1: TLS failed, -2: certificate not trusted */
 extern char http_auth[2100];                     /* an extra header line for requests, with \r\n ("" = none) */
 int  http_request(const char *method, const char *host, u16 port, const char *path, const u8 *body, u32 blen, const char *ctype,
@@ -54,6 +54,8 @@ int  http_stream_read(u8 *buf, u32 max, u32 budget_ms);   /* >0 bytes, 0 complet
 void http_stream_close(void);
 void http_stream_take(void);                   /* another program needs the line: the stream stops, its owner is told */
 int  http_stream_state(void);                  /* 0 closed, 1 open, 2 interrupted (another request needed the line) */
+extern u32 http_stream_to; extern int http_stream_keep;   /* the last byte wanted (0: to the end); keep the connection for the next part */
+extern const char *http_agent;                 /* another User-Agent (0: Halcyon's) */
 extern u32 http_stream_total, http_stream_start;   /* whole file's size (0 unknown); where this reply starts */
 extern int http_stream_status;
 extern void (*http_stream_hook)(void);

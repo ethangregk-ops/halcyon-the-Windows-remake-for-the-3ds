@@ -668,7 +668,7 @@ void http_cookies_load(const char *t, u32 len) {
 }
 
 /* ---- one request ---- */
-char http_location[1024];
+char http_location[2200];
 char http_auth[2100];                                   /* e.g. "Authorization: Bearer ...\r\n" for the next requests ("" = none) */
 char http_ctype[64];
 static struct { char host[96]; u16 port; int secure, alive; } conn;
@@ -768,12 +768,13 @@ static int conn_open(const char *host, u16 port, int secure, int *pi, void (*log
 /* The request's head. extra: more header lines ("Name: value\r\n"), or 0 */
 static void build_request(char *req, const char *method, const char *host, u16 port, const char *path, int pi, int secure,
                           const u8 *body, u32 blen, const char *ctype, const char *extra) {
-    static char abs_url[1200], ck[1200];
+    static char abs_url[2600], ck[1200];
     if (pi >= 0) { abs_url[0] = 0; cat_(abs_url, "http://"); cat_(abs_url, host); if (port != 80) { char t[8]; itoa_(port, t); cat_(abs_url, ":"); cat_(abs_url, t); } cat_(abs_url, path[0] ? path : "/"); }
     req[0] = 0;
     cat_(req, method); cat_(req, " "); cat_(req, pi >= 0 ? abs_url : path[0] ? path : "/"); cat_(req, old_style ? " HTTP/1.0\r\nHost: " : " HTTP/1.1\r\nHost: "); cat_(req, host);
     if ((secure && port != 443) || (!secure && port != 80)) { char t[8]; itoa_(port, t); cat_(req, ":"); cat_(req, t); }
-    cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
+    if (http_agent) { cat_(req, "\r\nUser-Agent: "); cat_(req, http_agent); }
+    else cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
     cat_(req, "\r\nAccept: "); cat_(req, http_accept ? http_accept : "text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5"); cat_(req, "\r\n");
     if (extra) cat_(req, extra);
     if (!extra || extra == http_auth) cat_(req, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");
@@ -797,7 +798,7 @@ static int http_request1(const char *method, const char *host, u16 port, const c
     http_proxy_used = pi;
     int reuse = conn.alive && conn.port == cport && conn.secure == secure && !mem_cmp(conn.host, chost, strlen_(chost) + 1);
     if (!reuse) http_close();
-    static char req[4096];
+    static char req[5600];
     u32 got = 0, hdr = 0, hlen = 0, t0 = 0; int status = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (!reuse) {
@@ -874,11 +875,12 @@ int http_get(const char *host, u16 port, const char *path, u8 *buf, u32 max, u32
 /* ---------------- streaming downloads (Video) ----------------
  * A plain-http GET whose body is read a little at a time between screen frames. It uses the
  * one TCP connection, so any other request first interrupts it (http_stream_state says so). */
-static struct { int on, chunked, interrupted, secure; u32 got, clen_known; s32 left_chunk; int chunk_state; u8 hb[8192]; u32 hn, hpos; } sx;
+static struct { int on, chunked, interrupted, secure; u32 got, clen_known; s32 left_chunk; int chunk_state, keep; u8 hb[8192]; u32 hn, hpos; } sx;
 u32 http_stream_total, http_stream_start;
 int http_stream_status;
 void (*http_stream_hook)(void);
 char http_stream_referer[256];
+u32 http_stream_to; int http_stream_keep; const char *http_agent;
 static void stream_interrupt(void) { if (sx.on) { sx.on = 0; sx.interrupted = 1; tcp_close(); conn.alive = 0; if (http_stream_hook) http_stream_hook(); } }
 int http_stream_state(void) { return sx.on ? 1 : sx.interrupted ? 2 : 0; }   /* 1 open, 2 interrupted by another request */
 void http_stream_take(void) { stream_interrupt(); }
@@ -888,22 +890,25 @@ static int s_send(const u8 *d, u32 n) { return sx.secure ? tls_send(d, n) : tcp_
 int http_stream_open(const char *host, u16 port, const char *path, u32 from, void (*log)(int, const char *)) { return http_stream_open2(host, port, path, from, 0, log); }
 /* secure: 1 https (the certificate checked), 0 plain http (through the proxies, when on) */
 int http_stream_open2(const char *host, u16 port, const char *path, u32 from, int secure, void (*log)(int, const char *)) {
-    http_stream_close(); http_close();
+    http_stream_close();
     old_style = 0; sx.secure = secure;
     int pi = secure ? -1 : proxy_pick(); http_proxy_used = pi;
-    if (conn_open(host, port, secure, &pi, log) <= 0) return secure ? -1 : 0;
-    static char req[4096], extra[400];
+    int again = http_stream_keep && pi < 0 && conn.alive && conn.port == port && conn.secure == secure && !mem_cmp(conn.host, host, strlen_(host) + 1);
+retry:
+    if (!again) { http_close(); if (conn_open(host, port, secure, &pi, log) <= 0) return secure ? -1 : 0; }
+    static char req[5600], extra[600];
     extra[0] = 0;
-    if (from) { char t[12]; cat_(extra, "Range: bytes="); itoa_((int)from, t); cat_(extra, t); cat_(extra, "-\r\n"); }
+    if (from || http_stream_to) { char t[12]; cat_(extra, "Range: bytes="); itoa_((int)from, t); cat_(extra, t); cat_(extra, "-"); if (http_stream_to) { itoa_((int)http_stream_to, t); cat_(extra, t); } cat_(extra, "\r\n"); }
     if (http_stream_referer[0]) { cat_(extra, "Referer: "); cat_(extra, http_stream_referer); cat_(extra, "\r\n"); }   /* the page the player was on */
-    cat_(extra, "Connection: close\r\n");
+    cat_(extra, http_stream_keep ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
     build_request(req, "GET", host, port, path, pi, secure, 0, 0, 0, extra);
-    if (s_send((const u8 *)req, (u32)strlen_(req)) < 0) { LOG(0, put("Send failed: "); put(terr)); http_stream_close_raw(); return 0; }
+    if (s_send((const u8 *)req, (u32)strlen_(req)) < 0) { if (again) { again = 0; goto retry; } LOG(0, put("Send failed: "); put(terr)); http_stream_close_raw(); return 0; }
     /* the reply's head */
     u32 n = 0, be = 0, hl = 0, t0 = plat_ms();
     while (!be) {
         if (n >= sizeof sx.hb) { LOG(0, put("Reply headers too long")); http_stream_close_raw(); return 0; }
         int r = sx.secure ? tls_recv(sx.hb + n, sizeof sx.hb - n, 20000) : tcp_recv(sx.hb + n, sizeof sx.hb - n, 20000);
+        if (r <= 0 && again && !n) { again = 0; goto retry; }                    /* the kept connection had been closed meanwhile */
         if (r <= 0) { LOG(0, put(r ? "Receive failed: " : "Closed before replying"); if (r) put(terr)); http_stream_close_raw(); return 0; }
         n += (u32)r; be = head_end(sx.hb, n, &hl);
         if (!be && n > 12 && mem_cmp(sx.hb, "HTTP/", 5)) { be = 0; hl = 0; break; }   /* no headers at all */
@@ -923,10 +928,11 @@ int http_stream_open2(const char *host, u16 port, const char *path, u32 from, in
         u32 a = 0; while (v[q] >= '0' && v[q] <= '9') a = a * 10 + (u32)(v[q++] - '0');
         while (v[q] && v[q] != '/') q++;
         u32 tot = 0; if (v[q] == '/') { q++; while (v[q] >= '0' && v[q] <= '9') tot = tot * 10 + (u32)(v[q++] - '0'); }
-        http_stream_start = a; http_stream_total = tot ? tot : (have_len ? a + clen : 0);
+        http_stream_start = a; http_stream_total = have_len && http_stream_to ? a + clen : tot ? tot : (have_len ? a + clen : 0);
     } else if (have_len) http_stream_total = clen;
     sx.chunked = header_has(sx.hb, hl, "transfer-encoding:", "chunked");
     if (sx.chunked) http_stream_total = 0;
+    sx.keep = http_stream_keep && pi < 0 && have_len && !sx.chunked && !header_has(sx.hb, hl, "connection:", "close");
     sx.chunk_state = 0; sx.left_chunk = 0;
     sx.hpos = be; sx.hn = n;                        /* body bytes that came with the head */
     sx.on = 1; sx.interrupted = 0; sx.got = 0;
@@ -945,7 +951,7 @@ static int raw_read(u8 *buf, u32 max, u32 budget) {
 /* >0 bytes of the file, 0 = the file is complete, -1 = failed, -2 = nothing yet (call again) */
 int http_stream_read(u8 *buf, u32 max, u32 budget_ms) {
     if (!sx.on) return -1;
-    if (http_stream_total && http_stream_start + sx.got >= http_stream_total) { http_stream_close(); return 0; }
+    if (http_stream_total && http_stream_start + sx.got >= http_stream_total) { if (sx.keep) { sx.on = 0; sx.interrupted = 0; } else http_stream_close(); return 0; }      /* (kept: the next part can follow on the same connection) */
     if (!sx.chunked) {
         if (http_stream_total && max > http_stream_total - http_stream_start - sx.got) max = http_stream_total - http_stream_start - sx.got;
         int r = raw_read(buf, max, budget_ms);

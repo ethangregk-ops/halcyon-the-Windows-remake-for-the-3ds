@@ -3,7 +3,7 @@
 #include "gfx.h"
 /* Flash Video (.flv) container: a 9-byte header, then tags (audio 8, video 9, script 18), each
  * followed by its 4-byte back-pointer. The reader works on a file that is still arriving. */
-typedef struct { u32 off, size, ts; u8 type, first; } FlvTag;   /* off: the tag's data (after its 11-byte header) */
+typedef struct { u32 off, size, ts; u8 type, first; u16 cts; } FlvTag;   /* off: the tag's data (after its 11-byte header); cts: ms from decoding to showing (MP4) */
 int flv_header(const u8 *d, u32 n, u32 *first);       /* 1 = FLV (first tag at *first), 0 = need more bytes, -1 = not FLV */
 int flv_next(const u8 *d, u32 n, u32 *pos, FlvTag *t);  /* 1 = a whole tag (pos moves past it), 0 = need more, -1 = damaged */
 /* onMetaData of a script tag: duration (ms), width, height, sizes as numbers; 0 when absent */
