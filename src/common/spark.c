@@ -377,32 +377,34 @@ fail:
 }
 
 /* ---------------- colour conversion ---------------- */
-static s16 t_rv[256], t_gu[256], t_gv[256], t_bu[256]; static int t_y[256]; static int conv_ready;
-static u16 cl_r[1024], cl_g[1024], cl_b[1024];                    /* clamp tables (index + 384) */
+static int conv_ready;
+/* the three colours in one number, 10 bits each: blue from bit 0, red from 11, green from 21, all 256 too high - so a colour
+ * below 0 has neither of its top two bits, one above 255 has the upper one */
+static u32 cy_[256], cu_[256], cv_[256];
 void yuv_to_rgb565(const SparkFrame *f, u16 *dst, int stride, int w, int h, int cx, int cy, int cw, int ch) {
     if (!conv_ready) {
         for (int i = 0; i < 256; i++) {
-            t_y[i] = (298 * (i - 16)) >> 8;
-            t_rv[i] = (s16)((409 * (i - 128)) >> 8); t_gu[i] = (s16)((100 * (i - 128)) >> 8);
-            t_gv[i] = (s16)((208 * (i - 128)) >> 8); t_bu[i] = (s16)((516 * (i - 128)) >> 8);
+            int y = (298 * (i - 16)) >> 8, rv = (409 * (i - 128)) >> 8, gu = (100 * (i - 128)) >> 8, gv = (208 * (i - 128)) >> 8, bu = (516 * (i - 128)) >> 8; if (y < 0) y = 0; if (bu < -256) bu = -256;
+            cy_[i] = (u32)y * 0x200801u + 0x20080100u; cu_[i] = (u32)bu - ((u32)gu << 21); cv_[i] = ((u32)rv << 11) - ((u32)gv << 21);
         }
-        for (int i = 0; i < 1024; i++) { int v = i - 384; v = v < 0 ? 0 : v > 255 ? 255 : v; cl_r[i] = (u16)(v >> 3 << 11); cl_g[i] = (u16)(v >> 2 << 5); cl_b[i] = (u16)(v >> 3); }
         conv_ready = 1;
     }
     if (w <= 0 || h <= 0 || cw <= 0 || ch <= 0) return;
     if (cx < 0) cx = 0; if (cy < 0) cy = 0; if (cx + cw > f->w) cw = f->w - cx; if (cy + ch > f->h) ch = f->h - cy;
+    if (cw <= 0 || ch <= 0) return;
     u32 sx = ((u32)cw << 16) / (u32)w, sy = ((u32)ch << 16) / (u32)h;
     static u16 xs[1024]; if (w > 1024) w = 1024;
     for (int i = 0; i < w; i++) xs[i] = (u16)(cx + (int)((i * sx + sx / 2) >> 16));
     for (int j = 0; j < h; j++) {
         int yy = cy + (int)((j * sy + sy / 2) >> 16); if (yy >= f->h) yy = f->h - 1;
         const u8 *Y = f->y + yy * f->ystride, *U = f->u + (yy >> 1) * f->cstride, *V = f->v + (yy >> 1) * f->cstride;
-        u16 *d = dst + j * stride;
-        const u16 *r = 0, *g = 0, *b = 0; int had = -1;       /* two points share a colour: their tables, moved by it */
-        for (int i = 0; i < w; i++) {
-            int x = xs[i], c = x >> 1;
-            if (c != had) { int u = U[c], v = V[c]; had = c; r = cl_r + 384 + t_rv[v]; g = cl_g + 384 - t_gu[u] - t_gv[v]; b = cl_b + 384 + t_bu[u]; }
-            int yv = t_y[Y[x]]; d[i] = (u16)(r[yv] | g[yv] | b[yv]);
-        }
+        u16 *d = dst + j * stride, *e = d + w; const u16 *xp = xs; int had = -1; u32 col = 0;
+        do {
+            int x = *xp++, c = x >> 1; if (c != had) { had = c; col = cu_[U[c]] + cv_[V[c]]; }
+            u32 v = col + cy_[Y[x]];
+            if ((v & 0x60180300u) != 0x20080100u) {              /* a colour is too low or too high */
+                u32 b = v & 1023, r = v >> 11 & 1023, g = v >> 21 & 1023; b = b < 256 ? 256 : b > 511 ? 511 : b; r = r < 256 ? 256 : r > 511 ? 511 : r; g = g < 256 ? 256 : g > 511 ? 511 : g; v = b | r << 11 | g << 21; }
+            *d++ = (u16)((v >> 3 & 0xF81F) | (v >> 18 & 0x7E0));
+        } while (d != e);
     }
 }

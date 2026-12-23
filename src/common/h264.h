@@ -12,6 +12,8 @@ int  h264_size(int *w, int *h);                 /* the picture size, once known 
  * 1 = a picture was decoded, 2 = left out, 0 = an error (h264_error). */
 int  h264_decode(const u8 *data, u32 n, u32 pts, int skip);
 int  h264_show(u32 now, SparkFrame *f, u32 *pts);   /* the newest waiting picture due at `now`: 1 = there is one (older ones are let go) */
+int  h264_spare(void);                          /* how many pictures may wait (what the memory holds beside those needed) */
+int  h264_due(u32 now);                         /* is a waiting picture due? */
 u32  h264_waiting(void);                        /* pictures decoded but not shown yet */
 void h264_reset(void);                          /* forget everything but the settings (a seek; go on at a key picture) */
 const char *h264_error(void);

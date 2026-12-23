@@ -1,5 +1,10 @@
 Halcyon release notes
 
+1.2.2
+- YouTube and Video: 360p plays much better. When a picture took too long, Halcyon could work on several before it showed one, so the picture nearly stood still; now each one goes on the screen as soon as it is ready.
+- The same work takes about a third less time: smoothing, motion, and putting the picture on the screen were rewritten. 240p and 144p gain as well.
+- More pictures are prepared ahead, in moments when nothing else is to be done, so that a difficult one doesn't show as a jerk.
+
 1.2.1
 Nothing new in this one: all of Halcyon was read through and tested again, and what was wrong or slow was put right.
 - Start menu: folders open on a tap. They could open and close again at once.

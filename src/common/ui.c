@@ -20,7 +20,7 @@ static void desk_from_look(void);
 void ui_home(void);
 void (*ui_top_draw)(void);
 void (*ui_idle)(void); int ui_idle_quiet;
-void (*ui_media)(void);
+void (*ui_media)(void), (*ui_spare)(void);
 void (*ui_music)(void);
 void (*ui_media_extra)(void);
 void (*ui_top_plain)(void);
@@ -1011,7 +1011,7 @@ tick:;
         }
         for (int a = 0; a < NAPPS; a++) if (win[a].open && apps[a]->tick) apps[a]->tick();
     }
-    int d = dirty ? 1 : dirty_top ? 2 : 0; dirty = 0; dirty_top = 0; return d;   /* 2: only the top screen's picture */
+    int d = (dirty ? 1 : 0) | (dirty_top ? 2 : 0); dirty = 0; dirty_top = 0; return d;   /* 2: the top screen's picture (alone: only that is drawn) */
 }
 
 /* ---------------- rendering ---------------- */

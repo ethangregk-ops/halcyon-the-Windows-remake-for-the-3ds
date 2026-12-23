@@ -504,16 +504,27 @@ static void h264_frames(u32 now_ms) {
     if (V.vi < V.ntag && V.tag[V.vi].ts + 1500 < now_ms) {       /* hopelessly behind: on to a later key picture */
         u32 k = keyframe_before(now_ms); if (k < V.ntag && k > V.vi && V.tag[k].type == 9) { V.vi = k; h264_reset(); }
     }
+    if (h264_show(now_ms, &f, &pts)) { V.shown_ts = pts; show_frame(&f); return; }      /* one is ready and due: on the screen with it, then on with the next */
     while (V.vi < V.ntag) {
         const FlvTag *t = &V.tag[V.vi]; if (t->type != 9) { V.vi++; continue; }
-        int due = t->ts <= now_ms; if (!due && h264_waiting() >= 4) break;
+        int due = t->ts <= now_ms; if (!due && (int)h264_waiting() >= h264_spare()) break;
         u32 show = t->ts + t->cts, d0 = plat_ms(); int late = (show + 60 < now_ms) | (show < now_ms + 10) << 1;      /* 2: a little late, less polish */
         int r = h264_decode(V.file + t->off, t->size, show, late); V.vi++;
         dec_ms += plat_ms() - d0; dec_n++;
         if (!r) V.bad_frames++; else if (r == 2) V.skipped++;
-        if (plat_ms() - t0 > (due ? 40u : 12u)) break;
+        if (plat_ms() - t0 >= 12) break;                          /* (then it is shown: the next ones come in the next round) */
     }
+    if (V.state == V_PLAY) now_ms = media_ms();
     if (h264_show(now_ms, &f, &pts)) { V.shown_ts = pts; show_frame(&f); }
+}
+/* time left over (main.c): the next picture is decoded early, unless one is to be shown at once or enough are waiting */
+static void video_spare(void) {
+    if (V.state != V_PLAY || !V.h264 || !V.frame_ready) return;
+    u32 now = media_ms(), k = V.vi; if ((int)h264_waiting() >= h264_spare() || h264_due(now + 6)) return;
+    while (k < V.ntag && V.tag[k].type != 9) k++;
+    V.vi = k; if (k >= V.ntag || V.tag[k].ts + 1500 < now) return;
+    const FlvTag *t = &V.tag[k]; u32 show = t->ts + t->cts, d0 = plat_ms(); int r = h264_decode(V.file + t->off, t->size, show, (show + 60 < now) | (show < now + 10) << 1);
+    V.vi++; dec_ms += plat_ms() - d0; dec_n++; if (!r) V.bad_frames++; else if (r == 2) V.skipped++;
 }
 static void video_frames(u32 now_ms) {
     if (V.h264) { h264_frames(now_ms); return; }
@@ -735,7 +746,7 @@ static void video_stop_all(void) {
     stop_sound(); http_stream_close(); if (V.yt) yt_over();
     V.state = V_NONE; V.frame_ready = 0; vf_w = 0;
     if (ui_top_draw == vid_top) ui_top_draw = 0;
-    ui_media = 0; image_heap_cap = 0;
+    ui_media = 0; ui_spare = 0; image_heap_cap = 0;
 }
 static void vid_close(void) { video_stop_all(); }
 static void reset_for(const char *name) {
@@ -748,7 +759,7 @@ static void reset_for(const char *name) {
 }
 static void net_taken(void);
 static void begin(void) {
-    ui_top_draw = vid_top; ui_media = video_step; ui_top_plain = vid_top; http_stream_hook = net_taken;
+    ui_top_draw = vid_top; ui_media = video_step; ui_spare = video_spare; ui_top_plain = vid_top; http_stream_hook = net_taken;
     { extern void pictures_hide(void); pictures_hide(); ui_top_draw = vid_top; }
     ui_open(APP_VIDEO, -3);
     set_title();
@@ -833,7 +844,7 @@ void video_wake(void) { if (V.state == V_PLAY) pause_at(media_ms(), V_PAUSE); }
 int video_busy(void) { return V.state == V_PLAY; }
 void video_yield(void) { if (V.state == V_PLAY) { pause_at(media_ms(), V_PAUSE); ui_dirty(); } }   /* Music wants the sound */
 int video_active(void) { return V.state != V_NONE; }
-static void vid_open(int arg) { (void)arg; if (!V.volume) V.volume = 100; if (V.state != V_NONE) { ui_top_draw = vid_top; ui_media = video_step; } }
+static void vid_open(int arg) { (void)arg; if (!V.volume) V.volume = 100; if (V.state != V_NONE) { ui_top_draw = vid_top; ui_media = video_step; ui_spare = video_spare; } }
 const App app_video = { "Video", icon_video, VW_W, VW_H, vid_open, vid_draw, vid_press, vid_drag, vid_release, 0, 0, vid_close };
 
 /* ---------------- finding the video in a web page ----------------

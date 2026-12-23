@@ -671,16 +671,18 @@ void plat_power(int reboot) {
 
 /* Convert the RGB565 virtual desktop into the two column-major BGR8
  * framebuffers, four pixels -> three words at a time. */
-static inline u32 px24(u16 c) {
-    u32 r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
-    return ((b << 3) | (b >> 2)) | (((g << 2) | (g >> 4)) << 8) | (((r << 3) | (r >> 2)) << 16);
+static u32 px_lo[256], px_hi[256];                         /* a colour's two bytes, each as its part of blue, green, red */
+static inline u32 px24(const u16 *c) { const u8 *b = (const u8 *)c; return px_lo[b[0]] + px_hi[b[1]]; }
+static void px_tables(void) {
+    for (u32 i = 0; i < 256; i++) {
+        u32 b = i & 31, g = i >> 5, r = i >> 3, G = (i & 7) << 3; px_lo[i] = (b << 3 | b >> 2) | g << 10; px_hi[i] = (G << 2 | G >> 4) << 8 | (r << 3 | r >> 2) << 16; }
 }
 static void blit(u32 dst, int x0, int y0, int w) {
-    u32 *o = (u32 *)dst;
+    u32 *o = (u32 *)dst; if (!px_hi[255]) px_tables();
     for (int x = 0; x < w; x++) {
         const u16 *col = blit_src + (y0 + 239) * VW + x0 + x;
         for (int k = 0; k < 60; k++) {
-            u32 p0 = px24(col[0]), p1 = px24(col[-VW]), p2 = px24(col[-2 * VW]), p3 = px24(col[-3 * VW]);
+            u32 p0 = px24(col), p1 = px24(col - VW), p2 = px24(col - 2 * VW), p3 = px24(col - 3 * VW);
             col -= 4 * VW;
             o[0] = p0 | (p1 << 24); o[1] = (p1 >> 8) | (p2 << 16); o[2] = (p2 >> 16) | (p3 << 8);
             o += 3;
@@ -856,7 +858,9 @@ static void run_loop(void) {
         { static u32 vol_ms; static int vol_last = -1; u32 t = plat_ms();       /* the volume slider, 10 times a second */
           if (t - vol_ms >= 100) { vol_ms = t; u8 v; if (mcu_read(0x09, &v) && (v & 0x3F) != vol_last) { vol_last = v & 0x3F; codec_volume(vol_last); } } }
         u32 now = plat_ms(), steps = 0;
-        while (now - last >= 16 && steps < 6) { last += 16; need |= ui_step(&in, last); steps++; }
+        while (now - last >= 16 && steps < 6) { last += 16; need |= ui_step(&in, last); steps++; if (need & 2) break; }      /* a video's picture is ready: on the screen with it first */
+        if (!steps && !need && ui_spare) ui_spare();
+        if (now - last > 96) last = now - 16;                            /* too far behind to catch up */
         if (steps == 6) last = now;
         if (need & 1) ui_draw_now();
         else if (need & 2) { if (ui_render_top()) plat_present_top(); else ui_draw_now(); }
