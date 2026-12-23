@@ -1,0 +1,14 @@
+Halcyon release notes
+
+1.1
+- Touchscreen support: tap, double tap and drag with the stylus.
+- Circle Pad moves the pointer with analogue speed.
+- Sound scheme played through the CSND sound unit.
+- Touch calibration and Circle Pad tuning in HALCYON.INI.
+
+1.0
+- First release.
+- Dual-screen desktop with window manager.
+- HSYS read-only system volume.
+- Seven built-in programs.
+- Power off and restart through the MCU.

@@ -95,7 +95,7 @@ that it needs were taken, in the form they are listed there, from FFmpeg 6.1
 License, version 2.1 or later: https://ffmpeg.org
 
 ----------------------------------------------------------------
-libctru (the app edition only: src/app)
+libctru (the demo and the app edition only: demo, src/app)
 
 https://github.com/devkitPro/libctru
 

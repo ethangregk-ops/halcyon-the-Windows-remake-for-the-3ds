@@ -1,0 +1,21 @@
+Halcyon controls
+
+Stylus     tap = click, drag = drag
+           (bottom screen)
+Circle Pad move the pointer (analogue)
+D-Pad      move the pointer
+  hold R   move faster
+  hold L   move one pixel at a time
+A          click / drag (hold)
+A, A       open (double click)
+B          secondary click
+           (flag a cell in Sweeper,
+            pick a colour in Sketch)
+START      open or close the launcher
+SELECT     cycle between windows
+X          close the active window
+Y          minimise the active window
+
+Taskbar
+  Click a program's button to bring it
+  forward, click again to minimise it.

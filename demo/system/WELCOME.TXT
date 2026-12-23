@@ -1,0 +1,26 @@
+Welcome to Halcyon 1.1, the demo
+
+This is Halcyon's first version, from December 2026, as a program for the HOME Menu. Halcyon itself is an operating system: it starts the Nintendo 3DS on its own, with no other system underneath, and has grown a lot since (a web browser, email, video, radio and more).
+
+The two screens form one desktop. Move the pointer off the bottom edge of the upper screen and it continues on the lower screen. Windows can live on either screen.
+
+Getting started
+- Tap the lower screen with the stylus, or move the pointer with the Circle Pad or D-Pad.
+- Press A to click. Press A twice quickly to open a desktop icon.
+- Hold A on a title bar and move to drag a window.
+- Press START, or click Begin, for the launcher.
+
+See KEYS.TXT for every control.
+
+Built-in programs
+- System   information about this machine
+- Files    browse the HSYS system volume
+- Reader   read text documents
+- Abacus   an integer calculator
+- Sketch   draw with the pointer
+- Sweeper  a mine-clearing puzzle
+- Clock    analogue clock from the real-time clock
+
+Halcyon has a sound scheme: a startup chime, clicks, window sounds and a goodnight tune. 
+
+Use Begin > Power... > Exit, or press HOME, to go back to the HOME Menu.
