@@ -88,6 +88,12 @@ exc_pabt:
 exc_dabt:
     sub     lr, lr, #8
     stmfd   sp!, {r0-r12, lr}
+    ldr     r0, =mem_probing            @ looking for memory (mem_probe)?
+    ldr     r0, [r0]
+    cmp     r0, #0
+    ldrne   r0, =mem_no
+    strne   r0, [sp, #52]
+    ldmnefd sp!, {r0-r12, pc}^
     mov     r0, #0x0E
     b       exc_common
 exc_other:
@@ -154,6 +160,50 @@ arm9_img:
     .incbin "build/arm9.bin"
 arm9_img_end:
     .balign 4
+
+@ ---- on a stack of its own (the scripts of web pages need a deep one): js_on_stack(f, arg, top) ----
+    .global js_on_stack
+js_on_stack:
+    stmfd   sp!, {r4, lr}
+    mov     r4, sp
+    mov     r3, r0
+    mov     r0, r1
+    mov     sp, r2
+    blx     r3
+    mov     sp, r4
+    ldmfd   sp!, {r4, pc}
+
+@ ---- is there memory at this address? mem_probe(address): 1 if what is written there can be read back.
+@ A place without memory answers with an abort, which exc_dabt sends to mem_no ----
+    .global mem_probe
+mem_probe:
+    ldr     r1, =mem_probing
+    mov     r2, #1
+    str     r2, [r1]
+    mcr     p15, 0, r2, c7, c10, 4
+mem_at:
+    ldr     r2, [r0]
+    ldr     r3, =0x4A534D45
+    str     r3, [r0]
+    mcr     p15, 0, r0, c7, c14, 1      @ this line: to memory and out of the cache
+    mov     r12, #0
+    mcr     p15, 0, r12, c7, c10, 4
+    ldr     r12, [r0]
+    str     r2, [r0]
+    cmp     r12, r3
+    moveq   r0, #1
+    movne   r0, #0
+mem_end:
+    mov     r2, #0
+    str     r2, [r1]
+    bx      lr
+mem_no:
+    mov     r0, #0
+    b       mem_end
+    .section .bss
+    .balign 4
+mem_probing: .space 4
+    .section .text
 
 @ after the blue screen: back to the main loop in SVC mode, on a fresh system stack
     .global plat_crash_resume

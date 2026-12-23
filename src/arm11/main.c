@@ -330,6 +330,26 @@ void plat_sound_play(const void *pcm, u32 bytes, u32 rate, int volume) {
 #define STREAM_MAX (64 * 1024)
 static s16 stream_ring[2 * STREAM_MAX] __attribute__((aligned(32)));
 static struct { int on, stereo, by_time; u32 frames, rate, t0, last, laps, moved; } st;
+/* ---- the engine for modern pages' scripts: a New 3DS has 128 MB that nothing else here uses (0x28000000 on). The program part
+ * (link.ld, .jcode) was loaded into plat_heap; it is moved there before anything uses the heap. ---- */
+extern u8 __jcode[], __jcode_end[], __jcode_from[];
+int mem_probe(u32 at); void js_on_stack(void (*f)(void *), void *arg, u32 top);
+#define JS_AREA 0x28000000u
+#define JS_STACK 0x2F000000u                      /* down from here: 1 MB */
+static int js_mem;
+static void js_mem_init(void) {
+    if (!(REG16(SOCINFO) & 2)) return;
+    static const u32 at[] = { 0x28000000, 0x2BFFFFE0, 0x2C000000, 0x2EFFFFE0, 0x2F000000, 0x2FFFFFE0 };
+    for (unsigned i = 0; i < sizeof at / sizeof *at; i++) if (!mem_probe(at[i])) return;
+    volatile u32 *a = (volatile u32 *)0x2F000000, *b = (volatile u32 *)0x27000000;   /* not the lower half seen again? */
+    *b = 0x11111111; *a = 0x22222222; __asm__ volatile("mcr p15, 0, %0, c7, c14, 0\n mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory");
+    if (*b != 0x11111111 || *a != 0x22222222) return;
+    memcpy(__jcode, __jcode_from, (u32)(__jcode_end - __jcode));
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n mcr p15, 0, %0, c7, c10, 4\n mcr p15, 0, %0, c7, c5, 0\n mcr p15, 0, %0, c7, c5, 4" :: "r"(0) : "memory");
+    js_mem = 1;
+}
+u8 *plat_js_area(u32 *size) { *size = js_mem ? JS_STACK - (1u << 20) - JS_AREA : 0; return js_mem ? (u8 *)JS_AREA : 0; }
+void plat_js_call(void (*f)(void *), void *arg) { js_on_stack(f, arg, JS_STACK); }
 static void dcache_clean(void) { __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n" "mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory"); }
 s16 *plat_stream_start(u32 rate, int stereo, u32 frames, int volume) {
     plat_stream_stop();
@@ -754,6 +774,7 @@ int main(void) {
     cpu_fast();
 #ifndef HALCYON_NO_MMU
     mmu_init();
+    js_mem_init();                    /* before anything uses plat_heap */
 #endif
     codec_init();                     /* touchscreen, Circle Pad, speaker (first: the hardware check beeps) */
     { u8 v; if (mcu_read(0x09, &v)) codec_volume(v & 0x3F); }     /* the volume slider's setting */

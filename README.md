@@ -1,4 +1,4 @@
-# Halcyon 1.2.0
+# Halcyon 1.3.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -31,7 +31,7 @@ games and more.
 - **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub (keeping the old one), and lets you know once a day if there is one.
 
 **Internet** (Wi-Fi, WPA2)
-- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, a small JavaScript engine, and proxies (Protoweb) for old-web sites.
+- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.
 - Secure connections: TLS 1.3 and 1.2 (X25519, P-256, P-384; AES-GCM and ChaCha20-Poly1305), with certificates checked against Mozilla's root list.
 - **Inbox**: notes, and email over POP3/TLS, including Gmail with Google sign-in (no app password needed). Halcyon reads mail and attachments, and alerts you to new mail; it doesn't send.
 - **Radio**: internet radio (MP3 and AAC); find stations by name; sleep timer; wake to radio.
@@ -113,7 +113,7 @@ The simulator runs the same code on a PC and writes screenshots (`.ppm`) from a 
 
     sudo tools/run_tests.sh   # every host test (needs root for the TUN tests)
 
-The suites cover crypto (against RFC and FIPS vectors), RSA/ECDSA/ECDH (against Python's `cryptography`), X.509 chains, TLS 1.2/1.3 against OpenSSL, WPA2, TCP, POP3, the FAT writer (checked with `fsck`), PNG/JPEG/GIF/WebP, inflate, JavaScript, Flash video, the AAC decoder (against FFmpeg), Chess's move generator (perft), and the calculator.
+The suites cover crypto (against RFC and FIPS vectors), RSA/ECDSA/ECDH (against Python's `cryptography`), X.509 chains, TLS 1.2/1.3 against OpenSSL, WPA2, TCP, POP3, the FAT writer (checked with `fsck`), PNG/JPEG/GIF/WebP, inflate, JavaScript (both engines, and what a page's scripts may not do), Flash video, the AAC decoder (against FFmpeg), Chess's move generator (perft), and the calculator.
 
 Layout:
 
@@ -135,6 +135,7 @@ Used there: Wi-Fi, the web, Gmail, Google Calendar, radio and podcasts, maps, Wi
 ## Licence and credits
 Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - **minimp3** by lieff (public domain, CC0) for MP3.
+- **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). Its mathematics come from newlib's libm.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.
 - The AAC tables (Huffman codebooks, scalefactor bands, TNS limits) are the values from ISO/IEC 14496-3, taken from FFmpeg's `aactab.c` (LGPL 2.1+).

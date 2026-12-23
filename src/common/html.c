@@ -467,6 +467,20 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 cur_form = html_nforms++;
             }
             if (IS("form") && close) cur_form = -1;
+            int hj = 0;                                             /* a modern page's scripts know it by this number */
+            if ((IS("input") || IS("button") || IS("select") || IS("textarea")) && !close) { char hv_[8]; if (attr(body, body_end, "hj", hv_, sizeof hv_)) for (int q = 0; hv_[q] >= '0' && hv_[q] <= '9'; q++) hj = hj * 10 + hv_[q] - '0'; if (hj > 65000) hj = 0; }
+            if (hj && (IS("input") || IS("button")) && !skip && link_room()) {      /* pressed: "halcyon:js-N" */
+                char ty[12] = "", val[80] = ""; attr(body, body_end, "type", ty, sizeof ty); for (int q = 0; ty[q]; q++) ty[q] = (char)lower((u8)ty[q]);
+                if (IS("button") || !mem_cmp(ty, "submit", 7) || !mem_cmp(ty, "button", 7) || !mem_cmp(ty, "image", 6) || !mem_cmp(ty, "reset", 6)) {
+                    char *L = html_links[html_nlinks]; L[0] = 0; cat_(L, "halcyon:js-"); char nb[8]; itoa_(hj, nb); cat_(L, nb); html_link_pic[html_nlinks] = 0; html_link_field[html_nlinks] = 0; html_nlinks++;
+                    if (o && out[o - 1] != '\n' && out[o - 1] != ' ') EMIT(' ');
+                    if (html_styled) EMIT('\x05');
+                    EMIT('['); EMIT(' '); space = 0;
+                    if (IS("button")) btn_open = html_nlinks;
+                    else { if (!attr(body, body_end, "value", val, sizeof val) || !val[0]) { attr(body, body_end, "alt", val, sizeof val); if (!val[0]) cat_(val, "Send"); } text_to_font(val, (u32)strlen_(val)); for (int q = 0; val[q]; q++) EMIT(val[q]); EMIT(' '); EMIT(']'); itoa_(html_nlinks, nb); EMIT(html_styled ? '\x06' : '['); for (int z = 0; nb[z]; z++) EMIT(nb[z]); EMIT(html_styled ? '\x06' : ']'); space = 1; }
+                    goto after_fields;
+                }
+            }
             if ((IS("input") || IS("button")) && !close && !skip && link_room()) {   /* script buttons: [ label ] links */
                 char ty[12] = "", val[80] = ""; static char onc[1200];
                 attr(body, body_end, "type", ty, sizeof ty); for (int q = 0; ty[q]; q++) ty[q] = (char)lower((u8)ty[q]);
@@ -484,8 +498,8 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     }
                 }
             }
-            if ((IS("input") || IS("textarea") || IS("select") || IS("button")) && !close && !skip && cur_form >= 0 && html_nfields < HTML_MAX_FIELDS && link_room()) {
-                HtmlField *d = &html_fields[html_nfields]; memset(d, 0, sizeof *d); d->form = (u8)cur_form;
+            if ((IS("input") || IS("textarea") || IS("select") || IS("button")) && !close && !skip && (cur_form >= 0 || hj) && html_nfields < HTML_MAX_FIELDS && link_room()) {
+                HtmlField *d = &html_fields[html_nfields]; memset(d, 0, sizeof *d); d->form = (u8)cur_form; d->hj = (u16)hj;
                 char ty[12] = "", ph[40] = "";
                 attr(body, body_end, "type", ty, sizeof ty); for (int q = 0; ty[q]; q++) ty[q] = (char)lower((u8)ty[q]);
                 attr(body, body_end, "name", d->name, sizeof d->name);

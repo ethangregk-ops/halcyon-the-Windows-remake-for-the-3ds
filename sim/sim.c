@@ -97,6 +97,8 @@ int sim_brightness = 2; void plat_brightness(int level) { sim_brightness = level
 const char *plat_model(void) { return "New 3DS (simulated)"; }
 const char *plat_cpu(void) { return "ARM11 MPCore x4 804MHz"; }
 int plat_ram_mb(void) { return 256; }
+u8 *plat_js_area(u32 *size) { static u8 *a; if (getenv("SIM_OLD")) return 0; if (!a) a = malloc(112u << 20); *size = 112u << 20; return a; }
+void plat_js_call(void (*f)(void *), void *arg) { f(arg); }
 void *plat_heap(u32 *size) { static u8 *h; if (!h) h = malloc(110u << 20); *size = 110u << 20; return h; }
 int plat_wifi_probe(WifiInfo *in, void (*log)(int, const char *)) {
     static const char *const l[] = { "Module powered, reset released, LED on", "SDIO host ready at 262 kHz",

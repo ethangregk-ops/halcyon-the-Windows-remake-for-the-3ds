@@ -302,7 +302,7 @@ static const char *out_tag(int i, int *block) {
     return inl ? "span" : "div";
 }
 static const char *const keep[] = { "href", "id", "name", "onclick", "colspan", "align", "valign", "bgcolor", "border", "cellpadding", "cellspacing", "width", "action", "method", "type", "value", "placeholder", "aria-label", "checked", "selected",
-    "onchange", "onload", "color", "size", "background", "text", "link", "src", "data", "classid", 0 };
+    "onchange", "onload", "color", "size", "background", "text", "link", "src", "data", "classid", "hj", 0 };
 static const char *const keep_few[] = { "id", "name", 0 };
 /* Work out which parts sit side by side, and how much text everything holds. Children always come
  * after their parents, so walking backwards adds up. */
@@ -376,6 +376,7 @@ static void leave(int i, int closes) {
 static int never(const Node *e) {
     int t = e->tag;
     if (t == T_meta) return !attr_has(e, "http-equiv", "refresh");
+    if (t == T_button && attr_has(e, "hj", "")) return 0;   /* a script listens (webjs.c) */
     if (t == T_button) { for (int p = e->parent; p >= 0; p = dom_n[p].parent) if (dom_n[p].tag == T_form) return attr_has(e, "type", "button") && !attr_has(e, "onclick", ""); return !attr_has(e, "onclick", ""); }
     if (t == T_iframe) { char u[16]; return !dom_attr(e, "src", u, sizeof u) || !u[0] || attr_has(e, "src", "googletag") || attr_has(e, "src", "about:") || (num_attr(e, "width") && num_attr(e, "width") < 10); }
     return t == T_script || t == T_style || t == T_noscript || t == T_template || t == T_svg || t == T_math || t == T_link || t == T_base || t == T_col || t == T_source || t == T_track || t == T_wbr || t == T_area;

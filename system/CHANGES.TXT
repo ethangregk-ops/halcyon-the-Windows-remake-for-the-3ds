@@ -1,5 +1,11 @@
 Halcyon release notes
 
+1.3.0
+- Web: modern JavaScript, on a New 3DS. Pages that are built by scripts now open, and you can use them: their links, buttons, lists, tick boxes and text fields work. Halcyon runs a page's scripts only when the page is empty without them; Setup can also run them always or never. Hold B to stop slow ones. An Old 3DS doesn't have the memory for it, and keeps the small engine for old pages.
+- Web: scripts can't get at your home network, other sites' cookies or data, or the SD card. Known advert and tracking scripts are skipped.
+- Web: Home follows the proxies. With them on it is Protoweb's start page (inode.com), with them off it is Google. A home page you set yourself is kept.
+- Fixed: a page with only empty boxes was shown blank. It now says why there is nothing to see.
+
 1.2.0
 - Web: modern pages. Halcyon now reads a page's style sheets, so colours, text sizes, boxes, columns and hidden parts come out much closer to how the site meant them, straight from the site and without a proxy. News, blogs, wikis and documentation work best. Sites built by scripts (video sites, social media, web mail) still don't work.
 - Web: Read, a new button. It shows only the article and its pictures, on a calm page, without menus, notices and adverts. Tap it again for the whole page. It stays on while you follow links.

@@ -546,7 +546,7 @@ static int chunks_complete(const u8 *b, u32 n) {
 /* ---- cookies (kept in memory until the system restarts) ---- */
 #define CK_MAX 64
 static u8 lc(u8 c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
-typedef struct { char dom[64], path[48], name[48], val[160]; u8 host_only, secure, used; u32 exp; } Cookie;   /* exp: day number, 0 = this session */
+typedef struct { char dom[64], path[48], name[48], val[160]; u8 host_only, secure, used, http; u32 exp; } Cookie;   /* exp: day number, 0 = this session */
 static Cookie jar[CK_MAX]; static int jar_dirty;
 static s32 days_from_civil(int y, int m, int d) {           /* days since 1970-01-01 */
     y -= m <= 2; int era = (y >= 0 ? y : y - 399) / 400; int yoe = y - era * 400;
@@ -569,6 +569,7 @@ static u32 parse_expires(const char *v) {                   /* "Wdy, DD Mon YYYY
     s32 n = days_from_civil(y, m, d); return n > 0 ? (u32)n : 1;
 }
 static int ieq_n(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) if (lc((u8)a[i]) != lc((u8)b[i])) return 0; return 1; }
+static int js_asks;                                          /* a page's script is asking */
 static int dom_match(const Cookie *c, const char *host) {
     int hl = strlen_(host), dl = strlen_(c->dom);
     if (hl == dl && ieq_n(host, c->dom, hl)) return 1;
@@ -591,6 +592,7 @@ static void cookie_set(const char *host, const char *path, const char *h) {   /*
         while (h[i] && h[i] != '=' && h[i] != ';' && a < 15) an[a++] = (char)lc((u8)h[i++]); an[a] = 0;
         if (h[i] == '=') { i++; while (h[i] && h[i] != ';' && v < 63) av[v++] = h[i++]; }
         av[v] = 0; while (h[i] && h[i] != ';') i++;
+        if (!mem_cmp(an, "httponly", 9)) c.http = 1;
         if (!mem_cmp(an, "domain", 7) && v) {
             const char *d = av[0] == '.' ? av + 1 : av; int dl = strlen_(d), hl = strlen_(host);
             if (!(dl <= hl && ieq_n(host + hl - dl, d, dl) && (dl == hl || host[hl - dl - 1] == '.'))) return;   /* not ours */
@@ -608,6 +610,7 @@ static void cookie_set(const char *host, const char *path, const char *h) {   /*
         if (!jar[j].used) { if (freeslot < 0) freeslot = j; continue; }
         if (!mem_cmp(jar[j].name, c.name, 48) && !mem_cmp(jar[j].dom, c.dom, 64) && !mem_cmp(jar[j].path, c.path, 48)) slot = j;
     }
+    if (js_asks && (c.http || (slot >= 0 && jar[slot].http))) return;
     if (remove) { if (slot >= 0) { jar[slot].used = 0; jar_dirty = 1; } return; }
     if (slot < 0) slot = freeslot >= 0 ? freeslot : 0;
     if (mem_cmp(&jar[slot], &c, sizeof c)) { jar[slot] = c; jar_dirty = 1; }
@@ -616,6 +619,7 @@ static void cookie_header(const char *host, const char *path, int secure, char *
     out[0] = 0; int n = 0;
     for (int j = 0; j < CK_MAX; j++) {
         const Cookie *c = &jar[j];
+        if (js_asks && c->http) continue;
         if (!c->used || !dom_match(c, host) || (c->secure && !secure) || expired(c)) continue;
         int pl = strlen_(c->path); if (pl > 1 && (mem_cmp(path, c->path, pl) || (path[pl] && path[pl] != '/' && path[pl] != '?' && c->path[pl - 1] != '/'))) continue;
         if (strlen_(out) + strlen_(c->name) + strlen_(c->val) + 4 >= max) break;
@@ -623,6 +627,9 @@ static void cookie_header(const char *host, const char *path, int secure, char *
         cat_(out, c->name); cat_(out, "="); cat_(out, c->val);
     }
 }
+/* document.cookie: without the ones marked HttpOnly, which scripts may neither see nor replace */
+void http_cookie_js_get(const char *host, const char *path, int secure, char *out, int max) { js_asks = 1; cookie_header(host, path, secure, out, max); js_asks = 0; }
+void http_cookie_js_set(const char *host, const char *path, const char *line, int secure) { (void)secure; js_asks = 1; cookie_set(host, path, line); js_asks = 0; }
 int http_cookie_count(void) { int n = 0; for (int j = 0; j < CK_MAX; j++) n += jar[j].used; return n; }
 void http_cookies_clear(void) { memset(jar, 0, sizeof jar); jar_dirty = 1; }
 int http_cookies_dirty(void) { return jar_dirty; }
@@ -636,7 +643,7 @@ u32 http_cookies_save(char *out, u32 max) {
         if (!c->used || expired(c)) continue;
         if (n + strlen_(c->dom) + strlen_(c->path) + strlen_(c->name) + strlen_(c->val) + 40 >= max) break;
         CADD(c->dom); CADD("\t"); CADD(c->path); CADD("\t"); CADD(c->name); CADD("\t"); CADD(c->val); CADD("\t");
-        CADD(c->host_only ? "1" : "0"); CADD("\t"); CADD(c->secure ? "1" : "0"); CADD("\t"); itoa_((int)c->exp, t); CADD(t); CADD("\n");
+        CADD(c->host_only ? "1" : "0"); CADD("\t"); CADD(c->secure ? "1" : "0"); CADD("\t"); itoa_((int)c->exp, t); CADD(t); if (c->http) CADD("\t1"); CADD("\n");
     }
     return n;
 }
@@ -645,14 +652,14 @@ void http_cookies_load(const char *t, u32 len) {
     while (i < len && j < CK_MAX) {
         u32 e = i; while (e < len && t[e] != '\n') e++;
         if (t[i] != '#' && e > i) {
-            Cookie c; memset(&c, 0, sizeof c); char *f[4] = { c.dom, c.path, c.name, c.val }; int lim[4] = { 63, 47, 47, 159 }, fld = 0, k = 0; u32 num[3] = {0, 0, 0};
+            Cookie c; memset(&c, 0, sizeof c); char *f[4] = { c.dom, c.path, c.name, c.val }; int lim[4] = { 63, 47, 47, 159 }, fld = 0, k = 0; u32 num[4] = {0, 0, 0, 0};
             for (u32 q = i; q < e; q++) {
                 if (t[q] == '\t') { fld++; k = 0; continue; }
                 if (t[q] == '\r') continue;
                 if (fld < 4) { if (k < lim[fld]) { f[fld][k++] = t[q]; f[fld][k] = 0; } }
-                else if (fld < 7 && t[q] >= '0' && t[q] <= '9') num[fld - 4] = num[fld - 4] * 10 + (u32)(t[q] - '0');
+                else if (fld < 8 && t[q] >= '0' && t[q] <= '9') num[fld - 4] = num[fld - 4] * 10 + (u32)(t[q] - '0');
             }
-            c.host_only = (u8)num[0]; c.secure = (u8)num[1]; c.exp = num[2]; c.used = 1;
+            c.host_only = (u8)num[0]; c.secure = (u8)num[1]; c.exp = num[2]; c.http = (u8)num[3]; c.used = 1;
             if (fld >= 6 && c.name[0] && c.dom[0] && !expired(&c)) jar[j++] = c;
         }
         i = e + 1;
@@ -681,6 +688,10 @@ void http_proxy_set(int on, const char *primary, const char *secondary) {
     if (!proxy_parse(primary ? primary : "", px.host[0], &px.port[0])) px.host[0][0] = 0;
     if (!proxy_parse(secondary ? secondary : "", px.host[1], &px.port[1])) px.host[1][0] = 0;
 }
+int http_no_home;                                                   /* a page's script asks: a plain http name that leads into the home network is refused (https: the certificate sees to that) */
+int http_no_cookies;                                                /* neither sent nor kept: what a page's script asks of another site */
+const char *http_accept;                                            /* another Accept line (0: the usual one) */
+char *http_heads; u32 http_heads_max;                               /* the reply's header lines go here in full (0: nowhere) */
 int http_as_browser;                                                /* the Web program is asking (many sites serve only names that begin like this) */
 int http_proxy_used = -1;                                          /* 0 primary, 1 secondary, -1 none (last request) */
 static int proxy_pick(void) {                                       /* the primary, unless it failed in the last minute */
@@ -731,6 +742,7 @@ static int conn_open(const char *host, u16 port, int secure, int *pi, void (*log
     for (;;) {                                               /* with a proxy: primary, then secondary */
         ok = net_dns(chost, ip, log);
         if (ok) { LOG(1, put(chost); put(" is "); puti(ip)); }
+        if (ok && http_no_home && !secure && *pi < 0 && (ip[0] == 0 || ip[0] == 10 || ip[0] == 127 || (ip[0] == 192 && ip[1] == 168) || (ip[0] == 172 && (ip[1] & 0xF0) == 16) || (ip[0] == 169 && ip[1] == 254) || (ip[0] == 100 && (ip[1] & 0xC0) == 64))) { LOG(0, put("Refused: a page's script may not reach the home network")); return 0; }
         t0 = plat_ms();
         if (ok && secure) break;
         if (ok) { ok = tcp_connect(ip, cport, 8000); if (!ok) LOG(0, put("Connect failed: "); put(terr)); }
@@ -762,10 +774,10 @@ static void build_request(char *req, const char *method, const char *host, u16 p
     cat_(req, method); cat_(req, " "); cat_(req, pi >= 0 ? abs_url : path[0] ? path : "/"); cat_(req, old_style ? " HTTP/1.0\r\nHost: " : " HTTP/1.1\r\nHost: "); cat_(req, host);
     if ((secure && port != 443) || (!secure && port != 80)) { char t[8]; itoa_(port, t); cat_(req, ":"); cat_(req, t); }
     cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
-    cat_(req, "\r\nAccept: text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5\r\n");
+    cat_(req, "\r\nAccept: "); cat_(req, http_accept ? http_accept : "text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5"); cat_(req, "\r\n");
     if (extra) cat_(req, extra);
     if (!extra || extra == http_auth) cat_(req, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");
-    cookie_header(host, path[0] ? path : "/", secure != 0, ck, sizeof ck);
+    cookie_header(host, path[0] ? path : "/", secure != 0, ck, sizeof ck); if (http_no_cookies) ck[0] = 0;
     if (ck[0]) { cat_(req, "Cookie: "); cat_(req, ck); cat_(req, "\r\n"); }
     if (body) { char t[12]; cat_(req, "Content-Type: "); cat_(req, ctype ? ctype : "application/x-www-form-urlencoded"); cat_(req, "\r\nContent-Length: "); itoa_((int)blen, t); cat_(req, t); cat_(req, "\r\n"); }
     cat_(req, "\r\n");
@@ -835,9 +847,10 @@ static int http_request1(const char *method, const char *host, u16 port, const c
     }
     u32 i = hlen;
     { u32 k = 0; for (; k < i && k + 1 < sizeof http_last_headers; k++) http_last_headers[k] = buf[k] == '\r' ? ' ' : (char)buf[k]; http_last_headers[k] = 0; }
+    if (http_heads) { u32 k = 0; for (u32 q = 0; q < i && k + 1 < http_heads_max; q++) if (buf[q] != '\r') http_heads[k++] = buf[q] ? (char)buf[q] : ' '; http_heads[k] = 0; }
     http_location[0] = 0; header_val(buf, i, "location:", 0, http_location, sizeof http_location);
     http_ctype[0] = 0; header_val(buf, i, "content-type:", 0, http_ctype, sizeof http_ctype);
-    { static char sc[600]; for (int k = 0; k < 40 && header_val(buf, i, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
+    if (!http_no_cookies) { static char sc[600]; for (int k = 0; k < 40 && header_val(buf, i, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
     int chunked = header_has(buf, i, "transfer-encoding:", "chunked"), gz = header_has(buf, i, "content-encoding:", "gzip");
     u32 bodyoff = hdr <= got ? hdr : got;
     memcpy(buf, buf + bodyoff, got - bodyoff);

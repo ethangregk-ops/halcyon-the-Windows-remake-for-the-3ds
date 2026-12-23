@@ -2,7 +2,7 @@
 # Builds Halcyon's host-side test drivers and runs every automated test.
 # The TUN tests need root (they create the htun0 interface).
 cd "$(dirname "$0")/.." || exit 1
-make -s build/font_data.c >/dev/null
+make -s build/font_data.c build/webjs_page.c build/sim/qjs_quickjs.o build/sim/qjs_dtoa.o build/sim/qjs_cutils.o build/sim/qjs_libregexp.o build/sim/qjs_libunicode.o >/dev/null
 C="gcc -O2 -funsigned-char -Wno-misleading-indentation -fno-builtin -Isrc/common"
 G="src/common/crypto.c src/common/gfx.c src/common/text.c build/font_data.c"
 PK="src/common/x509.c src/common/pk.c src/common/roots.c src/common/inflate.c"
@@ -21,6 +21,7 @@ $C -o build/sim/wpatest sim/wpatest.c src/common/wpa.c $G || exit 1
 $C -o build/sim/nettest sim/nettest.c src/common/net.c src/common/tls.c $PK $G || exit 1
 $C -o build/sim/sparktest sim/sparktest.c src/common/spark.c src/common/flv.c src/common/mp3.c $G || exit 1
 $C -o build/sim/jstest sim/jstest.c src/common/js.c $G || exit 1
+$C -o build/sim/webjstest sim/webjstest.c src/common/webjs.c build/webjs_page.c build/sim/qjs_*.o src/common/html.c $G -lm || exit 1
 $C -o build/sim/domtest sim/domtest.c src/common/dom.c src/common/css.c src/common/html.c $G || exit 1
 $C -o build/sim/abacustest sim/abacustest.c src/common/abacus.c $G || exit 1
 $C -o build/sim/tuntest sim/tuntest.c src/common/net.c src/common/tls.c src/common/mail.c $PK $G || exit 1
@@ -41,6 +42,7 @@ t wpa        python3 tools/test_wpa_ap.py build/sim/wpatest
 t net        python3 tools/test_net_router.py build/sim/nettest
 t abacus     ./build/sim/abacustest
 t js         ./build/sim/jstest tools/js_tests.txt
+t webjs      ./build/sim/webjstest
 t dom        ./build/sim/domtest
 t video      python3 tools/test_video.py build/sim/sparktest
 t tcp        python3 tools/test_tcp_tun.py build/sim/tuntest

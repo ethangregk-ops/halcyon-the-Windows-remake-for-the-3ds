@@ -1735,7 +1735,7 @@ int pictures_show(const char *title, const u8 *data, u32 n) {
 }
 /* small copies for pages: slots in the heap's tail */
 #define PIC_SLOTS 44
-static RdPic pg_pic[PIC_SLOTS]; static int pg_link[PIC_SLOTS], pg_n;
+static RdPic pg_pic[PIC_SLOTS]; static int pg_link[PIC_SLOTS], pg_n; static u32 pg_key[PIC_SLOTS];   /* pg_key: which address it came from */
 #define PG_PIC_W PAGE_TEXT_W
 #define PG_PIC_H 234
 static u16 *pg_slot(int i) { u32 sz; u8 *h = plat_heap(&sz); return h ? (u16 *)(h + sz - IMAGE_HEAP_TAIL) + (u32)i * PG_PIC_W * PG_PIC_H : 0; }
@@ -1893,6 +1893,7 @@ static void web_log(int ok, const char *m) {
 static void web_follow(int n);
 static void web_load_pictures(void);
 static int web_redirects, web_src_link; static const char *web_src; static u32 web_src_len; static char web_src_req[256], web_src_hdr[1200];
+static int br_web_scroll;
 static int br_mode;                                        /* Web's page area shows: 0 the web page, 1 bookmarks, 2 a list's choices */
 static int web_page_w(void);
 static void br_show_web(int keep_scroll);
@@ -2035,6 +2036,8 @@ static int wc_get(const char *url, char *final, u32 *n, int *sec) {
  * else is using it while a page is being opened): a copy of the page at 16 MB, the tree at 20, the rules at
  * 27, and the last style sheets, kept for the site's next page, at 29.5-31.75 MB. ---- */
 #include "dom.h"
+#include "webjs.h"
+static int web_scripting = 1, web_live;                       /* modern pages' scripts: 0 never, 1 when a page needs them, 2 always; web_live: this page's scripts are listening */
 static int web_styles = 1, web_reader, web_reader_on, web_modern;   /* reader: wanted / what is shown now */
 static char web_base[WURL];                                    /* <base href>, or the page's own address */
 #define SH_AT ((29u << 20) + (512u << 10))
@@ -2118,6 +2121,20 @@ static u32 web_simplify(u32 len, const char *url, const char *host) {
 static char web_frag[80];                                      /* the place in the page an address names (after #) */
 static char web_next[WURL]; static int web_next_hist;            /* a page that sends us on: opened when this one is finished with */
 static void web_cut_frag(char *u) { for (int i = 0; u[i]; i++) if (u[i] == '#') { copy_n(web_frag, u + i + 1, sizeof web_frag); u[i] = 0; return; } }
+/* how much there is to read in a page without its scripts (letters outside tags, up to 4000) */
+static u32 web_letters(const u8 *p, u32 n) {
+    static const char *const skip[] = { "<script", "<style", "<noscript", "<template", "<svg", "<title" }, *const ends[] = { "</script", "</style", "</noscript", "</template", "</svg", "</title" };
+    u32 c = 0; for (u32 i = 0; i < n && c < 4000;) {
+        if (p[i] != '<') { if (p[i] > ' ') c++; i++; continue; }
+        if (i + 3 < n && p[i + 1] == '!' && p[i + 2] == '-') { i += 4; while (i + 2 < n && !(p[i] == '-' && p[i + 1] == '-' && p[i + 2] == '>')) i++; i += 3; continue; }
+        int k = 0; for (; k < 6; k++) if (ci_at(p, n, i, skip[k])) break;
+        if (k < 6) { i += 5; while (i < n && !(p[i] == '<' && ci_at(p, n, i, ends[k]))) i++; if (i >= n) break; }
+        while (i < n && p[i] != '>') i++; i++;
+    }
+    return c;
+}
+static void web_alert(const char *al) { if (!al[0]) return; char m[60]; int k = 0; for (; al[k] && al[k] != '\n' && k < 59; k++) m[k] = al[k]; m[k] = 0; ui_notify(m, 1, 6000); sound_play(SND_DING); }
+static int same_site(const char *a, const char *b) { char h1[96], h2[96]; static char pt[WURL]; u16 p1, p2; int s1 = url_split(a, h1, sizeof h1, &p1, pt, sizeof pt), s2 = url_split(b, h2, sizeof h2, &p2, pt, sizeof pt); return s1 && s1 == s2 && p1 == p2 && !mem_cmp(h1, h2, strlen_(h1) + 1); }
 static int web_open1(const char *url_in, int add_history);
 static int web_open(const char *url_in, int add_history) {
     static char u[WURL]; web_next[0] = 0; int r = web_open1(url_in, add_history);
@@ -2216,7 +2233,23 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
     static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); }   /* fetching the styles changes these */
-    if (st == 200 && !(web_modern && len > 60000)) {                    /* JavaScript (big modern pages' scripts are beyond it) */
+    web_live = 0; webjs_close(); int ran = 0; web_js_count = 0;
+    if (web_modern && web_scripting && webjs_ok() && ci_find(web_buf, len, "<script")) {   /* a modern page's scripts (webjs.c) */
+        u32 had = web_letters(web_buf, len);
+        if (web_scripting == 2 || had < 1200) {
+            u32 hs; u8 *keep = (u8 *)plat_heap(&hs) + (32u << 20); u32 klen = len; memcpy(keep, web_buf, len);
+            web_busy = 1; web_log(1, "Running the page's scripts (B stops)...");
+            static WebJsState js; int up = webjs_open((const char *)web_buf, len, u, web_log); web_busy = 0;
+            if (up) {
+                webjs_state(&js); web_alert(js.alerts); web_cookies_sync(0);
+                if (js.nav[0] && !js.post_body && web_redirects < 4 && strlen_(js.nav) < WURL - 1 && (!mem_cmp(js.nav, "http://", 7) || !mem_cmp(js.nav, "https://", 8))) { webjs_close(); return web_go_on(js.nav, add_history, "Page script redirects..."); }
+                u32 n = webjs_html((char *)web_buf, sizeof web_buf - 1);
+                if (n && !(had > 400 && web_letters(web_buf, n) < had / 2)) { len = n; web_live = ran = 1; web_js_count = js.scripts; if (js.url[0] && strlen_(js.url) < WURL - 1 && same_site(js.url, u)) { web_copy(u, js.url); static char fr[80]; copy_n(fr, web_frag, sizeof fr); web_cut_frag(u); if (!web_frag[0]) copy_n(web_frag, fr, sizeof web_frag); } }
+                else { memcpy(web_buf, keep, klen); len = klen; webjs_close(); }   /* they made it worse, or it didn't fit: the page as it came */
+            } else { memcpy(web_buf, keep, klen); web_log(0, "The page's scripts couldn't start"); }
+        }
+    }
+    if (st == 200 && !ran && !(web_modern && len > 60000)) {            /* JavaScript of old pages (big modern pages' scripts are beyond it) */
         len = web_scripts(web_buf, len, sizeof web_buf - 1, u);
         const char *al = js_alerts();
         if (al[0]) { char am[60]; int k = 0; for (; al[k] && al[k] != '\n' && k < 59; k++) am[k] = al[k]; am[k] = 0; ui_notify(am, 1, 6000); }
@@ -2234,6 +2267,10 @@ fetched:
     html_styled = 0;
     /* an old-style instant redirect (<meta refresh>), or a frameset with no text of its own: follow it */
     int has_text = 0; for (u32 q = 0; q < tl && !has_text; q++) if ((u8)web_text[q] > ' ') has_text = 1;
+    if (has_text && web_modern && !web_letters(web_buf, len)) {   /* only empty boxes? */
+        static const char *const see[] = { "<img", "<input", "<button", "<select", "<textarea", "<video", "<audio", "<iframe" };
+        has_text = 0; for (unsigned q = 0; q < sizeof see / sizeof *see; q++) if (ci_find(web_buf, len, see[q])) has_text = 1;
+    }
     if (st == 200 && web_redirects < 4 && html_refresh[0] && (html_refresh_delay <= 5 || !has_text)) {
         char nu[WURL]; if (url_resolve(u, html_refresh, nu, sizeof nu)) return web_go_on(nu, add_history, "Page redirects (meta refresh)...");
     }
@@ -2249,7 +2286,7 @@ fetched:
         itoa_((int)len, t2); cat_(web_text, t2); cat_(web_text, " bytes arrived");
         if (http_ctype[0]) { cat_(web_text, " (type: "); cat_(web_text, http_ctype); cat_(web_text, ")"); }
         cat_(web_text, http_proxy_used >= 0 ? ", through the proxy.\n\n" : ".\n\n");
-        if (web_modern) cat_(web_text, "It is probably built by scripts that Halcyon can't run.\n\n");
+        if (web_modern) cat_(web_text, ran ? "Its scripts ran, but put nothing on the page.\n\n" : !web_scripting ? "It is probably built by scripts, which are off (see Setup).\n\n" : !webjs_ok() ? "It is probably built by scripts, which need a New 3DS.\n\n" : "It is probably built by scripts that Halcyon can't run.\n\n");
         cat_(web_text, "\x05View source\x06"); { char nb[8]; itoa_(html_nlinks + 1, nb); cat_(web_text, nb); } cat_(web_text, "\x06 (the raw page)\n");
         web_src_link = html_nlinks + 1; web_src = src_copy; web_src_len = src_len;
         { int q = 0; for (; http_last_request[q] && q < 255; q++) web_src_req[q] = http_last_request[q]; web_src_req[q] = 0; } { int q = 0; for (; http_last_headers[q] && q < 1199; q++) web_src_hdr[q] = http_last_headers[q]; web_src_hdr[q] = 0; }
@@ -2258,7 +2295,7 @@ fetched:
     if (html_nlinks) { cat_(m, ", "); itoa_(html_nlinks, t); cat_(m, t); cat_(m, " links"); }
     if (web_reader) { m[0] = 0; cat_(m, web_reader_on ? "Reader view" : "No article here: showing the page"); }
     else if (web_reader_on) { m[0] = 0; cat_(m, "Only the article could be read"); }
-    else if (web_js_count && !web_modern) { cat_(m, ", "); itoa_(web_js_count, t); cat_(m, t); cat_(m, web_js_count == 1 ? " script" : " scripts"); }
+    else if (web_js_count && (!web_modern || ran)) { cat_(m, ", "); itoa_(web_js_count, t); cat_(m, t); cat_(m, web_js_count == 1 ? " script" : " scripts"); }
     web_log(st == 200, m);
     if (hop_sec) {                                   /* keep who vouched for the site in view, above the result */
         const char *n = cert; int k = 0;
@@ -2297,11 +2334,12 @@ static void web_pic_done(void) {
     if (pj.shown < pj.tried) { cat_(m, ", "); itoa_(pj.tried - pj.shown, t); cat_(m, t); cat_(m, " not"); }
     web_log(pj.shown > 0, m); ui_dirty();
 }
+static u32 web_key(const char *u) { u32 n = (u32)strlen_(u); return dom_hash_cs(u, n) ^ wc_sum((const u8 *)u, n) * 31u; }
 static void web_pic_step(void) {
     if (!pj.on) { ui_idle = 0; return; }
     { extern int video_busy_net(void); if (video_busy_net()) return; }   /* the video's download has the line: pictures wait */
     if (mem_cmp(pj.page, web_cur, strlen_(web_cur) + 1)) { pj.on = 0; ui_idle = 0; return; }   /* left the page */
-    int i = pj.next; while (i < html_nlinks && !html_link_pic[i]) i++;
+    int i = pj.next; while (i < html_nlinks && (!html_link_pic[i] || pg_get(i + 1))) i++;
     if (i >= html_nlinks || pj.tried >= 24 || pg_n >= PIC_SLOTS) { web_pic_done(); return; }
     pj.next = i + 1; pj.tried++;
     char m[44] = "Pictures: "; char t[8]; itoa_(pj.tried, t); cat_(m, t); cat_(m, " of "); itoa_(pj.total < 24 ? pj.total : 24, t); cat_(m, t);
@@ -2323,20 +2361,50 @@ static void web_pic_step(void) {
     if (html_link_pic[i] == 1 && html_pic[i].w && !(html_modern && html_pic[i].w > mw)) mw = html_pic[i].w < PG_PIC_W ? html_pic[i].w : PG_PIC_W;   /* a stated width is kept (the page scrolls sideways) */
     if (html_link_pic[i] == 1 && html_pic[i].h && html_pic[i].h < mh && !html_modern) mh = html_pic[i].h;
     if (st == 200 && image_sniff(web_buf, len)) image_set_background(html_pic[i].bg);
-    if (st == 200 && image_sniff(web_buf, len) && pg_add(i + 1, web_buf, len, mw, mh)) { pj.shown++; reader_rewrap(); if (br_mode == 0) page_relayout(); }
+    if (st == 200 && image_sniff(web_buf, len) && pg_add(i + 1, web_buf, len, mw, mh)) { pg_key[pg_n - 1] = web_key(html_links[i]); pj.shown++; reader_rewrap(); if (br_mode == 0) page_relayout(); }
     ui_dirty();
 }
 static void web_load_pictures(void) {
     memset(&pj, 0, sizeof pj);
     for (int i = 0; i < html_nlinks; i++) pj.total += html_link_pic[i];
-    if (!pj.total) return;
+    for (int i = 0; i < pg_n; i++) if (pg_link[i] > 0) pj.total--;   /* kept from before */
+    if (pj.total <= 0) return;
     web_copy(pj.page, web_cur); pj.on = 1; ui_idle = web_pic_step;
 }
+/* ---- a page whose scripts are listening: taps and typing go to them, and the page is drawn again if they changed it ---- */
+static void web_live_draw(void) {
+    u32 n = webjs_html((char *)web_buf, sizeof web_buf - 1); if (!n) { web_live = 0; web_log(0, "The page's scripts stopped"); return; }
+    char host[96]; static char path[WURL]; u16 port; url_split(web_cur, host, sizeof host, &port, path, sizeof path);
+    if (br_mode == 0) br_web_scroll = page_scroll_pos();
+    reader_release(web_text); { static const char wait[] = "Loading..."; page_load(wait, sizeof wait - 1, 0, web_page_w()); }
+    web_modern = 1; n = web_simplify(n, web_cur, host); html_styled = 1; u32 tl = html_to_text(web_buf, n, web_text, sizeof web_text); html_styled = 0; web_src_link = 0;
+    if (!tl) { web_text[0] = 0; cat_(web_text, "(empty)"); }
+    if (html_title[0]) copy_n(web_cur_title, html_title, sizeof web_cur_title);
+    int kept = 0; for (int i = 0; i < pg_n; i++) { u32 k = pg_key[i]; int was = pg_link[i]; pg_link[i] = was > 0 ? -1 : 0; if (was > 0) for (int j = 0; j < html_nlinks; j++) if (html_link_pic[j] && !pg_get(j + 1) && web_key(html_links[j]) == k) { pg_link[i] = j + 1; kept++; break; } }
+    if (kept * 2 < pg_n) pg_n = 0;                             /* mostly new pictures: start again */
+    pictures_hide(); br_show_web(1); web_load_pictures(); ui_dirty();
+}
+static void web_live_after(int redraw) {
+    static WebJsState js; webjs_state(&js); web_busy = 0; web_alert(js.alerts); web_cookies_sync(0);
+    if (js.nav[0] && strlen_(js.nav) < WURL - 1 && (!mem_cmp(js.nav, "http://", 7) || !mem_cmp(js.nav, "https://", 8))) { static char nu[WURL]; web_copy(nu, js.nav); if (js.post_body) { web_post = js.post_body; web_post_len = js.post_len; } web_open(nu, 1); return; }
+    if (js.back) { web_back(); return; }
+    static char now[WURL]; now[0] = 0; if (js.url[0] && strlen_(js.url) < WURL - 1 && same_site(js.url, web_cur)) web_copy(now, js.url);
+    web_frag[0] = 0; if (now[0]) web_cut_frag(now);
+    int moved = now[0] && mem_cmp(now, web_cur, strlen_(now) + 1);
+    if (moved) { if (web_nhist == 8) { for (int k = 1; k < 8; k++) memcpy(web_hist[k - 1], web_hist[k], WURL); web_nhist--; } web_copy(web_hist[web_nhist++], web_cur); web_copy(web_cur, now); web_copy(web_url, now); }
+    web_log(!js.stopped, js.stopped ? "The page's script was stopped" : "Done");
+    if (js.changed || moved || redraw) web_live_draw();
+    if (moved) page_set_scroll(0);
+    static char last[80]; if (web_frag[0] && (moved || mem_cmp(last, web_frag, strlen_(web_frag) + 1))) { s32 at = html_anchor(web_frag); if (at >= 0) page_goto((u32)at); } copy_n(last, web_frag, sizeof last);
+    ui_dirty();
+}
+static void web_live_tap(int n) { if (!web_live || !webjs_live() || web_busy) { web_log(0, "This page's scripts aren't running"); return; } web_busy = 1; web_log(1, "Asking the page..."); webjs_tap(n); web_live_after(0); }
+static void web_live_type(int n, const char *v) { if (!web_live || !webjs_live() || web_busy) return; web_busy = 1; web_log(1, "Telling the page..."); webjs_type(n, v); web_live_after(0); }
 /* ---- forms ---- */
 static int web_field;                                       /* field being typed into */
 static void web_field_done(int ok) {
-    (void)ok;
     html_field_show(web_text, web_field); ui_dirty();
+    if (ok && html_fields[web_field].hj) { static char v[200]; copy_n(v, html_fields[web_field].value, sizeof v); web_live_type(html_fields[web_field].hj, v); }
 }
 /* a list (drop-down): its choices as a page of links; picking one returns to the page */
 static char choose_page[HTML_MAX_OPTS * 48 + 200];
@@ -2348,6 +2416,7 @@ static void choose_tap(int n) {
         html_field_show(web_text, web_field);
     }
     br_show_web(1);
+    if (n >= 1 && n <= d->nopt && d->hj) { static char v[200]; copy_n(v, d->value, sizeof v); web_live_type(d->hj, v); return; }
     if (n >= 1 && n <= d->nopt && d->onchange && d->onchange - 1 < HTML_JS_MAX) {   /* <select onchange="..."> */
         static const char *vals[64]; int k = d->nopt < 64 ? d->nopt : 64;
         for (int i = 0; i < k; i++) vals[i] = html_opts[d->opt0 + i].value;
@@ -2415,6 +2484,7 @@ static void web_follow(int n) {
     if (fi >= 0 && fi < html_nfields) {
         HtmlField *d = &html_fields[fi];
         if (d->type == FLD_SUBMIT) { web_submit(fi); return; }
+        if (d->hj && (d->type == FLD_CHECK || d->type == FLD_RADIO)) { web_live_tap(d->hj); return; }
         if (d->type == FLD_CHECK) { d->checked = !d->checked; html_field_show(web_text, fi); ui_dirty(); return; }
         if (d->type == FLD_RADIO) {
             for (int i = 0; i < html_nfields; i++) if (html_fields[i].type == FLD_RADIO && html_fields[i].form == d->form && !mem_cmp(html_fields[i].name, d->name, 48)) { html_fields[i].checked = 0; html_field_show(web_text, i); }
@@ -2426,6 +2496,7 @@ static void web_follow(int n) {
         ui_keyboard(d->label[0] ? d->label : "Type here", d->value, 199, d->type == FLD_PASSWORD, web_field_done);
         return;
     }
+    if (!mem_cmp(html_links[n - 1], "halcyon:js-", 11)) { int k = 0; for (const char *c = html_links[n - 1] + 11; *c >= '0' && *c <= '9' && k < 100000; c++) k = k * 10 + *c - '0'; web_live_tap(k); return; }
     if (!mem_cmp(html_links[n - 1], "halcyon:", 8)) { web_open(html_links[n - 1], 0); return; }
     if (!mem_cmp(html_links[n - 1], "javascript:", 11)) {
         const char *c = html_links[n - 1] + 11;
@@ -2523,7 +2594,7 @@ static void bm_show(void) {
 }
 /* ---- the Web window: address, buttons, status, then the page (bigger when maximised) ---- */
 static void (*br_link)(int n);
-static int br_web_scroll, pg_down, pg_px, pg_py, pg_ly, pg_lx, pg_moved, sb_drag, hb_drag;
+static int pg_down, pg_px, pg_py, pg_ly, pg_lx, pg_moved, sb_drag, hb_drag;
 static int pg_sel, pg_anchor, pg_hot = -1; static u32 pg_t0;          /* press and hold, then drag: select text */
 #define PG_HOLD 450
 #define PG_TOP 50                                            /* the page area starts here in the window */
@@ -2620,8 +2691,11 @@ static void web_cookies_sync(int load) {
 }
 /* ---- proxies (e.g. Protoweb): /halcyon/PROXY.CFG; a primary and a secondary for http:// pages ---- */
 static char web_home[WURL];                                      /* the home page (empty: HOME_URL) */
+#define GOOGLE_URL "https://www.google.com/"
+static const char *home_url(void);                              /* the person's own; else Protoweb's start page with the proxies on, Google without */
 static struct { int loaded, on; char primary[100], secondary[100]; } pxc = { 0, 1, "wayback.protoweb.org:7851", "wayback2.protoweb.org:7851" };   /* Protoweb, on by default */
-static char px_page[2400];
+static char px_page[3200];
+static const char *home_url(void) { return web_home[0] ? web_home : pxc.on ? HOME_URL : GOOGLE_URL; }
 static void px_apply(void) { http_proxy_set(pxc.on, pxc.primary, pxc.secondary); }
 static void px_load(void) {
     if (pxc.loaded) return;
@@ -2634,7 +2708,7 @@ static void px_load(void) {
             if (!mem_cmp(l, "on=", 3)) pxc.on = l[3] == '1';
             else if (!mem_cmp(l, "primary=", 8)) copy_n(pxc.primary, l + 8, 100);
             else if (!mem_cmp(l, "secondary=", 10)) copy_n(pxc.secondary, l + 10, 100);
-            else if (!mem_cmp(l, "styles=", 7)) web_styles = l[7] != '0'; else if (!mem_cmp(l, "home=", 5)) copy_n(web_home, l + 5, 200);
+            else if (!mem_cmp(l, "styles=", 7)) web_styles = l[7] != '0'; else if (!mem_cmp(l, "scripts=", 8)) web_scripting = l[8] == '0' ? 0 : l[8] == '2' ? 2 : 1; else if (!mem_cmp(l, "home=", 5)) copy_n(web_home, l + 5, 200);
             *e = sv; l = *e ? e + 1 : e;
         }
         pxc.primary[99] = pxc.secondary[99] = 0;
@@ -2644,7 +2718,7 @@ static void px_load(void) {
 static void px_save(void) {
     static char t[900]; t[0] = 0;
     cat_(t, "# Halcyon web proxies (address:port). The secondary is used if the primary can't be reached.\n");
-    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nhome="); cat_(t, web_home); cat_(t, "\n");
+    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); cat_(t, "\n");
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : 0, ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
     if (!nl_sd() || !fat_save(nl_cfg_dir(), "PROXY.CFG", t, (u32)strlen_(t), fd, ft)) web_log(0, "Settings not saved (SD card?)");
@@ -2657,14 +2731,16 @@ static void px_tap(int n) {
     else if (n == 3) ui_keyboard("Secondary proxy (address:port)", pxc.secondary, 98, 0, px_edit_done);
     else if (n == 4) { web_copy(web_url, "http://www.yahoo.com/"); web_open(web_url, 1); }
     else if (n == 5) { web_styles = !web_styles; px_save(); web_log(1, web_styles ? "Page styles on (from the next page)" : "Page styles off (from the next page)"); px_show(); }
+    else if (n == 8 || n == 9 || n == 10) { web_scripting = n == 8 ? 1 : n == 9 ? 2 : 0; px_save(); web_log(1, n == 8 ? "Scripts: when a page needs them" : n == 9 ? "Scripts: always (slower)" : "Scripts: never"); px_show(); }
     else if (n == 6) { if (!web_cur[0] || strlen_(web_cur) > 198) { web_log(0, "Open a page first"); return; } web_copy(web_home, web_cur); web_home[199] = 0; px_save(); web_log(1, "Home is now this page"); px_show(); }
-    else if (n == 7) { web_home[0] = 0; px_save(); web_log(1, "Home is Protoweb's start page"); px_show(); }
+    else if (n == 7) { web_home[0] = 0; px_save(); web_log(1, pxc.on ? "Home is Protoweb's start page" : "Home is Google"); px_show(); }
 }
 static void px_show(void) {
     px_load();
     px_page[0] = 0;
     cat_(px_page, "\x01Setup\x02\n\n\x03Modern pages\x04\n\x05"); cat_(px_page, web_styles ? "[x] Use page styles" : "[ ] Use page styles"); cat_(px_page, "\x06" "5\x06\nColours, sizes and columns from the page's style sheets. Off is faster and plainer.\n\n");
-    cat_(px_page, "\x03Home page\x04\n"); cat_(px_page, web_home[0] ? web_home : "Protoweb's start page"); cat_(px_page, "\n\x05Use the page I was on\x06" "6\x06   \x05Use Protoweb's\x06" "7\x06\n\n");
+    if (webjs_ok()) { cat_(px_page, "\x03Scripts (JavaScript) of modern pages\x04\n\x05"); cat_(px_page, web_scripting == 1 ? "(*) When needed" : "( ) When needed"); cat_(px_page, "\x06" "8\x06   \x05"); cat_(px_page, web_scripting == 2 ? "(*) Always" : "( ) Always"); cat_(px_page, "\x06" "9\x06   \x05"); cat_(px_page, web_scripting == 0 ? "(*) Never" : "( ) Never"); cat_(px_page, "\x06" "10\x06\nWhen needed: only for pages with little to read without them. Always: every page's buttons work, but pages open more slowly.\n\n"); }
+    cat_(px_page, "\x03Home page\x04\n"); cat_(px_page, web_home[0] ? web_home : pxc.on ? "Automatic: Protoweb's start page (proxies on)" : "Automatic: Google (proxies off)"); cat_(px_page, "\n\x05Use the page I was on\x06" "6\x06   \x05" "Automatic\x06" "7\x06\n\n");
     cat_(px_page, "\x03Proxy\x04\nSend http:// pages through a proxy - for example Protoweb, which serves the web as it was in the late 1990s.\n\n");
     cat_(px_page, "\x05"); cat_(px_page, pxc.on ? "[x] Use proxies" : "[ ] Use proxies"); cat_(px_page, "\x06" "1\x06\n\n");
     cat_(px_page, "\x03Primary:\x04 \x05"); cat_(px_page, pxc.primary[0] ? pxc.primary : "(none - tap to set)"); cat_(px_page, "\x06" "2\x06\n");
@@ -2679,7 +2755,8 @@ static const s16 tb_x[7] = { 2, 45, 76, 113, 144, 181, 212 }, tb_w[7] = { 42, 30
 static void web_read_toggle(void) {                         /* Read: the article alone; again: the whole page */
     if (br_mode) { br_show_web(1); return; }
     web_reader = !web_reader; if (!web_cur[0]) { web_log(1, web_reader ? "Reader view on" : "Reader view off"); return; }
-    static char u[WURL]; web_copy(u, web_cur); ui_draw_now(); web_open(u, 0);
+    ui_draw_now(); if (web_live && webjs_live()) { web_live_draw(); page_set_scroll(0); web_log(1, web_reader_on ? "Reader view" : web_reader ? "No article here: showing the page" : "The whole page"); return; }
+    static char u[WURL]; web_copy(u, web_cur); web_open(u, 0);
 }
 static int web_origin_x, web_origin_y;                     /* where the client area was drawn (for taps) */
 static char web_find_word[48], web_find_last[48];
@@ -2721,7 +2798,7 @@ static void web_draw(int cx, int cy) {
         gfx_fill(cx + 3, cy + PG_TOP + ph - 18, 86, 18, C_FACE); gfx_rect(cx + 3, cy + PG_TOP + ph - 18, 86, 18, C_SHADOW);
         gfx_button(cx + 4, cy + PG_TOP + ph - 17, 40, 16, pg_hot == 0, "Copy"); gfx_button(cx + 46, cy + PG_TOP + ph - 17, 42, 16, pg_hot == 1, "Clear");
     }
-    if (!web_cur[0] && br_mode == 0 && !web_text[0]) { gfx_clip(cx + 2, cy + PG_TOP, pw, ph); gfx_text(cx + 8, cy + PG_TOP + 8, "Type an address, or tap Marks.", C_SHADOW); gfx_noclip(); gfx_clip(cx, cy, cw, ch); }
+    if (!web_cur[0] && br_mode == 0 && !web_text[0] && !web_busy) { gfx_clip(cx + 2, cy + PG_TOP, pw, ph); gfx_text(cx + 8, cy + PG_TOP + 8, "Type an address, or tap Marks.", C_SHADOW); gfx_noclip(); gfx_clip(cx, cy, cw, ch); }
     int sx = cx + cw - 14, sy = cy + PG_TOP - 1, sh = ph + 2;
     gfx_fill(sx, sy, 13, sh, C_LIGHT);
     for (int y = sy + 13; y < sy + sh - 13; y++) for (int x = sx + (y & 1); x < sx + 13; x += 2) gfx_pixel(x, y, C_FACE);
@@ -2764,7 +2841,7 @@ static void web_press(int x, int y, int btn, int dbl) {
         if (i == 0) { web_query[0] = 0; ui_keyboard("Search (FrogFind)", web_query, 70, 0, web_search_done); return; }
         if (i == 5) { ui_keyboard("Find on this page (OK again: next)", web_find_word, 40, 0, web_find_done); return; }
         ui_draw_now();
-        if (i == 1) { px_load(); web_open(web_home[0] ? web_home : HOME_URL, 1); } else if (i == 2) bm_show(); else if (i == 3) br_save(); else if (i == 4) px_show(); else web_read_toggle();
+        if (i == 1) { px_load(); web_open(home_url(), 1); } else if (i == 2) bm_show(); else if (i == 3) br_save(); else if (i == 4) px_show(); else web_read_toggle();
         return;
     }
     if (web_video[0] && br_mode == 0 && in(x, y, 259, 20, 38, 15)) { web_hot = 7; ui_draw_now(); video_open_url(web_video); return; }
@@ -2818,7 +2895,8 @@ static void web_release(void) {
 }
 static void web_app_open(int arg) {                         /* opening Web: the home page (or bookmarks while offline) */
     if (arg == -3 || web_cur[0] || br_mode != 0) return;
-    if (net_cfg.up) { px_load(); web_copy(web_url, web_home[0] ? web_home : HOME_URL); ui_draw_now(); web_open(web_url, 1); } else bm_show();
+    px_load(); web_copy(web_url, home_url());
+    if (net_cfg.up) { ui_draw_now(); web_open(web_url, 1); } else bm_show();
 }
 static void web_cstick(int dx, int dy) { if (dy) page_scroll(dy); if (dx) page_hscroll(dx); ui_dirty(); }
 static const App app_web = { "Web", icon_web, 300, 186, web_app_open, web_draw, web_press, web_drag, web_release, 0, 1, 0, web_cstick };
