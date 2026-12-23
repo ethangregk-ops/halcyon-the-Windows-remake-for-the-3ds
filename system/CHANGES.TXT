@@ -1,5 +1,12 @@
 Halcyon release notes
 
+1.2.0
+- Web: modern pages. Halcyon now reads a page's style sheets, so colours, text sizes, boxes, columns and hidden parts come out much closer to how the site meant them, straight from the site and without a proxy. News, blogs, wikis and documentation work best. Sites built by scripts (video sites, social media, web mail) still don't work.
+- Web: Read, a new button. It shows only the article and its pictures, on a calm page, without menus, notices and adverts. Tap it again for the whole page. It stays on while you follow links.
+- Web: links to a place in a page jump there, longer addresses work, and search results open the real page instead of FrogFind's copy.
+- Web: Proxy is now Setup. It also turns page styles off (faster, plainer) and sets your own home page.
+- Fixed: Save put stray letters from colour codes in the text.
+
 1.1.1
 - Chat: the server's page looked as if it was stuck when you were connected. It now says you're connected and has a Choose a room button, and the list of rooms stays open until you're in one. If the router can't find a server, two public name servers are asked. The server's sign-in messages, which can show your Internet address, are left out.
 - Restart comes straight back to Halcyon, without going through Luma: from Start > Power..., after an update and from the blue error screen. Hold START while it restarts for a full restart. If halcyon.firm isn't on the SD card or is damaged, it does a full restart by itself.

@@ -24,7 +24,7 @@ static u32 sl_a, sl_b;                              /* the selected text (sl_a =
 static int nruns, nlines, npics, nrects, total_h, scroll;
 static const char *T; static u32 TL;
 static const PagePic *(*getpic)(int);
-static u16 page_bg, text_col, link_col; static int bg_pic;
+static u16 page_bg, text_col, link_col; static int bg_pic, modern;   /* modern: pictures shrink to fit instead of the page scrolling sideways */
 
 /* ---- style state (the stream is linear, so it is global) ---- */
 static struct { int big, bold, link, link_depth, ncol, pre; u16 col[24]; } S;
@@ -38,6 +38,8 @@ typedef struct {
     int fl_b, fl_w, fr_b, fr_w;                  /* floats on the left / right: bottom and width */
     char align[16]; int na;
 } Box;
+typedef struct { int x0, w, y, rect, pb, na, side, nl, np; } BoxOpen;   /* boxes with a background or border, open around what is being laid out */
+static BoxOpen bxs[48]; static int nbx;
 static int left_of(Box *b) { return b->x0 + b->indent + (b->y < b->fl_b ? b->fl_w : 0); }
 static int right_of(Box *b) { return b->x0 + b->w - (b->y < b->fr_b ? b->fr_w : 0); }
 static void line_start(Box *b) { b->x = left_of(b); b->line_h = 10; b->run0 = nruns; b->pic0 = npics; b->has = 0; }
@@ -83,10 +85,46 @@ static void read_pic(u32 i, PicMark *m) {                /* i: just after the op
     if (m->w > PAGE_TEXT_W) { if (m->h) m->h = m->h * PAGE_TEXT_W / m->w; m->w = PAGE_TEXT_W; }   /* wider than the window is fine: the page scrolls sideways */
 }
 
+static u32 attrs(u32 i, int *w, int *pct, int *b, int *p, int *s, u32 *c, int *has_c, char *a, char *v, int *n, int *h);
+typedef struct { int l, r, t, d, k, has_bg, has_e; u32 bg, e; } BoxAttr;
+static u32 box_attrs(u32 i, BoxAttr *a) {                    /* i: after \x19 */
+    memset(a, 0, sizeof *a);
+    while (i < TL && T[i] != '\x1f') {
+        char k = T[i++]; if (i < TL && T[i] == '=') i++;
+        if (k == 'c') { a->bg = hex_at(i, 6); a->has_bg = 1; } else if (k == 'e') { a->e = hex_at(i, 6); a->has_e = 1; }
+        else { int v = 0; for (u32 q = i; q < TL && T[q] >= '0' && T[q] <= '9' && v < 100; q++) v = v * 10 + (T[q] - '0'); if (k == 'l') a->l = v; else if (k == 'r') a->r = v; else if (k == 't') a->t = v; else if (k == 'd') a->d = v; else if (k == 'k') a->k = v; }
+        while (i < TL && T[i] != ';' && T[i] != '\x1f') i++; if (i < TL && T[i] == ';') i++;
+    }
+    return i < TL ? i + 1 : i;
+}
+static void rect_add(int x, int y, int w, int h, int kind, u16 col) { if (nrects < MAXQ) { PRect *r = &rects[nrects++]; r->x = (s16)x; r->y = y; r->w = (s16)w; r->h = h; r->kind = (u8)kind; r->col = col; } }
+static void box_open(Box *b, const BoxAttr *a) {
+    if (nbx >= 48) { nbx++; return; }
+    if (b->y < b->fl_b) b->y = b->fl_b; if (b->y < b->fr_b) b->y = b->fr_b;
+    BoxOpen *o = &bxs[nbx++]; o->x0 = b->x0; o->w = b->w; o->y = b->y; o->pb = a->d; o->na = b->na; o->rect = nrects; o->nl = nlines; o->np = npics; o->side = a->k | b->indent << 8;
+    int x = b->x0 + b->indent, w = b->w - b->indent;
+    rect_add(x, b->y, w, 0, a->has_bg ? 0 : 255, rgb565(a->bg));       /* the background, then the border (its height comes later) */
+    rect_add(x, b->y, w, 0, 254, rgb565(a->e));
+    int l = a->l, r = a->r; if (w - l - r < 40) l = r = 0; if (a->has_bg && l < 3 && w > 60) l = 3;
+    b->x0 = x + l; b->w = w - l - r; b->indent = 0; b->y += a->t + (a->has_bg ? 1 : 0); b->fl_b = b->fr_b = 0; line_start(b);
+}
+static void box_close(Box *b) {
+    if (nbx > 48) { nbx--; return; } if (!nbx) return;
+    BoxOpen *o = &bxs[--nbx];
+    if (b->fl_b > b->y) b->y = b->fl_b; if (b->fr_b > b->y) b->y = b->fr_b; b->fl_b = b->fr_b = 0;
+    b->y += o->pb + 1;
+    int h = b->y - o->y, k = o->side & 255; if (nlines == o->nl && npics == o->np) { h = 0; b->y = o->y - 2; }   /* nothing in it: not shown */
+    if (o->rect + 1 < nrects) {
+        rects[o->rect].h = h; PRect e = rects[o->rect + 1]; rects[o->rect + 1].kind = 255; if (!h) rects[o->rect].kind = 255;
+        if (h && k) { if (k & 1) rect_add(e.x, e.y, e.w, 1, 0, e.col); if (k & 4) rect_add(e.x, e.y + h - 1, e.w, 1, 0, e.col); if (k & 8) rect_add(e.x, e.y, 1, h, 0, e.col); if (k & 2) rect_add(e.x + e.w - 1, e.y, 1, h, 0, e.col); }
+    }
+    b->x0 = o->x0; b->w = o->w; b->na = o->na; b->indent = o->side >> 8; b->y += 2; line_start(b);
+}
+
 /* ---- measuring (for table columns): narrowest and widest a run of content can be ---- */
 static u32 table(u32 i, int x0, int avail, int *py, int measure, int *omin, int *omax);
 static u32 measure(u32 i, int *mn, int *mx) {
-    int big = S.big, line = 0, word = 0, pre = S.pre, ind = 0;
+    int big = S.big, line = 0, word = 0, pre = S.pre, ind = 0; u8 bin[16]; int nb = 0;
     *mn = 0; *mx = 0;
     #define FLUSH_LINE() do { if (line > *mx) *mx = line; line = ind; word = 0; } while (0)
     while (i < TL) {
@@ -99,8 +137,11 @@ static u32 measure(u32 i, int *mn, int *mx) {
         if (c == '\x0b') { FLUSH_LINE(); i += 2; continue; }
         if (c == '\x06') { i++; while (i < TL && T[i] != '\x06') i++; i++; continue; }
         if (c == '\x1a') { i++; while (i < TL && T[i] != '\x1a') i++; i++; continue; }
-        if (c == '\x1c') { ind += 24; FLUSH_LINE(); i++; continue; } if (c == '\x1d') { if (ind >= 24) ind -= 24; FLUSH_LINE(); i++; continue; }
+        if (c == '\x1c') { ind += modern ? 12 : 24; FLUSH_LINE(); i++; continue; } if (c == '\x1d') { if (ind >= (modern ? 12 : 24)) ind -= modern ? 12 : 24; FLUSH_LINE(); i++; continue; }
         if (c == '\x16') { FLUSH_LINE(); if (*mn < 20) *mn = 20; i++; continue; }
+        if (c == '\x19') { BoxAttr a; FLUSH_LINE(); i = box_attrs(i + 1, &a); if (a.has_bg && a.l < 3) a.l = 3; if (nb < 16) bin[nb] = (u8)(a.l + a.r); if (nb++ < 16) ind += a.l + a.r; line = ind; continue; }
+        if (c == '\x1b') { FLUSH_LINE(); if (nb) { nb--; if (nb < 16) ind -= bin[nb]; } line = ind; i++; continue; }
+        if (c == '\x1e') { line += 12; word = 0; i++; continue; }
         if (c == '\x17') { pre = 1; i++; continue; } if (c == '\x18') { pre = 0; i++; continue; }
         if (c == '\x10') {                                  /* a table inside: its own measure */
             FLUSH_LINE(); int tmn, tmx, y = 0; i = table(i + 1, 0, 30000, &y, 1, &tmn, &tmx);
@@ -108,12 +149,13 @@ static u32 measure(u32 i, int *mn, int *mx) {
         }
         if (c == '\x07') {
             PicMark m; read_pic(i + 1, &m); int w = m.pp || m.w ? m.w : (int)m.altn * 6;
+            if (modern) { int least = w > 48 ? 48 : w; if (least + ind > *mn) *mn = least + ind; line += w; word = 0; i = m.end; continue; }
             if (m.f == 'L' || m.f == 'R') { if (w > *mn) *mn = w; line += w; } else { word += w; line += w; if (word + ind > *mn) *mn = word + ind; }
             i = m.end; continue;
         }
         if (c == ' ' && !pre) { line += big ? 12 : 6; word = 0; i++; continue; }
         if ((u8)c < 32) { i++; continue; }
-        int cw = big ? 12 : 6; word += cw; line += cw; if (word + ind > *mn) *mn = word + ind;
+        int cw = big ? 12 : 6; word += cw; line += cw; if (pre && modern && word > 120) word = 120; if (word + ind > *mn) *mn = word + ind;
         i++;
     }
     FLUSH_LINE();
@@ -123,7 +165,7 @@ static u32 measure(u32 i, int *mn, int *mx) {
 
 /* ---- flowing content into a box ---- */
 static u32 flow(u32 i, Box *b) {
-    int pending = 0; u32 space_off = 0;
+    int pending = 0, bx0 = nbx; u32 space_off = 0;
     line_start(b);
     while (i < TL) {
         char c = T[i];
@@ -143,12 +185,16 @@ static u32 flow(u32 i, Box *b) {
         if (c == '\x0f') { if (S.ncol) S.ncol--; i++; continue; }
         if (c == '\x0b') { if (b->has) end_line(b, 0); if (b->na < 16) b->align[b->na++] = i + 1 < TL ? T[i + 1] : 'L'; i += 2; continue; }
         if (c == '\x0c') { if (b->has) end_line(b, 0); if (b->na) b->na--; i++; continue; }
-        if (c == '\x1c') { if (b->has) end_line(b, 0); b->indent += 24; line_start(b); i++; continue; }
-        if (c == '\x1d') { if (b->has) end_line(b, 0); if (b->indent >= 24) b->indent -= 24; line_start(b); i++; continue; }
+        if (c == '\x1c') { if (b->has) end_line(b, 0); b->indent += modern ? 12 : 24; line_start(b); i++; continue; }
+        if (c == '\x1d') { if (b->has) end_line(b, 0); if (b->indent >= (modern ? 12 : 24)) b->indent -= modern ? 12 : 24; line_start(b); i++; continue; }
+        if (c == '\x19') { if (b->has) end_line(b, 0); BoxAttr a; i = box_attrs(i + 1, &a); box_open(b, &a); pending = 0; continue; }
+        if (c == '\x1b') { if (b->has) end_line(b, 0); if (nbx > bx0) box_close(b); pending = 0; i++; continue; }
+        if (c == '\x1e') { pending = 2; space_off = i; i++; continue; }
         if (c == '\x17') { S.pre = 1; i++; continue; }
         if (c == '\x18') { S.pre = 0; i++; continue; }
         if (c == '\x1a') {                                  /* page settings */
             char k = i + 1 < TL ? T[i + 1] : 0; u32 v = 0;
+            if (k == 'M') modern = 1; else
             if (k == 'I') { u32 q = i + 2; while (q < TL && T[q] != '\x1a') { if (T[q] >= '0' && T[q] <= '9') v = v * 10 + (u32)(T[q] - '0'); q++; } bg_pic = (int)v; }
             else { v = hex_at(i + 2, 6); if (k == 'B') page_bg = rgb565(v); else if (k == 'T') text_col = rgb565(v); else if (k == 'L') link_col = rgb565(v); }
             i++; while (i < TL && T[i] != '\x1a') i++; i++; continue;
@@ -167,11 +213,12 @@ static u32 flow(u32 i, Box *b) {
         }
         if (c == '\x07') {                                  /* a picture */
             PicMark m; read_pic(i + 1, &m);
+            if (modern) { int room = b->w - b->indent; if ((m.f == 'L' || m.f == 'R') && m.w > room / 2) m.f = '-'; if (room < 8) room = 8; if (m.w > room) { m.h = m.h * room / m.w; m.w = room; if (!m.h && m.pp) m.h = 1; } if (m.h > 180) { m.w = m.w * 180 / m.h; m.h = 180; if (m.w < 1) m.w = 1; } }
             int show = m.pp || (m.w && m.h);
             if (!show) {                                    /* not here (yet) and no size given: its description */
                 if (m.altn && npics < MAXP) {
                     int w = (int)m.altn * 6 + 12;
-                    if (pending && b->x > left_of(b)) b->x += 6;
+                    if (pending && b->x > left_of(b)) b->x += 6 * pending;
                     if (b->x > left_of(b) && b->x + w > right_of(b)) end_line(b, 10);
                     Pic *p = &pics[npics++]; p->x = (s16)b->x; p->y = b->y; p->w = (u16)w; p->h = 10; p->link = (u16)m.n; p->target = (u16)m.a; p->alt = m.alt; p->altn = (u8)(m.altn > 255 ? 255 : m.altn); p->inl = 1;
                     b->x += w; b->has = 1;
@@ -187,7 +234,7 @@ static u32 flow(u32 i, Box *b) {
                 if (!b->has) b->x = left_of(b);
                 i = m.end; continue;
             }
-            if (pending && b->x > left_of(b)) b->x += 6;
+            if (pending && b->x > left_of(b)) b->x += 6 * pending;
             if (b->x > left_of(b) && b->x + m.w > right_of(b)) end_line(b, 10);
             if (npics < MAXP) {
                 Pic *p = &pics[npics++]; p->x = (s16)b->x; p->y = b->y; p->w = (u16)m.w; p->h = (u16)m.h; p->link = (u16)m.n; p->target = (u16)m.a; p->alt = m.alt; p->altn = (u8)(m.altn > 255 ? 255 : m.altn); p->inl = 1;
@@ -199,7 +246,7 @@ static u32 flow(u32 i, Box *b) {
         if ((u8)c < 32 && c != ' ') { i++; continue; }
         /* a word: measure it, wrap before it if it doesn't fit */
         u32 e = i; int w = 0, big = S.big;
-        while (e < TL && (S.pre ? T[e] != '\n' && T[e] != ' ' : T[e] != ' ' && T[e] != '\n' && T[e] != '\t' && T[e] != '\r') && T[e] != '\x07' && T[e] != '\x10' && T[e] != '\x13' && T[e] != '\x16') {
+        while (e < TL && (S.pre ? T[e] != '\n' && T[e] != ' ' : T[e] != ' ' && T[e] != '\n' && T[e] != '\t' && T[e] != '\r') && T[e] != '\x07' && T[e] != '\x10' && T[e] != '\x13' && T[e] != '\x16' && T[e] != '\x19' && T[e] != '\x1b' && T[e] != '\x1e') {
             char d = T[e];
             if (d == '\x01') big++; else if (d == '\x02') { if (big) big--; }
             else if (d == '\x06') { e++; while (e < TL && T[e] != '\x06') e++; }
@@ -209,19 +256,20 @@ static u32 flow(u32 i, Box *b) {
             else if ((u8)d >= 32) w += big ? 12 : 6;
             e++;
         }
-        int sp = pending && b->x > left_of(b) ? (S.big ? 12 : 6) : 0;
-        if (b->x > left_of(b) && b->x + sp + w > right_of(b) && !S.pre) { end_line(b, 10); sp = 0; }
-        if (sp && S.link && nruns > b->run0 && runs[nruns - 1].link == (u16)S.link && runs[nruns - 1].off + runs[nruns - 1].len == space_off) put_char(b, space_off, sp);
+        int sp = pending && b->x > left_of(b) ? (S.big || pending == 2 ? 12 : 6) : 0;
+        if (b->x > left_of(b) && b->x + sp + w > right_of(b) && (!S.pre || modern)) { end_line(b, 10); sp = 0; }
+        if (sp && S.link && pending != 2 && nruns > b->run0 && runs[nruns - 1].link == (u16)S.link && runs[nruns - 1].off + runs[nruns - 1].len == space_off) put_char(b, space_off, sp);
         else b->x += sp;
         pending = 0;
         while (i < TL && (u8)T[i] >= 32 && !(T[i] == ' ' && !S.pre)) {
             int cw = S.big ? 12 : 6;
-            if (b->x + cw > right_of(b) && b->x > left_of(b) && !S.pre) end_line(b, 10);
+            if (b->x + cw > right_of(b) && b->x > left_of(b) && (!S.pre || modern)) end_line(b, 10);
             put_char(b, i, cw); i++;
             if (T[i] == ' ' && S.pre) { put_char(b, i, 6); i++; }
         }
     }
     if (b->has) end_line(b, 0);
+    while (nbx > bx0) box_close(b);
     int bot = b->y; if (b->fl_b > bot) bot = b->fl_b; if (b->fr_b > bot) bot = b->fr_b;
     b->y = bot;
     return i;
@@ -254,7 +302,68 @@ static void shift_range(int r0, int r1, int l0, int l1, int p0, int p1, int q0, 
     for (int p = p0; p < p1; p++) pics[p].y += dy;
     for (int q = q0; q < q1; q++) rects[q].y += dy;
 }
+/* A row of cells from a flex or grid layout: side by side while they fit, and wrapping onto more rows
+ * when they don't (kind 1), or in up to n equal columns (kind 2). */
+static u32 hrow(u32 i, int x0, int avail, int *py, int measure_only, int *omin, int *omax) {
+    int kind = 1, want = 1, gap = 0, wrap = 0, mid = 0; char just = 0;
+    while (i < TL && T[i] != '\x1f') {
+        char k = T[i++]; if (i < TL && T[i] == '=') i++; int v = 0; char c0 = i < TL ? T[i] : 0; for (u32 q = i; q < TL && T[q] >= '0' && T[q] <= '9' && v < 100; q++) v = v * 10 + (T[q] - '0');
+        if (k == 'f') kind = v; else if (k == 'n') want = v; else if (k == 'g') gap = v; else if (k == 'w') wrap = 1; else if (k == 'v') mid = 1; else if (k == 'j') just = c0;
+        while (i < TL && T[i] != ';' && T[i] != '\x1f') i++; if (i < TL && T[i] == ';') i++;
+    }
+    if (i < TL) i++; if (gap < 6) gap = 6; if (want < 1) want = 1;
+    int base = ncells_top, rbase = nrows_top, nc = 0, smx = 0, smn = 0, top = 0, grow = 0, bigx = 0;
+    while (i < TL) {
+        char c = T[i]; if (c == '\x15') { i++; break; }
+        if (c == '\x11') { while (i < TL && T[i] != '\x1f') i++; i++; continue; }
+        if (c != '\x12') { i++; continue; }
+        int n = 1, h = 0, mn, mx; i = attrs(i + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, &n, &h);
+        ncells_top = base + nc + 1; u32 e = measure(i, &mn, &mx);
+        if (base + nc < MAXCELLS) { Cell *ce = &cells[base + nc++]; memset(ce, 0, sizeof *ce); ce->start = i; ce->mn = mn; ce->mx = mx; ce->span = n; ce->head = (u8)(h == 2); smx += mx; smn += mn; if (mn > top) top = mn; if (mx > bigx) bigx = mx; grow += h == 2; }
+        i = e; if (i < TL && T[i] == '\x13') i++;
+    }
+    ncells_top = base + nc; int gaps = nc > 1 ? gap * (nc - 1) : 0;
+    if (measure_only) { *omin = top; *omax = (kind == 2 ? bigx * (nc < want ? nc : want) + gap * ((nc < want ? nc : want) - 1) : smx + gaps); if (*omax < *omin) *omax = *omin; ncells_top = base; nrows_top = rbase; return i; }
+    *omin = top; *omax = smx + gaps;
+    /* widths, and which row each is on */
+    int cols = want < nc ? want : nc, one = 0;
+    if (kind == 2) {
+        while (cols > 1 && ((avail - gap * (cols - 1)) / cols < (bigx < 100 ? bigx : bigx > 2 * avail ? 160 : 100) || (avail - gap * (cols - 1)) / cols < top)) cols--;
+        int w = cols ? (avail - gap * (cols - 1)) / cols : avail, r = 0, cl = 0;
+        for (int k = 0; k < nc; k++) { Cell *ce = &cells[base + k]; int sp = ce->span * cols / want; if (sp < 1) sp = 1; if (sp > cols || ce->span >= want) sp = cols; if (cl + sp > cols) { r++; cl = 0; } ce->row = r; ce->col = cl * (w + gap); ce->w = w * sp + gap * (sp - 1); cl += sp; }
+    } else {
+        if (smx + gaps <= avail) one = 1;
+        else if (!wrap && smn + gaps <= avail) {                /* squeeze, if everything stays readable */
+            one = 2; int room = avail - gaps - smn, more = smx - smn;
+            for (int k = 0; k < nc; k++) { Cell *ce = &cells[base + k]; ce->w = ce->mn + (more ? (int)((long long)(ce->mx - ce->mn) * room / more) : 0); if (ce->w < (ce->mx < 90 ? ce->mx : ce->mx > 2 * avail ? 160 : 90) * 9 / 10) one = 0; }
+        }
+        if (one) {
+            int left = avail - gaps - smx, x = 0; if (one == 2) left = 0;
+            if (left > 0 && !grow && just == 'R') x = left; if (left > 0 && !grow && just == 'C') x = left / 2;
+            for (int k = 0; k < nc; k++) { Cell *ce = &cells[base + k]; if (one == 1) { ce->w = ce->mx; if (left > 0 && grow && ce->head) ce->w += left / grow; } ce->row = 0; ce->col = x; x += ce->w + gap; if (left > 0 && !grow && just == 'B' && nc > 1) x += left / (nc - 1); }
+        } else {
+            int x = 0, r = 0;
+            for (int k = 0; k < nc; k++) { Cell *ce = &cells[base + k]; int w = ce->mx < avail ? ce->mx : avail; if (x && x + w > avail) { r++; x = 0; } ce->row = r; ce->col = x; ce->w = w; x += w + gap; }
+        }
+    }
+    int y = *py;
+    for (int k = 0; k < nc;) {
+        int r = cells[base + k].row, k0 = k, rowh = 0, l0 = nlines, p0 = npics, q0 = nrects;
+        struct { int h, l1, p1, q1; } at[MAXCOLS]; int nat = 0;
+        for (; k < nc && cells[base + k].row == r; k++) {
+            Cell *ce = &cells[base + k]; Box cb; memset(&cb, 0, sizeof cb); cb.x0 = x0 + ce->col; cb.w = ce->w; if (cb.w < 6) cb.w = 6; cb.y = y;
+            typeof(S) saved = S; flow(ce->start, &cb); S = saved;
+            int h = cb.y - y; if (h > rowh) rowh = h;
+            if (nat < MAXCOLS) { at[nat].h = h; at[nat].l1 = nlines; at[nat].p1 = npics; at[nat].q1 = nrects; nat++; }
+        }
+        if (mid && k - k0 > 1) for (int a = 0; a < nat; a++) { int off = (rowh - at[a].h) / 2; if (off > 0) shift_range(0, 0, a ? at[a - 1].l1 : l0, at[a].l1, a ? at[a - 1].p1 : p0, at[a].p1, a ? at[a - 1].q1 : q0, at[a].q1, off); }
+        y += rowh; if (k < nc) y += gap > 6 ? 6 : 3;
+    }
+    *py = y; ncells_top = base; nrows_top = rbase;
+    return i;
+}
 static u32 table(u32 i, int x0, int avail, int *py, int measure_only, int *omin, int *omax) {
+    if (i + 1 < TL && T[i] == 'f' && T[i + 1] == '=') return hrow(i, x0, avail, py, measure_only, omin, omax);
     int tw = 0, tpct = 0, border = 0, pad = 1, sp = 2, has_tbg = 0; u32 tbg = 0; char talign = 'L';
     int pad_set = 0, sp_set = 0;
     { int p = -1, s = -1; i = attrs(i, &tw, &tpct, &border, &p, &s, &tbg, &has_tbg, &talign, 0, 0, 0); if (p >= 0) { pad = p; pad_set = 1; } if (s >= 0) { sp = s; sp_set = 1; } }
@@ -380,7 +489,7 @@ static u32 table(u32 i, int x0, int avail, int *py, int measure_only, int *omin,
 }
 
 static void layout(void) {
-    nruns = nlines = npics = nrects = 0; ncells_top = nrows_top = 0;
+    nruns = nlines = npics = nrects = nbx = modern = 0; ncells_top = nrows_top = 0;
     memset(&S, 0, sizeof S); page_bg = C_WHITE; text_col = C_TEXT; link_col = RGB(24, 70, 190); bg_pic = 0;
     Box b; memset(&b, 0, sizeof b); b.x0 = 0; b.w = LW; b.y = 6;
     u32 i = 0;
@@ -458,7 +567,12 @@ void page_draw(int x, int y, int w, int h) {
         const Pic *pc = &pics[p]; int y0 = RY + pc->y - scroll, x0 = TXT_X + pc->x;
         if (y0 >= RY + RH || y0 + pc->h <= RY) continue;
         const PagePic *pp = getpic ? getpic(pc->link) : 0;
-        if (pp && !pp->spacer) {
+        if (pp && !pp->spacer && modern && (pp->w > pc->w || pp->h > pc->h) && pc->w && pc->h) {   /* smaller than it was decoded: scaled */
+            for (int yy = 0; yy < pc->h; yy++) {
+                int dy = y0 + yy; if (dy < RY || dy >= RY + RH || dy < 0 || dy >= VH) continue; const u16 *sr = pp->px + yy * pp->h / pc->h * pp->w; u16 *d = gfx_fb + dy * VW;
+                u32 st = ((u32)pp->w << 16) / pc->w, sx = 0; for (int xx = 0; xx < pc->w; xx++, sx += st) { int dx = x0 + xx; if (dx >= RX && dx < RX + RW) d[dx] = sr[sx >> 16]; }
+            }
+        } else if (pp && !pp->spacer) {
             int ox = pc->w > pp->w ? (pc->w - pp->w) / 2 : 0, oy = pc->h > pp->h ? (pc->h - pp->h) / 2 : 0;
             int cw = pp->w < pc->w ? pp->w : pc->w, chh = pp->h < pc->h ? pp->h : pc->h;
             int sx = 0, dx = x0 + ox;                       /* clip at the left (scrolled sideways) and right edges */
@@ -467,7 +581,7 @@ void page_draw(int x, int y, int w, int h) {
             for (int yy = 0; yy < chh && cw > 0; yy++) { int dy = y0 + oy + yy; if (dy < RY || dy >= RY + RH) continue; memcpy(gfx_fb + dy * VW + dx, pp->px + yy * pp->w + sx, (u32)cw * 2); }
         } else if (!pp) {                                   /* still loading (or unavailable): a frame with its description */
             if (pc->h > 10) gfx_rect(x0, y0, pc->w, pc->h, C_SHADOW);
-            char t[64]; int n = pc->altn < 60 ? pc->altn : 60; t[0] = '[';
+            char t[64]; int n = pc->altn < 60 ? pc->altn : 60; if (modern && n > pc->w / 6 - 2) n = pc->w / 6 - 2; if (n < 0) n = 0; t[0] = '[';
             for (int k = 0; k < n; k++) { char ch = T[pc->alt + k]; t[1 + k] = (u8)ch >= 32 ? ch : '?'; }
             t[1 + n] = ']'; t[2 + n] = 0;
             if (n) gfx_text(x0 + 2, y0 + (pc->h > 10 ? 2 : 0), t, pc->target ? link_col : C_SHADOW);
@@ -504,6 +618,11 @@ int page_find(const char *w, int next) {
             }
         }
     hl_len = 0; return 0;
+}
+int page_goto(u32 off) {                            /* scroll to the first text at or after a place in the text */
+    int best = -1; u32 bo = 0xFFFFFFFF;
+    for (int l = 0; l < nlines; l++) for (u32 r = lines[l].run0; r < lines[l].run0 + lines[l].nrun; r++) if (runs[r].off >= off && runs[r].off < bo) { bo = runs[r].off; best = l; }
+    if (best < 0) return 0; page_set_scroll(lines[best].y - 4); return 1;
 }
 void page_find_clear(void) { hl_len = 0; }
 /* ---- selecting text: a point -> the text there; the selection; its text ---- */

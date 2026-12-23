@@ -1,9 +1,9 @@
 #ifndef HALCYON_HTML_H
 #define HALCYON_HTML_H
 #include "gfx.h"
-#define HTML_MAX_LINKS 300
-#define HTML_LINK_LEN  200
-extern char html_links[HTML_MAX_LINKS][HTML_LINK_LEN];
+#define HTML_MAX_LINKS 1200
+#define HTML_LINK_LEN  512
+extern char *html_links[HTML_MAX_LINKS];            /* (their text is packed in one pool) */
 extern int  html_nlinks;
 extern u8   html_link_pic[HTML_MAX_LINKS];   /* 1: the link is a picture, 2: the page's background picture */
 extern char html_title[64];
@@ -29,17 +29,21 @@ void html_field_show(char *text, int f);
 /* Styled output (for the page view) instead of plain text: control characters mark
  *   \x01..\x02 large heading, \x03..\x04 bold, \x05 link start .. \x06<n>\x06 link end (n = link number),
  *   and a picture line "\x07<n>\x07description". */
-extern int html_styled;
+extern int html_styled, html_modern;                          /* modern: the page was simplified by dom.c */
 /* Styled mode also marks (for the page view's layout engine):
  *   \x0e<RRGGBB> push text colour, \x0f pop | \x0b<L|C|R> push alignment, \x0c pop | \x1c indent, \x1d unindent
  *   \x16 horizontal rule | \x17 .. \x18 preformatted text
  *   \x07<n>,<w>,<h>,<a>,<f>\x07<alt>\x08  picture n (attribute size w x h or 0, inside link a or 0, float L/R/-)
- *   \x1a<k><value>\x1a page setting: B background colour, T text colour, L link colour, I background picture n
+ *   \x1a<k><value>\x1a page setting: M a modern page, B background colour, T text colour, L link colour, I background picture n
+ *   \x19<attrs>\x1f box, \x1b box end (c= background, e= border colour, k= its sides, l= r= t= d= space inside)
+ *   \x10f=1;<attrs>\x1f a row whose cells wrap when they don't fit (f=2: a grid of n= columns), \x1e a wide space
  *   \x10<attrs>\x1f table, \x11<attrs>\x1f row, \x12<attrs>\x1f cell, \x13 cell end, \x14 row end, \x15 table end
  *     (attrs "w=300;" or "w=50%;", b= border, p= padding, s= spacing, c=RRGGBB, a=L/C/R, v=T/M/B, n= colspan, h=1 heading) */
 typedef struct { u16 w, h; u32 bg; } HtmlPicInfo;             /* a picture link's requested size and the colour behind it */
 extern HtmlPicInfo html_pic[HTML_MAX_LINKS];             /* rewrite field f's box in the page text after an edit */
 /* HTML -> text; links are numbered "text[n]" with their targets in html_links[n-1]. */
+/* places in the page an address can point to ("#name"): where in the text; -1 if there is none */
+s32 html_anchor(const char *name);
 u32 html_to_text(const u8 *h, u32 n, char *out, u32 max);
 /* JavaScript event handlers, kept as text: a link "javascript:@N" runs the code at html_js + N;
  * a list's onchange is html_js + (field.onchange - 1); <body onload> is html_js + (html_onload - 1). */

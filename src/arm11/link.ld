@@ -8,15 +8,15 @@ MEMORY {
 /* Files whose code and constants live in FCRAM: programs, page layout, picture and certificate
  * code - not the per-frame hot paths. */
 SECTIONS {
-    .text   : { *(.text.start) *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *x509.o *pk.o *roots.o *image.o *webp.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *books.o *chat.o *music.o *text.o) .text*) } > AXI
-    .rodata : { *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *x509.o *pk.o *roots.o *image.o *webp.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *books.o *chat.o *music.o *text.o) .rodata*) } > AXI
+    .text   : { *(.text.start) *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *x509.o *pk.o *roots.o *image.o *webp.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *css.o *dom.o *books.o *chat.o *music.o *text.o) .text*) } > AXI
+    .rodata : { *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *x509.o *pk.o *roots.o *image.o *webp.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *css.o *dom.o *books.o *chat.o *music.o *text.o) .rodata*) } > AXI
     .data   : { *(.data*) . = ALIGN(4); } > AXI
     .fcode  : { *apps.o(.text* .rodata*) *html.o(.text* .rodata*) *page.o(.text* .rodata*) *video.o(.text* .rodata*)
                 *flv.o(.text* .rodata*) *js.o(.text* .rodata*) *x509.o(.text* .rodata*) *pk.o(.text* .rodata*)
                 *roots.o(.text* .rodata*) *image.o(.text* .rodata*) *webp.o(.text* .rodata*) *inflate.o(.text* .rodata*)
                 *fat.o(.text* .rodata*) *icons.o(.text* .rodata*) *hsys.o(.text* .rodata*) *wpa.o(.text* .rodata*)
                 *wififw.o(.text* .rodata*) *sound.o(.text* .rodata*)
-                *chess.o(.text* .rodata*) *reversi.o(.text* .rodata*) *calendar.o(.text* .rodata*) *clocktools.o(.text* .rodata*) *news.o(.text* .rodata*) *weather.o(.text* .rodata*) *help.o(.text* .rodata*) *abacus.o(.text* .rodata*) *mail.o(.text* .rodata*) *radio.o(.text* .rodata*) *camera_app.o(.text* .rodata*) *wiki.o(.text* .rodata*) *maps.o(.text* .rodata*) *update.o(.text* .rodata*) *themes.o(.text* .rodata*) *books.o(.text* .rodata*) *chat.o(.text* .rodata*) *music.o(.text* .rodata*) *text.o(.text* .rodata*) . = ALIGN(4); } > FCODE
+                *chess.o(.text* .rodata*) *reversi.o(.text* .rodata*) *calendar.o(.text* .rodata*) *clocktools.o(.text* .rodata*) *news.o(.text* .rodata*) *weather.o(.text* .rodata*) *help.o(.text* .rodata*) *abacus.o(.text* .rodata*) *mail.o(.text* .rodata*) *radio.o(.text* .rodata*) *camera_app.o(.text* .rodata*) *wiki.o(.text* .rodata*) *maps.o(.text* .rodata*) *update.o(.text* .rodata*) *themes.o(.text* .rodata*) *css.o(.text* .rodata*) *dom.o(.text* .rodata*) *books.o(.text* .rodata*) *chat.o(.text* .rodata*) *music.o(.text* .rodata*) *text.o(.text* .rodata*) . = ALIGN(4); } > FCODE
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.comment) }
     .bss (NOLOAD) : { . = ALIGN(16); __bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); __bss_end = .; } > FCRAM
     __stack_top = 0x1FFF8000;   /* 48 KiB stack above the image */

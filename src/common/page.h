@@ -20,6 +20,7 @@ void page_hscroll(int dx);                        /* sideways */
 int  page_scroll_x(void);
 void page_set_scroll_x(int x);
 int  page_find(const char *words, int next);       /* 1 found, 2 found (from the top again), 0 not there */
+int  page_goto(u32 off);                          /* scroll to a place in the text (html_anchor) */
 void page_find_clear(void);
 int  page_pos_at(int x, int y);                   /* point (as drawn) -> position in the text, -1 if none */
 void page_select(u32 a, u32 b);                   /* a == b: nothing selected */

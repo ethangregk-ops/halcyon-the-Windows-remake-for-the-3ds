@@ -33,6 +33,7 @@ void http_close(void);
 /* Proxies for plain http:// (e.g. Protoweb): "host:port" each; the secondary is used when the
  * primary can't be reached (and for a minute after it failed). https:// always goes direct. */
 void http_proxy_set(int on, const char *primary, const char *secondary);
+extern int http_as_browser;                    /* set while the Web program asks */
 extern int http_proxy_used;                    /* last request: 0 primary, 1 secondary, -1 direct */            /* drop the kept connection */
 int  http_cookie_count(void);
 void http_cookies_clear(void);

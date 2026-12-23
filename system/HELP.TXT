@@ -118,11 +118,15 @@ Anything you copied can be pasted into any keyboard box, like the Web address or
 # Web
 Web shows web pages. Tap the address to type one, or Search to look something up.
 
-The buttons: < goes back. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Proxy sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
+The buttons: < goes back. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Read shows only the article (see below). Setup turns page styles on or off, sets your home page, and sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
 
 Drag the page to scroll, or use the C-stick. Tap a link to follow it, a picture to see it big. Secure sites show a green padlock.
 
 Halcyon keeps the last six pages in memory, so Back is instant.
+
+Read shows just the article and its pictures, without menus, notices and adverts. Tap it again for the whole page. It stays on while you follow links. A page without an article is shown whole.
+
+News, blogs, wikis and documentation work best. Sites built by scripts (video sites, social media, web mail) don't work: their pages come out empty, or nearly.
 
 # Wi-Fi
 Open Network Neighborhood (or System) to join Wi-Fi. Tap Scan, choose your network and type its password.
@@ -312,7 +316,7 @@ WIFI.CFG       your Wi-Fi network
 MAIL.CFG       your email account (with its password)
 BOOKMARK.TXT   Web's bookmarks
 COOKIES.TXT    web cookies (private)
-PROXY.CFG      Web's proxy settings
+PROXY.CFG      Web's settings (Setup)
 CALENDAR.TXT   your calendar notes
 PINBALL.HI     Pinball's high scores
 WEATHER.CFG    Weather's place and units

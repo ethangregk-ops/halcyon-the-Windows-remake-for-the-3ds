@@ -3,7 +3,19 @@
 #include "gfx.h"
 #include "html.h"
 
-char html_links[HTML_MAX_LINKS][HTML_LINK_LEN];
+char *html_links[HTML_MAX_LINKS];
+static char link_pool[96 * 1024];
+/* room for one more link? Its text goes right after the last one's */
+static int link_room(void) {
+    if (html_nlinks >= HTML_MAX_LINKS) return 0;
+    char *p = html_nlinks ? html_links[html_nlinks - 1] + strlen_(html_links[html_nlinks - 1]) + 1 : link_pool;
+    if (p + HTML_LINK_LEN > link_pool + sizeof link_pool) return 0;
+    html_links[html_nlinks] = p; p[0] = 0; return 1;
+}
+#define MAX_ANCHORS 600
+static struct { u32 h; u32 at; } anchor[MAX_ANCHORS]; static int nanchor;
+static u32 name_hash(const char *s) { u32 h = 2166136261u; for (; *s; s++) h = (h ^ (u8)*s) * 16777619u; return h; }
+s32 html_anchor(const char *n) { u32 h = name_hash(n); for (int i = 0; i < nanchor; i++) if (anchor[i].h == h) return (s32)anchor[i].at; return -1; }
 int html_nlinks;
 char html_js[HTML_JS_MAX]; static int html_js_len; int html_onload;
 /* keep JavaScript code for later (a handler); returns its offset + 1, or 0 */
@@ -22,9 +34,10 @@ HtmlField html_fields[HTML_MAX_FIELDS]; int html_nfields;
 HtmlForm html_forms[HTML_MAX_FORMS]; int html_nforms;
 u8 html_link_field[HTML_MAX_LINKS];
 HtmlOpt html_opts[HTML_MAX_OPTS]; int html_nopts;
-int html_styled;
+int html_styled, html_modern;
 HtmlPicInfo html_pic[HTML_MAX_LINKS];
 static int hexd(char c) { c = (char)(c | 32); return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+int html_color_name(const char *v, int n, u32 *rgb);
 /* "#rrggbb", "#rgb", "rrggbb" or a colour name -> 0xRRGGBB */
 static int parse_color(const char *v, u32 *rgb) {
     while (*v == ' ') v++;
@@ -33,6 +46,9 @@ static int parse_color(const char *v, u32 *rgb) {
     int ok = hn == 6 || hn == 3; for (int i = 0; i < hn && ok; i++) ok = hexd(h[i]) >= 0;
     if (ok && hn == 6) { u32 r = 0; for (int i = 0; i < 6; i++) r = r << 4 | (u32)hexd(h[i]); *rgb = r; return 1; }
     if (ok && hn == 3) { *rgb = (u32)(hexd(h[0]) * 17) << 16 | (u32)(hexd(h[1]) * 17) << 8 | (u32)(hexd(h[2]) * 17); return 1; }
+    return html_color_name(v, n, rgb);
+}
+int html_color_name(const char *v, int n, u32 *rgb) {
     static const struct { const char *n; u32 c; } names[] = {
         {"black",0x000000},{"silver",0xC0C0C0},{"gray",0x808080},{"grey",0x808080},{"white",0xFFFFFF},{"maroon",0x800000},{"red",0xFF0000},
         {"purple",0x800080},{"fuchsia",0xFF00FF},{"magenta",0xFF00FF},{"green",0x008000},{"lime",0x00FF00},{"olive",0x808000},{"yellow",0xFFFF00},
@@ -41,7 +57,15 @@ static int parse_color(const char *v, u32 *rgb) {
         {"gold",0xFFD700},{"brown",0xA52A2A},{"pink",0xFFC0CB},{"beige",0xF5F5DC},{"ivory",0xFFFFF0},{"lightblue",0xADD8E6},{"lightyellow",0xFFFFE0},
         {"lightgreen",0x90EE90},{"skyblue",0x87CEEB},{"tan",0xD2B48C},{"wheat",0xF5DEB3},{"khaki",0xF0E68C},{"cornsilk",0xFFF8DC},{"gainsboro",0xDCDCDC},
         {"whitesmoke",0xF5F5F5},{"lavender",0xE6E6FA},{"steelblue",0x4682B4},{"royalblue",0x4169E1},{"midnightblue",0x191970},{"crimson",0xDC143C},
-        {"firebrick",0xB22222},{"darkorange",0xFF8C00},{"indigo",0x4B0082},{"violet",0xEE82EE},{"salmon",0xFA8072},{"coral",0xFF7F50},{"chocolate",0xD2691E} };
+        {"firebrick",0xB22222},{"darkorange",0xFF8C00},{"indigo",0x4B0082},{"violet",0xEE82EE},{"salmon",0xFA8072},{"coral",0xFF7F50},{"chocolate",0xD2691E},
+        {"aliceblue",0xF0F8FF},{"antiquewhite",0xFAEBD7},{"azure",0xF0FFFF},{"blanchedalmond",0xFFEBCD},{"cadetblue",0x5F9EA0},{"cornflowerblue",0x6495ED},{"darkcyan",0x008B8B},{"darkgoldenrod",0xB8860B},{"darkmagenta",0x8B008B},
+        {"darkolivegreen",0x556B2F},{"darkorchid",0x9932CC},{"darkseagreen",0x8FBC8F},{"darkslateblue",0x483D8B},{"darkslategray",0x2F4F4F},{"darkslategrey",0x2F4F4F},{"darkturquoise",0x00CED1},{"deeppink",0xFF1493},{"deepskyblue",0x00BFFF},
+        {"dimgray",0x696969},{"dimgrey",0x696969},{"dodgerblue",0x1E90FF},{"floralwhite",0xFFFAF0},{"forestgreen",0x228B22},{"ghostwhite",0xF8F8FF},{"goldenrod",0xDAA520},{"greenyellow",0xADFF2F},{"honeydew",0xF0FFF0},{"hotpink",0xFF69B4},
+        {"indianred",0xCD5C5C},{"lemonchiffon",0xFFFACD},{"lightcoral",0xF08080},{"lightcyan",0xE0FFFF},{"lightpink",0xFFB6C1},{"lightsalmon",0xFFA07A},{"lightseagreen",0x20B2AA},{"lightskyblue",0x87CEFA},{"lightslategray",0x778899},
+        {"lightsteelblue",0xB0C4DE},{"limegreen",0x32CD32},{"linen",0xFAF0E6},{"mediumblue",0x0000CD},{"mediumpurple",0x9370DB},{"mediumseagreen",0x3CB371},{"mintcream",0xF5FFFA},{"mistyrose",0xFFE4E1},{"oldlace",0xFDF5E6},{"olivedrab",0x6B8E23},
+        {"orangered",0xFF4500},{"orchid",0xDA70D6},{"palegreen",0x98FB98},{"paleturquoise",0xAFEEEE},{"papayawhip",0xFFEFD5},{"peachpuff",0xFFDAB9},{"peru",0xCD853F},{"plum",0xDDA0DD},{"powderblue",0xB0E0E6},{"rebeccapurple",0x663399},
+        {"rosybrown",0xBC8F8F},{"saddlebrown",0x8B4513},{"sandybrown",0xF4A460},{"seagreen",0x2E8B57},{"seashell",0xFFF5EE},{"sienna",0xA0522D},{"slateblue",0x6A5ACD},{"slategray",0x708090},{"slategrey",0x708090},{"snow",0xFFFAFA},
+        {"springgreen",0x00FF7F},{"thistle",0xD8BFD8},{"tomato",0xFF6347},{"turquoise",0x40E0D0},{"yellowgreen",0x9ACD32} };
     for (unsigned k = 0; k < sizeof names / sizeof *names; k++) {
         int l = strlen_(names[k].n); if (l != n) continue;
         int m = 1; for (int i = 0; i < l && m; i++) m = (char)(v[i] | 32) == names[k].n[i];
@@ -50,7 +74,7 @@ static int parse_color(const char *v, u32 *rgb) {
     return 0;
 }
 /* a few inline CSS properties: color, background(-color), text-align, display:none, font-weight:bold */
-typedef struct { int has_color, has_bg, hide, bold; u32 color, bg; char align; } Css;
+typedef struct { int has_color, has_bg, hide, bold; u32 color, bg; char align; int box, size, nobullet, upper, unbold; char at[64]; } Css;
 static void parse_css(const char *st, Css *c) {
     memset(c, 0, sizeof *c);
     while (*st) {
@@ -68,6 +92,24 @@ static void parse_css(const char *st, Css *c) {
         else if (!mem_cmp(prop, "visibility", 11) && !mem_cmp(val, "hidden", 6)) c->hide = 1;
         else if (!mem_cmp(prop, "font-weight", 12) && (val[0] == 'b' || val[0] >= '6')) c->bold = 1;
     }
+}
+/* dom.c's short form of an element's worked-out style (see put_style there) */
+static void parse_hs(const char *v, Css *c) {
+    memset(c, 0, sizeof *c); int o = 0;
+    #define AT_(ch_) do { if (o < 62) c->at[o++] = (char)(ch_); } while (0)
+    while (*v) {
+        char k = *v++;
+        if (k == 'C' || k == 'G' || k == 'E') {
+            u32 x = 0; const char *h = v; for (int i = 0; i < 6; i++) { int d = hexd(*v); if (!*v || d < 0) return; x = x << 4 | (u32)d; v++; }
+            if (k == 'C') { c->has_color = 1; c->color = x; continue; }
+            if (k == 'G') { c->has_bg = 1; c->bg = x; }
+            c->box = 1; AT_(k == 'G' ? 'c' : 'e'); AT_('='); for (int i = 0; i < 6; i++) AT_(h[i]); AT_(';');
+        } else if (k == 'A') { if (!*v) return; c->align = *v++; }
+        else if (k == 'b') { c->bold = *v == '1'; if (*v) v++; } else if (k == 's') { c->size = *v == '1' ? 1 : 2; if (*v) v++; }
+        else if (k == 'U') { c->upper = *v == '1' ? 1 : 2; if (*v) v++; } else if (k == 'N') { c->nobullet = 1; if (*v) v++; }
+        else if (k == 'K' || k == 'l' || k == 'r' || k == 't' || k == 'd') { AT_(k == 'K' ? 'k' : k); AT_('='); while (*v >= '0' && *v <= '9') { AT_(*v); v++; } AT_(';'); }
+    }
+    c->at[o] = 0;
 }
 char html_refresh[HTML_LINK_LEN]; int html_refresh_delay, html_nframes, html_main_frame, html_frameset;
 void html_field_show(char *text, int f) {
@@ -112,30 +154,42 @@ static int attr(const u8 *p, const u8 *end, const char *name, char *out, int max
 }
 
 static char fold(u32 cp) { return font_ch(cp); }
+static void plain_label(char *s) {                           /* an attribute shown as text: &hellip; and accented letters undone */
+    char *o = s; const char *p = s, *end = s + strlen_(s);
+    while (p < end) {
+        u32 v = 0; if (*p == '&') { const char *e = p + 1; while (e < end && e < p + 10 && *e != ';') e++; if (e < end && *e == ';' && e > p + 1) { if (p[1] == '#') { int hx = (p[2] | 32) == 'x'; for (const char *q = p + 2 + hx; q < e; q++) { int d = hexd(*q); if (d >= 0) v = v * (hx ? 16u : 10u) + (u32)d; } } else v = html_entity(p + 1, (int)(e - p - 1)); if (v) p = e + 1; } }
+        if (!v) v = utf8_get(&p, end);
+        char c = v == 0x2026 ? '.' : fold(v); if (c && (u8)c >= 32) *o++ = c;
+    }
+    *o = 0;
+}
 
 u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
-    u32 o = 0, i = 0; int space = 0, skip = 0, in_title = 0, tl = 0, link_open = -1;
-    html_nlinks = 0; html_title[0] = 0; html_nfields = 0; html_nforms = 0; html_nopts = 0; html_js_len = 0; html_onload = 0;
+    u32 o = 0, i = 0; int space = 0, skip = 0, in_title = 0, tl = 0, link_open = -1, link_col = 0;
+    html_nlinks = 0; nanchor = 0; html_title[0] = 0; html_nfields = 0; html_nforms = 0; html_nopts = 0; html_js_len = 0; html_onload = 0;
     html_refresh[0] = 0; html_refresh_delay = 0; html_nframes = 0; html_frameset = 0; html_main_frame = 0; int best_frame_score = -1; int in_object = 0;
+    int big_off = 0;
     int cur_form = -1, btn_open = -1, sel_field = -1, opt_open = -1, opt_noval = 0;
     /* styled mode: open elements that pushed something (to undo at their end), tables, lists */
-    enum { F_COL = 1, F_ALIGN = 2, F_IND = 4, F_PRE = 8, F_BIG = 16, F_BOLD = 32, F_HIDE = 64 };
-    struct { char tag[12]; u8 fl; int count; } es[64]; int nes = 0, es_floor = 0, hide = 0, pre = 0;
-    struct { int in_row, in_cell, floor; u32 tbg, rbg, cbg; } ts[8]; int td = 0;
+    enum { F_COL = 1, F_ALIGN = 2, F_IND = 4, F_PRE = 8, F_BIG = 16, F_BOLD = 32, F_HIDE = 64, F_BOX = 128, F_UP = 256, F_LOW = 512 };
+    int upper = 0;
+    struct { char tag[12]; u16 fl; int count; } es[128]; int nes = 0, es_floor = 0, hide = 0, pre = 0;
+    struct { int in_row, in_cell, floor; u32 tbg, rbg, cbg; } ts[8]; int td = 0, row_skip = 0;
     u32 page_bg = 0xFFFFFF;
     #define NONE_BG 0xFF000000u
     #define CUR_BG() ({ u32 b_ = page_bg; for (int q_ = 0; q_ < td; q_++) { if (ts[q_].tbg != NONE_BG) b_ = ts[q_].tbg; if (ts[q_].rbg != NONE_BG) b_ = ts[q_].rbg; if (ts[q_].cbg != NONE_BG) b_ = ts[q_].cbg; } b_; })
     #define NL() do { if (o && out[o - 1] != '\n') EMIT('\n'); } while (0)
     #define HEX6(v_) do { for (int s_ = 20; s_ >= 0; s_ -= 4) EMIT("0123456789ABCDEF"[((v_) >> s_) & 15]); } while (0)
-    #define UNDO(fl_) do { u8 f_ = (fl_); if (f_ & F_BOLD) EMIT('\x04'); if (f_ & F_BIG) EMIT('\x02'); if (f_ & F_COL) EMIT('\x0f'); \
-                           if (f_ & F_ALIGN) { NL(); EMIT('\x0c'); } if (f_ & F_IND) { NL(); EMIT('\x1d'); } if (f_ & F_PRE) { EMIT('\x18'); pre--; } if (f_ & F_HIDE) hide--; } while (0)
-    #define PUSH(name_, fl_) do { if (nes < 64) { int k_ = 0; for (; (name_)[k_] && k_ < 11; k_++) es[nes].tag[k_] = (name_)[k_]; es[nes].tag[k_] = 0; es[nes].fl = (u8)(fl_); es[nes].count = 0; nes++; } } while (0)
+    #define UNDO(fl_) do { u16 f_ = (fl_); if (f_ & F_UP) upper--; if (f_ & F_LOW) upper++; if (f_ & F_BOLD) EMIT('\x04'); if (f_ & F_BIG) EMIT('\x02'); if (f_ & F_COL) EMIT('\x0f'); \
+                           if (f_ & F_ALIGN) { NL(); EMIT('\x0c'); } if (f_ & F_IND) { NL(); EMIT('\x1d'); } if (f_ & F_PRE) { EMIT('\x18'); pre--; } if (f_ & F_HIDE) hide--; if (f_ & F_BOX) { NL(); EMIT('\x1b'); } } while (0)
+    #define PUSH(name_, fl_) do { if (nes < 128) { int k_ = 0; for (; (name_)[k_] && k_ < 11; k_++) es[nes].tag[k_] = (name_)[k_]; es[nes].tag[k_] = 0; es[nes].fl = (u16)(fl_); es[nes].count = 0; nes++; } } while (0)
     #define POPTO(name_) do { int k_ = nes - 1; while (k_ >= es_floor && mem_cmp(es[k_].tag, (name_), strlen_(name_) + 1)) k_--; \
                               if (k_ >= es_floor) while (nes > k_) { nes--; UNDO(es[nes].fl); } } while (0)
     #define POPALL(floor_) do { while (nes > (floor_)) { nes--; UNDO(es[nes].fl); } } while (0)
     #define CELL_END() do { if (td && ts[td - 1].in_cell) { POPALL(ts[td - 1].floor); NL(); EMIT('\x13'); ts[td - 1].in_cell = 0; ts[td - 1].cbg = NONE_BG; es_floor = ts[td - 1].floor; } } while (0)
     #define ROW_END() do { CELL_END(); if (td && ts[td - 1].in_row) { EMIT('\x14'); ts[td - 1].in_row = 0; ts[td - 1].rbg = NONE_BG; } } while (0)
     #define EMIT(c) do { if (o + 1 < max) out[o++] = (char)(c); } while (0)
+    if (html_styled && html_modern) { EMIT('\x1a'); EMIT('M'); EMIT('\x1a'); }
     while (i < n && o + 2 < max) {
         u8 c = h[i];
         if (c == '<') {
@@ -163,9 +217,28 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             if (IS("body") && !close) { static char ol[1200]; if (attr(body, body_end, "onload", ol, sizeof ol) && ol[0]) html_onload = js_keep(ol, 0, 0); }
             if (html_styled && !skip) {
                 char av[48]; u32 rgb; Css css; char stv[200];
-                if (attr(body, body_end, "style", stv, sizeof stv)) parse_css(stv, &css); else memset(&css, 0, sizeof css);
+                if (attr(body, body_end, "hs", stv, sizeof stv)) parse_hs(stv, &css); else if (attr(body, body_end, "style", stv, sizeof stv)) parse_css(stv, &css); else memset(&css, 0, sizeof css);
                 int block = IS("p") || IS("div") || IS("h1") || IS("h2") || IS("h3") || IS("h4") || IS("h5") || IS("h6") || IS("table") || IS("ul") || IS("ol") ||
                             IS("center") || IS("pre") || IS("hr") || IS("blockquote") || IS("form") || IS("dl");
+                /* rows from flex and grid layouts (written by dom.c) */
+                if (IS("hrow") && !close) {
+                    if (td < 8) {
+                        NL(); EMIT('\x10'); static const char *const ra[] = { "f", "n", "g", "j", "w", "v", 0 };
+                        for (int z = 0; ra[z]; z++) if (attr(body, body_end, ra[z], av, sizeof av)) { EMIT(ra[z][0]); EMIT('='); for (int y = 0; av[y] && y < 6; y++) EMIT(av[y]); EMIT(';'); }
+                        EMIT('\x1f'); EMIT('\x11'); EMIT('\x1f');
+                        ts[td].in_row = 1; ts[td].in_cell = 0; ts[td].floor = nes; ts[td].tbg = ts[td].rbg = ts[td].cbg = NONE_BG; td++; space = 0;
+                    } else row_skip++;
+                }
+                if (IS("hcell") && !close && td && !row_skip) {
+                    CELL_END(); EMIT('\x12'); if (attr(body, body_end, "n", av, sizeof av)) { EMIT('n'); EMIT('='); for (int y = 0; av[y] && y < 3; y++) EMIT(av[y]); EMIT(';'); } if (attr(body, body_end, "g", av, sizeof av)) { EMIT('h'); EMIT('='); EMIT('2'); EMIT(';'); } EMIT('\x1f');
+                    ts[td - 1].in_cell = 1; ts[td - 1].cbg = NONE_BG; ts[td - 1].floor = nes; es_floor = nes; space = 0;
+                }
+                if (IS("hcell") && close && td && !row_skip) CELL_END();
+                if (IS("hrow") && close) { if (row_skip) row_skip--; else if (td) { ROW_END(); POPALL(ts[td - 1].floor); EMIT('\x15'); td--; es_floor = td ? ts[td - 1].floor : 0; EMIT('\n'); space = 0; } }
+                if (IS("hsp") && o && out[o - 1] != '\n' && out[o - 1] != '\x1f') { EMIT('\x1e'); space = 0; }
+                if (!close && nanchor < MAX_ANCHORS) {          /* a place to jump to */
+                    char idv[80]; if ((attr(body, body_end, "id", idv, sizeof idv) || (IS("a") && attr(body, body_end, "name", idv, sizeof idv))) && idv[0]) { anchor[nanchor].h = name_hash(idv); anchor[nanchor++].at = o; }
+                }
                 if (block && !close) POPTO("p");                      /* a new block ends an open paragraph */
                 if (IS("body") && !close) {
                     #define SETK(k_, v_) do { EMIT('\x1a'); EMIT(k_); HEX6(v_); EMIT('\x1a'); } while (0)
@@ -175,7 +248,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     else if (css.has_color) SETK('T', css.color);
                     if (attr(body, body_end, "link", av, sizeof av) && parse_color(av, &rgb)) SETK('L', rgb);
                     char bgi[HTML_LINK_LEN];
-                    if (attr(body, body_end, "background", bgi, sizeof bgi) && bgi[0] && html_nlinks < HTML_MAX_LINKS) {
+                    if (attr(body, body_end, "background", bgi, sizeof bgi) && bgi[0] && link_room()) {
                         int k = 0; while (bgi[k] && k < HTML_LINK_LEN - 1) { html_links[html_nlinks][k] = bgi[k]; k++; } html_links[html_nlinks][k] = 0;
                         html_link_pic[html_nlinks] = 2; html_link_field[html_nlinks] = 0; html_pic[html_nlinks].w = html_pic[html_nlinks].h = 0; html_pic[html_nlinks].bg = page_bg;
                         char nb[8]; itoa_(++html_nlinks, nb); EMIT('\x1a'); EMIT('I'); for (k = 0; nb[k]; k++) EMIT(nb[k]); EMIT('\x1a');
@@ -191,6 +264,8 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     }
                     if (IS("big")) { EMIT('\x01'); fl |= F_BIG; }
                     if (css.bold) { EMIT('\x03'); fl |= F_BOLD; }
+                    if (css.size == 1) { EMIT('\x01'); fl |= F_BIG; }
+                    if (css.upper == 1) { upper++; fl |= F_UP; } else if (css.upper == 2) { upper--; fl |= F_LOW; }
                     if (css.hide) { hide++; fl |= F_HIDE; }
                     PUSH(tag, fl);
                 }
@@ -199,14 +274,21 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     int fl = 0; char a = IS("center") ? 'C' : 0;
                     if (attr(body, body_end, "align", av, sizeof av)) a = (av[0] | 32) == 'c' ? 'C' : (av[0] | 32) == 'r' ? 'R' : (av[0] | 32) == 'l' ? 'L' : a;
                     if (css.align) a = css.align;
+                    if (css.box) { NL(); EMIT('\x19'); for (int z = 0; css.at[z]; z++) EMIT(css.at[z]); EMIT('\x1f'); fl |= F_BOX; space = 0; }
                     if (a) { NL(); EMIT('\x0b'); EMIT(a); fl |= F_ALIGN; }
-                    if (css.has_color) { EMIT('\x0e'); HEX6(css.color); fl |= F_COL; }
+                    if (css.has_color) { if (space && o && out[o - 1] != '\n' && out[o - 1] != '\x1f') NL(); EMIT('\x0e'); HEX6(css.color); fl |= F_COL; }
+                    if (css.bold) { EMIT('\x03'); fl |= F_BOLD; }
+                    if (css.size == 1) { EMIT('\x01'); fl |= F_BIG; }
+                    if (css.upper == 1) { upper++; fl |= F_UP; } else if (css.upper == 2) { upper--; fl |= F_LOW; }
                     if (css.hide) { hide++; fl |= F_HIDE; }
                     PUSH(tag, fl);
                 }
                 if ((IS("p") || IS("div") || IS("center") || IS("h1") || IS("h2") || IS("h3") || IS("h4") || IS("h5") || IS("h6")) && close) POPTO(tag);
-                if ((IS("ul") || IS("ol") || IS("blockquote") || IS("dl") || IS("dir") || IS("menu")) && !close) { NL(); EMIT('\x1c'); PUSH(tag, F_IND); }
+                if ((IS("ul") || IS("ol") || IS("blockquote") || IS("dl") || IS("dir") || IS("menu")) && !close) { NL(); if (css.nobullet) PUSH(tag, 0); else { EMIT('\x1c'); PUSH(tag, F_IND); } }
                 if ((IS("ul") || IS("ol") || IS("blockquote") || IS("dl") || IS("dir") || IS("menu")) && close) POPTO(tag);
+                if (html_modern && IS("li")) {               /* (dom.c closes every one) */
+                    if (close) POPTO("li"); else { int fl = 0; if (css.has_color) { NL(); EMIT('\x0e'); HEX6(css.color); fl |= F_COL; } if (css.bold) { EMIT('\x03'); fl |= F_BOLD; } if (css.upper == 1) { upper++; fl |= F_UP; } PUSH("li", fl); }
+                }
                 if (IS("pre") && !close) { NL(); EMIT('\x17'); pre++; PUSH("pre", F_PRE); }
                 if (IS("pre") && close) { POPTO("pre"); NL(); }
                 if (IS("hr") && !close) { NL(); EMIT('\x16'); EMIT('\n'); space = 0; }
@@ -266,7 +348,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 }
             }
             if (IS("frameset") && !close) html_frameset = 1;
-            if ((IS("frame") || IS("iframe")) && !close && html_nlinks < HTML_MAX_LINKS) {   /* frames: a link to each */
+            if ((IS("frame") || IS("iframe")) && !close && link_room()) {   /* frames: a link to each */
                 char src[HTML_LINK_LEN], nm[40] = "";
                 if (attr(body, body_end, "src", src, sizeof src) && src[0] && mem_cmp(src, "javascript:", 11) && mem_cmp(src, "about:", 6)) {
                     attr(body, body_end, "name", nm, sizeof nm);
@@ -289,7 +371,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             }
             /* Flash players (<object>, or <embed> outside one): a link the Web window turns into the video */
             if (IS("object") && close && in_object) in_object--;
-            if ((IS("object") || (IS("embed") && !in_object)) && !close && !skip && html_nlinks < HTML_MAX_LINKS) {
+            if ((IS("object") || (IS("embed") && !in_object)) && !close && !skip && link_room()) {
                 char v1[HTML_LINK_LEN] = "", v2[80] = "", v3[80] = "";
                 attr(body, body_end, IS("embed") ? "src" : "data", v1, sizeof v1); attr(body, body_end, "type", v2, sizeof v2); attr(body, body_end, "classid", v3, sizeof v3);
                 int flash = 0;
@@ -310,11 +392,12 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             }
             if (IS("title")) { in_title = !close; if (close) { html_title[tl] = 0; while (tl && html_title[tl - 1] == ' ') html_title[--tl] = 0; } }
             if (IS("a") && !close && !skip) {
+                if (link_open >= 0 && html_modern) { if (link_col) { EMIT('\x0f'); link_col = 0; } char nb_[8]; itoa_(link_open + 1, nb_); EMIT('\x06'); for (int z = 0; nb_[z]; z++) EMIT(nb_[z]); EMIT('\x06'); link_open = -1; }
                 static char href[1200], onc[1200];
                 int hh = attr(body, body_end, "href", href, sizeof href); if (!hh) href[0] = 0;
                 if (!attr(body, body_end, "onclick", onc, sizeof onc)) onc[0] = 0;
                 int is_js = !mem_cmp(href, "javascript:", 11);
-                if ((onc[0] || (is_js && href[11])) && html_nlinks < HTML_MAX_LINKS) {      /* a script link: keep its code */
+                if ((onc[0] || (is_js && href[11])) && link_room()) {      /* a script link: keep its code */
                     static char code[2700]; code[0] = 0;   /* onclick (it may cancel with "return false"), then the href */
                     if (onc[0]) { cat_(code, "if((function(){"); cat_(code, onc); cat_(code, "\n}).call(window)!==false){"); }
                     if (is_js) { cat_(code, "\n"); cat_(code, href + 11); }
@@ -327,14 +410,14 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     int h = js_keep(code, 0, 0);
                     js_link(href, HTML_LINK_LEN, h);
                 }
-                if (href[0] && href[0] != '#' && (mem_cmp(href, "javascript:", 11) || href[11] == '@') && mem_cmp(href, "mailto:", 7) && html_nlinks < HTML_MAX_LINKS) {
+                if (href[0] && (href[0] != '#' || (html_styled && href[1])) && (mem_cmp(href, "javascript:", 11) || href[11] == '@') && mem_cmp(href, "mailto:", 7) && link_room()) {
                     int k = 0; while (href[k] && k < HTML_LINK_LEN - 1) { html_links[html_nlinks][k] = href[k]; k++; }
                     html_links[html_nlinks][k] = 0; html_link_pic[html_nlinks] = 0; html_link_field[html_nlinks] = 0;
                     link_open = html_nlinks++;
-                    if (html_styled) { if (space && o && out[o - 1] != '\n') EMIT(' '); space = 0; EMIT('\x05'); }
+                    if (html_styled) { if (space && o && out[o - 1] != '\n') EMIT(' '); space = 0; EMIT('\x05'); char hv[80]; Css lc_; if (attr(body, body_end, "hs", hv, sizeof hv)) { parse_hs(hv, &lc_); if (lc_.has_color) { EMIT('\x0e'); HEX6(lc_.color); link_col = 1; } } }
                 }
             }
-            if (IS("img") && !close && !skip && html_nlinks < HTML_MAX_LINKS) {      /* pictures: "[Picture: alt][n]" */
+            if (IS("img") && !close && !skip && link_room()) {      /* pictures: "[Picture: alt][n]" */
                 char src[HTML_LINK_LEN], alt[40], wv[8], hv[8];
                 int has = attr(body, body_end, "src", src, sizeof src) && src[0] && mem_cmp(src, "data:", 5);
                 if (!has) has = attr(body, body_end, "data-src", src, sizeof src) && src[0];
@@ -384,7 +467,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 cur_form = html_nforms++;
             }
             if (IS("form") && close) cur_form = -1;
-            if ((IS("input") || IS("button")) && !close && !skip && html_nlinks < HTML_MAX_LINKS) {   /* script buttons: [ label ] links */
+            if ((IS("input") || IS("button")) && !close && !skip && link_room()) {   /* script buttons: [ label ] links */
                 char ty[12] = "", val[80] = ""; static char onc[1200];
                 attr(body, body_end, "type", ty, sizeof ty); for (int q = 0; ty[q]; q++) ty[q] = (char)lower((u8)ty[q]);
                 int btn = IS("button") ? (!ty[0] || !mem_cmp(ty, "button", 7)) : !mem_cmp(ty, "button", 7);
@@ -401,13 +484,14 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                     }
                 }
             }
-            if ((IS("input") || IS("textarea") || IS("select") || IS("button")) && !close && !skip && cur_form >= 0 && html_nfields < HTML_MAX_FIELDS && html_nlinks < HTML_MAX_LINKS) {
+            if ((IS("input") || IS("textarea") || IS("select") || IS("button")) && !close && !skip && cur_form >= 0 && html_nfields < HTML_MAX_FIELDS && link_room()) {
                 HtmlField *d = &html_fields[html_nfields]; memset(d, 0, sizeof *d); d->form = (u8)cur_form;
                 char ty[12] = "", ph[40] = "";
                 attr(body, body_end, "type", ty, sizeof ty); for (int q = 0; ty[q]; q++) ty[q] = (char)lower((u8)ty[q]);
                 attr(body, body_end, "name", d->name, sizeof d->name);
                 attr(body, body_end, "value", d->value, sizeof d->value);
                 if (!attr(body, body_end, "placeholder", ph, sizeof ph) || !ph[0]) if (!attr(body, body_end, "aria-label", ph, sizeof ph) || !ph[0]) { int q = 0; for (; d->name[q] && q < 39; q++) ph[q] = d->name[q]; ph[q] = 0; }
+                plain_label(ph); if (d->type == 0 && html_modern) plain_label(d->value);
                 { int q = 0; for (; ph[q] && q < 39; q++) d->label[q] = ph[q]; d->label[q] = 0; }
                 int has_checked = 0; { const u8 *q = body; for (; q + 7 <= body_end; q++) if (!mem_cmp(q, "checked", 7) || !mem_cmp(q, "selected", 8)) has_checked = 1; }
                 if (IS("textarea")) d->type = FLD_TEXTAREA;
@@ -460,12 +544,13 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 if (sel && !d->checked) { d->cur = d->nopt; d->checked = 1; }
                 opt_open = html_nopts++; d->nopt++;
             }
-            if (IS("a") && close && link_open >= 0) {          /* mark the link right after its text */
+            if (IS("a") && close && link_open >= 0) {
+                if (link_col) { EMIT('\x0f'); link_col = 0; }          /* mark the link right after its text */
                 ENDLINK(link_open + 1);
                 link_open = -1; space = 1;                   /* keep adjacent links apart */
             }
             int big = IS("h1") || IS("h2"), bold = IS("h3") || IS("h4") || IS("h5") || IS("h6") || IS("b") || IS("strong") || (IS("th") && !html_styled);   /* styled: the layout makes <th> bold */
-            if (html_styled && close && !skip && (big || bold)) EMIT(big ? '\x02' : '\x04');
+            if (html_styled && close && !skip && (big || bold)) { EMIT(big && !big_off ? '\x02' : '\x04'); if (big) big_off = 0; }
             if (IS("p") || IS("br") || IS("div") || IS("h5") || IS("h6") || IS("li") || IS("tr") || IS("h1") || IS("h2") || IS("h3") || IS("h4") || IS("title") || IS("ul") || IS("hr") || IS("form") || IS("table")) {
                 if (o && out[o - 1] != '\n') EMIT('\n');
                 if ((IS("p") || IS("h1") || IS("h2") || IS("h3") || IS("title")) && close && o > 1 && out[o - 2] != '\n') EMIT('\n');
@@ -476,7 +561,8 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
                 }
                 space = 0;
             }
-            if (html_styled && !close && !skip && (big || bold)) { if (bold && !big && space && o && out[o - 1] != '\n') { EMIT(' '); space = 0; } EMIT(big ? '\x01' : '\x03'); }
+            if (html_styled && big && !close) { char hv[80]; Css hc; if (attr(body, body_end, "hs", hv, sizeof hv)) { parse_hs(hv, &hc); if (hc.size == 2) { big_off = 1; } } }
+            if (html_styled && !close && !skip && (big || bold)) { if (bold && !big && space && o && out[o - 1] != '\n') { EMIT(' '); space = 0; } EMIT(big && !big_off ? '\x01' : '\x03'); }
             continue;
         }
         i++;
@@ -498,8 +584,9 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
             goto have_char;
         }
         if (c == '&') {
-            u32 e = i; while (e < n && e < i + 9 && h[e] != ';' && h[e] > ' ') e++;
+            u32 e = i; while (e < n && e < i + 24 && h[e] != ';' && h[e] > ' ') e++;
             u32 v = e < n && h[e] == ';' ? html_entity((const char *)h + i, (int)(e - i)) : 0;
+            if (!v && html_modern && e < n && h[e] == ';' && e > i + 2) { i = e + 1; space = 1; continue; }   /* a symbol without a name here */
             if (v) { i = e + 1; if (v == 0x2026 && !space && !in_title && sel_field < 0 && !(html_styled && (hide || (td && !ts[td - 1].in_cell)))) { EMIT('.'); EMIT('.'); } c = (u8)fold(v); if (!c) continue; }
         }
     have_char:
@@ -517,6 +604,7 @@ u32 html_to_text(const u8 *h, u32 n, char *out, u32 max) {
         if (c == '\r' || c == '\n' || c == '\t' || c == ' ') { space = 1; continue; }
         if (space && o && out[o - 1] != '\n' && !((c == '.' || c == ',' || c == ';' || c == ':' || c == '!' || c == '?' || c == ')') && (out[o - 1] == '\x06' || out[o - 1] == ']'))) EMIT(' ');
         space = 0;
+        if (upper > 0 && c >= 'a' && c <= 'z') c -= 32;
         EMIT(c >= 32 ? c : '?');
     }
     if (html_styled) { while (td) { ROW_END(); POPALL(ts[td - 1].floor); EMIT('\x15'); td--; es_floor = td ? ts[td - 1].floor : 0; } POPALL(0); }
@@ -551,11 +639,24 @@ void url_encode(const char *s, char *out, int max) {
     out[n] = 0;
 }
 /* Resolve href against base (an http:// URL). https:// targets go through FrogFind's reader. */
+static int resolve(const char *base, const char *href, char *out, int max);
 int url_resolve(const char *base, const char *href, char *out, int max) {
+    int r = resolve(base, href, out, max); if (!r) return 0;
+    char *p = out; while (*p && *p != ':') p++; if (*p) p += 3; while (*p && *p != '/') p++; if (!*p) return r;   /* tidy the path: no "/./" or "/../" */
+    char *root = p, *o = p; int q = 0;
+    while (*p) {
+        if (*p == '?' || *p == '#') q = 1;
+        if (!q && p[0] == '/' && p[1] == '.' && (p[2] == '/' || !p[2])) { p += 2; if (!*p) *o++ = '/'; continue; }
+        if (!q && p[0] == '/' && p[1] == '.' && p[2] == '.' && (p[3] == '/' || !p[3])) { p += 3; while (o > root && *--o != '/') { } if (!*p) *o++ = '/'; continue; }
+        *o++ = *p++;
+    }
+    *o = 0; return r;
+}
+static int resolve(const char *base, const char *href, char *out, int max) {
     out[0] = 0;
     if (!mem_cmp(href, "http://", 7)) { app(out, max, href); return 1; }
     if (!mem_cmp(href, "https://", 8)) { app(out, max, href); return 3; }
-    char host[96], path[256]; u16 port;
+    static char path[600]; char host[96]; u16 port;
     int sec = url_split(base, host, sizeof host, &port, path, sizeof path);
     if (!sec) return 0;
     if (href[0] == '/' && href[1] == '/') { out[0] = 0; app(out, max, sec == 2 ? "https:" : "http:"); app(out, max, href); return sec == 2 ? 3 : 1; }
@@ -564,8 +665,8 @@ int url_resolve(const char *base, const char *href, char *out, int max) {
     if (href[0] == '/') { app(out, max, href); return sec == 2 ? 3 : 1; }
     /* relative: keep the base path up to its last '/' (a query-only href keeps the whole path) */
     int cut = 0;
-    if (href[0] == '?') { for (int i = 0; path[i] && path[i] != '?'; i++) cut = i + 1; }
-    else for (int i = 0; path[i] && path[i] != '?'; i++) if (path[i] == '/') cut = i + 1;
+    if (href[0] == '?') { for (int i = 0; path[i] && path[i] != '?' && path[i] != '#'; i++) cut = i + 1; }
+    else for (int i = 0; path[i] && path[i] != '?' && path[i] != '#'; i++) if (path[i] == '/') cut = i + 1;
     path[cut] = 0;
     app(out, max, path); app(out, max, href);
     return sec == 2 ? 3 : 1;

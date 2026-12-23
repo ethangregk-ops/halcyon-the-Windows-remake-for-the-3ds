@@ -681,6 +681,7 @@ void http_proxy_set(int on, const char *primary, const char *secondary) {
     if (!proxy_parse(primary ? primary : "", px.host[0], &px.port[0])) px.host[0][0] = 0;
     if (!proxy_parse(secondary ? secondary : "", px.host[1], &px.port[1])) px.host[1][0] = 0;
 }
+int http_as_browser;                                                /* the Web program is asking (many sites serve only names that begin like this) */
 int http_proxy_used = -1;                                          /* 0 primary, 1 secondary, -1 none (last request) */
 static int proxy_pick(void) {                                       /* the primary, unless it failed in the last minute */
     if (!px.on) return -1;
@@ -760,7 +761,7 @@ static void build_request(char *req, const char *method, const char *host, u16 p
     req[0] = 0;
     cat_(req, method); cat_(req, " "); cat_(req, pi >= 0 ? abs_url : path[0] ? path : "/"); cat_(req, old_style ? " HTTP/1.0\r\nHost: " : " HTTP/1.1\r\nHost: "); cat_(req, host);
     if ((secure && port != 443) || (!secure && port != 80)) { char t[8]; itoa_(port, t); cat_(req, ":"); cat_(req, t); }
-    cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
+    cat_(req, pi >= 0 ? "\r\nUser-Agent: Mozilla/4.0 (compatible; Halcyon " HALCYON_VER "; Nintendo 3DS)" : http_as_browser ? "\r\nUser-Agent: Mozilla/5.0 (Nintendo 3DS; Mobile) Halcyon/" HALCYON_VER : "\r\nUser-Agent: Halcyon/" HALCYON_VER " (Nintendo 3DS homebrew; bare metal)");
     cat_(req, "\r\nAccept: text/html, text/plain, image/png, image/jpeg, image/gif, image/webp, */*;q=0.5\r\n");
     if (extra) cat_(req, extra);
     if (!extra || extra == http_auth) cat_(req, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");

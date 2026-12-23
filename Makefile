@@ -40,6 +40,9 @@ HSYS_ADDR := 0x21000000
 $(B)/o11/js.o: src/common/js.c src/common/js.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
+$(B)/o11/css.o: src/common/css.c src/common/dom.h | $(B)
+	@mkdir -p $(B)/o11
+	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/o11/aac.o: src/common/aac.c src/common/aac.h src/common/aac_tables.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
