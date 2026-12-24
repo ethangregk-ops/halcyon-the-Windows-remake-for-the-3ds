@@ -1,9 +1,0 @@
-every letter there and back                    PASS
-UTF-8                                          PASS
-a second time changes nothing                  PASS
-cut-off UTF-8 stays inside                     PASS
-Windows-1252, same length                      PASS
-combining marks vanish                         PASS
-%C3%A9                                         PASS
-entities                                       PASS
-text: 0 failed

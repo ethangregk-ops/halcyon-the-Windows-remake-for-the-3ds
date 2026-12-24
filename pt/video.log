@@ -1,8 +1,0 @@
-PASS video plain  100 pictures, worst PSNR 57.3 dB
-PASS sound plain  89856 samples, mean square difference 0.003
-PASS video mv4     75 pictures, worst PSNR 57.6 dB
-PASS sound mv4    267264 samples, mean square difference 0.001
-PASS video qcif    45 pictures, worst PSNR 68.9 dB
-PASS video odd     50 pictures, worst PSNR 60.5 dB
-PASS video big     50 pictures, worst PSNR 61.2 dB
-0 failure(s)

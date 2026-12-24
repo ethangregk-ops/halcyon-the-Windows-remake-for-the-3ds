@@ -1,8 +1,0 @@
-AAC stereo 128k 44.1 kHz             PASS  131 frames, 0 bad, 2 ch, 44100 Hz; 107.1 dB
-AAC mono 32k with TNS                PASS  131 frames, 0 bad, 1 ch, 44100 Hz; 108.3 dB
-AAC intensity + M/S stereo 48k       PASS  131 frames, 0 bad, 2 ch, 44100 Hz; 107.8 dB
-AAC 22.05 kHz                        PASS  66 frames, 0 bad, 2 ch, 22050 Hz; 107.9 dB
-AAC 48 kHz                           PASS  142 frames, 0 bad, 2 ch, 48000 Hz; 107.7 dB
-AAC 32 kHz                           PASS  95 frames, 0 bad, 2 ch, 32000 Hz; 107.6 dB
-AAC 16 kHz mono                      PASS  48 frames, 0 bad, 1 ch, 16000 Hz; 108.3 dB
-AAC noise substitution (energy)      PASS  131 frames, 0 bad, 2 ch, 44100 Hz; rms 7168 vs 7168
