@@ -19,11 +19,16 @@ for pt, lh, base in SIZES:
         tables += bytes([lh, base])
         for c in CPS:
             f = next((f for f in fs if has(f, c)), fs[-1]) if c not in (32, 160) else fs[0]
-            adv = max(1, round(f.getlength(chr(c)))) if c not in (32, 160) else max(3, -(-pt * 28 // 100)); im = Image.new("L", (pt * 3, pt * 3), 0); ImageDraw.Draw(im).text((pt, pt * 2), chr(c), font=f, fill=255, anchor="ls")
+            adv = max(1, round(f.getlength(chr(c)))) if c not in (32, 160) else max(4, -(-pt * 28 // 100)); im = Image.new("L", (pt * 3, pt * 3), 0); ImageDraw.Draw(im).text((pt, pt * 2), chr(c), font=f, fill=255, anchor="ls")
             bb = im.point(lambda v: 255 if v > 14 else 0).getbbox(); x = y = gw = gh = 0; at = head + len(bits)
             if bb:
                 x, y, gw, gh = bb[0] - pt, pt * 2 - bb[1], bb[2] - bb[0], bb[3] - bb[1]; px = [min(15, round(im.getpixel((bb[0] + i, bb[1] + j)) * 15 / 235)) for j in range(gh) for i in range(gw)]
                 if len(px) & 1: px.append(0)
                 bits += bytes(px[k] << 4 | px[k + 1] for k in range(0, len(px), 2)); adv = max(adv, x + gw - 1)        # letters hardly touch
+                cols = [max(px[j * gw + i] for j in range(gh)) for i in range(gw)]; end = x + gw - next((i for i in range(gw) if cols[gw - 1 - i] > 5), 0)      # where its clear ink ends
+                if chr(c).isalpha() and pt <= 14: adv = min(adv, end + 1)      # rounding must not leave a gap after it
+                if c == 110: n_gap = adv - end
+                if c == 109: m_fix = (len(tables), end)      # an m stands as close as an n
             tables += struct.pack("<IbbBB", at | min(adv, 255) << 24, x, y, gw, gh)
+        o, end = m_fix; v, = struct.unpack("<I", tables[o:o + 4]); tables = tables[:o] + struct.pack("<I", (v & 0xFFFFFF) | (end + n_gap) << 24) + tables[o + 4:]
 open(OUT, "wb").write(b"HFN1" + tables + bits); print(len(tables) + len(bits) + 4, "bytes")
