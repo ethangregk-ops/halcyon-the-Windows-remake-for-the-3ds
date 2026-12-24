@@ -13,7 +13,7 @@ $C -o build/sim/pktest sim/pktest.c src/common/pk.c $G || exit 1
 $C -o build/sim/x509test sim/x509test.c $PK $G || exit 1
 $C -Wno-format-overflow -o build/sim/htmltest sim/htmltest.c src/common/html.c $G || exit 1
 $C -o build/sim/inflatetest sim/inflatetest.c src/common/inflate.c $G || exit 1
-$C -o build/sim/imagetest sim/imagetest.c src/common/image.c src/common/webp.c src/common/inflate.c $G || exit 1
+$C -o build/sim/imagetest sim/imagetest.c src/common/image.c src/common/svg.c src/common/html.c src/common/webp.c src/common/inflate.c $G || exit 1
 $C -o build/sim/fattest sim/fattest.c src/common/fat.c $G || exit 1
 $C -o build/sim/aactest sim/aactest.c src/common/aac.c $G || exit 1
 $C -o build/sim/chesstest sim/chesstest.c $G || exit 1

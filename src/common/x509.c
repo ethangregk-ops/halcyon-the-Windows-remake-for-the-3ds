@@ -2,6 +2,7 @@
  * and chain building up to a root in the built-in store (roots.c, from Mozilla's CA list). */
 #include "x509.h"
 #include "pk.h"
+#include "crypto.h"
 
 static const char *xerr = ""; static const char *xroot = "";
 static char xmsg[64];
@@ -198,7 +199,7 @@ static int date_ok(const Cert *c, const u32 *now) {
 }
 
 static Cert chain[8];
-int x509_check_chain(const u8 *msg, u32 n, const char *host, const u32 *now, Cert *leaf) {
+static int check_chain(const u8 *msg, u32 n, const char *host, const u32 *now, Cert *leaf) {
     xerr = ""; xroot = ""; memset(leaf, 0, sizeof *leaf);
     if (n < 3) { xerr = "no certificate"; return 0; }
     u32 total = ((u32)msg[0] << 16) | (msg[1] << 8) | msg[2], off = 3; int cnt = 0;
@@ -248,4 +249,17 @@ int x509_check_chain(const u8 *msg, u32 n, const char *host, const u32 *now, Cer
         used |= 1u << next; cur = next;
     }
     xerr = "certificate chain too long"; return 0;
+}
+/* The same chain (every byte of it), for the same site, on the same day, was found good before: the signatures needn't be worked
+ * out again (a page's pictures often come over many connections to one site). Kept as sums (SHA-256), until the console is turned off. */
+int x509_check_chain(const u8 *msg, u32 n, const char *host, const u32 *now, Cert *leaf) {
+    static struct { u8 h[32]; const char *root; } good[16]; static int ngood; u8 h[32];
+    if (now && n >= 3) {
+        Sha256 c; sha256_init(&c); sha256_update(&c, (const u8 *)&n, 4); sha256_update(&c, msg, n); sha256_update(&c, (const u8 *)host, (u32)strlen_(host) + 1); sha256_update(&c, (const u8 *)now, 4); sha256_final(&c, h);
+        u32 l = ((u32)msg[3] << 16) | (msg[4] << 8) | msg[5];
+        if (n >= 6 && l <= n - 6) for (int i = 0; i < 16; i++) if (good[i].root && !mem_cmp(good[i].h, h, 32) && x509_parse(msg + 6, l, leaf)) { xerr = ""; xroot = good[i].root; return 1; }
+    }
+    int ok = check_chain(msg, n, host, now, leaf);
+    if (ok && now) { memcpy(good[ngood].h, h, 32); good[ngood].root = xroot; ngood = (ngood + 1) & 15; }
+    return ok;
 }

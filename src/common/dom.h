@@ -19,7 +19,7 @@ enum { T_other,
 #undef X
     T_count };
 enum { DN_TEXT = 1, DN_ELEM };
-enum { DF_HIDE = 1, DF_ROW = 2, DF_INL = 4, DF_BLOCKS = 8, DF_LINK = 16, DF_DROP = 32 };
+enum { DF_HIDE = 1, DF_ROW = 2, DF_INL = 4, DF_BLOCKS = 8, DF_LINK = 16, DF_DROP = 32, DF_BACK = 64 };      /* BACK: an empty box with a picture behind it: written as the picture */
 typedef struct {
     u8 type, tag, flags, ncls;
     u32 name, id;                       /* hashes of the element's name and id (0: none) */
@@ -34,8 +34,11 @@ typedef struct {
     u8 disp, hidden, align, bold, big, upper, pre, nobullet;
     u8 bmask, fl, abs, wrap, just, cols, dircol, center;
     s16 font, w, maxw, gap;             /* CSS pixels; -1: not said */
-    s16 pl, pr, pt, pb;
+    s16 pl, pr, pt, pb, mt, mb, h, minh;
     u8 has_color, clip, ovh, zero, span, grow, ownbg, spec_col;
+    u8 lvl, rad, autom, nodeco, shadow, across, pill, inlf; /* lvl: text size 0-2; rad: round corners; autom: 1 left, 2 right margin takes what's left; pill: a coloured shape in a line of text */
+    u8 bcover, brep, bcon, bdark, bclip;       /* the picture behind: covers, 1 doesn't repeat, contained, how strong the colour over it is */
+    u32 bg2, bimg, fill;                /* a gradient's second colour (0xFF...: none); the picture behind (its address in css_text, +1); an <svg>'s fill */
     u32 vars;                           /* top of the custom-property stack inside this element */
 } Style;
 extern const u8 *dom_src; extern u32 dom_len;
@@ -50,9 +53,16 @@ int  dom_attr_at(const Node *e, const char *name, u32 *a, u32 *b);    /* where t
 u32  dom_emit(char *out, u32 max);
 u32  reader_emit(char *out, u32 max, const char *host);  /* the article alone; 0: none found */
 int  dom_inline_tag(int tag);
+/* drawings and pictures written into the page itself (<svg>, data: addresses): "halcyon:pic-N" */
+typedef struct { u32 off, len, sum, color; } DomArt;
+extern DomArt dom_art[]; extern int dom_narts; extern u8 *dom_art_mem; extern u32 dom_art_max, dom_art_used;
+void dom_art_begin(u8 *mem, u32 size);  /* before dom_emit; mem 0: none are kept */
+u32 dom_art_open(int n, u8 *out, u32 max);   /* picture n as a file; 0: gone */
 /* css.c */
 void css_begin(u8 *mem, u32 size, int width);     /* size: 64 KB or more; width: the page area in CSS pixels, for @media */
 void css_add(const char *text, u32 n);
+extern const char *css_base;                      /* what the addresses in the sheet are relative to (0: the page) */
+const char *css_text(u32 at);
 int  css_import(int i, char *url, int max);       /* the i-th @import seen (0: no more) */
 int  css_rules(void);
 void css_compute(void);                           /* every element's Style */

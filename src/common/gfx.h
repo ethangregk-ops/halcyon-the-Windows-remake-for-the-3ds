@@ -57,6 +57,12 @@ void gfx_bevel(int x, int y, int w, int h, int sunken);
 void gfx_button(int x, int y, int w, int h, int pressed, const char *label);
 int  gfx_text(int x, int y, const char *s, u16 c);           /* returns end x */
 int  gfx_text2x(int x, int y, const char *s, u16 c);
+int  gfx_textz(int x, int y, const char *s, u16 c, int z);    /* z: 0 small, 1 normal, 2 1.5x, 3 2x, 4 2.5x */
+extern const u8 gfx_tw[5], gfx_th[5];
+const u8 *gfx_glyph(u8 k, int *rows, int *up);
+void gfx_round(int x, int y, int w, int h, int rad, u16 a, u16 b, int across);
+void gfx_round_line(int x, int y, int w, int h, int rad, u16 c);
+void gfx_corners(int x, int y, int w, int h, int rad, u16 c);
 int  gfx_textw(const char *s);
 void gfx_textc(int x, int y, int w, const char *s, u16 c);   /* centred */
 void gfx_icon(int x, int y, const char *const *art);         /* 16x16 art */

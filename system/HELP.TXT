@@ -118,9 +118,15 @@ Anything you copied can be pasted into any keyboard box, like the Web address or
 # Web
 Web shows web pages. Tap the address to type one, or Search to look something up.
 
-The buttons: < goes back. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Read shows only the article (see below). Setup turns page styles on or off, chooses when scripts run, sets your home page, and sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
+The buttons: < goes back. The number next to it is how many tabs are open. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Read shows only the article (see below). Setup chooses the text size (small, normal or large), turns page styles on or off, chooses when scripts run, sets your home page, and sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
 
 Drag the page to scroll, or use the C-stick. Tap a link to follow it, a picture to see it big. Secure sites show a green padlock.
+
+Tabs: up to four pages can be open. Tap the number next to < to see them, go to one, close one or open a new one. Hold a link on a page to open it in a new tab.
+
+History: Marks > History lists the last 80 pages. Clear the history forgets them. The first time you open Web after starting Halcyon, it offers the last page you had open; Setup can always open that page, or always Home, or keep no history.
+
+A page's words come first, then its colours and shapes, then its pictures. Pictures and styles are kept on the SD card for a week, so a site you visit again opens faster. Setup > Loading turns that off or deletes them.
 
 Halcyon keeps the last six pages in memory, so Back is instant.
 
@@ -340,6 +346,8 @@ WIFIMORE.CFG   your other Wi-Fi networks
 MAIL.CFG       your email account (with its password)
 BOOKMARK.TXT   Web's bookmarks
 COOKIES.TXT    web cookies (private)
+HISTORY.TXT    pages opened in Web (private)
+CACHE          pictures and styles Web keeps for a week
 PROXY.CFG      Web's settings (Setup)
 CALENDAR.TXT   your calendar notes
 PINBALL.HI     Pinball's high scores

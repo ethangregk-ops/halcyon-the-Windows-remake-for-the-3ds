@@ -3,11 +3,12 @@
 #include "gfx.h"
 /* Page view: styled text (see html_styled in html.h) laid out to a width and drawn in a
  * rectangle - the Web window's page area, which grows when the window is maximised. */
-typedef struct { int w, h; const u16 *px; int spacer; } PagePic;   /* spacer: a 1-2 pixel layout picture (kept as space, not drawn) */
+typedef struct { int w, h; const u16 *px; int spacer; u16 bg; u8 rad; } PagePic;   /* spacer: a 1-2 pixel layout picture (kept as space, not drawn) */
 #define PAGE_TEXT_W 386                           /* widest layout (a maximised window on the top screen) */
 void page_load(const char *text, u32 len, const PagePic *(*getpic)(int link), int width);   /* lays out, scrolls to the top */
 void page_set_width(int width);                   /* the window changed size */
 int  page_width(void);
+void page_text_size(int z);                       /* 0 small, 1 normal, 2 large */
 void page_relayout(void);                         /* keep the scroll position (a picture arrived) */
 void page_draw(int x, int y, int w, int h);
 int  page_hit(int x, int y);                      /* point (as drawn) -> link number, 0 if none */

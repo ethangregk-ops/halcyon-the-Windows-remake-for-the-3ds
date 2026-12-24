@@ -1,5 +1,6 @@
 /* Halcyon picture decoders: PNG, JPEG (baseline + progressive), GIF. Own code. */
 #include "image.h"
+#include "svg.h"
 #include "inflate.h"
 #include "webp.h"
 #include "platform.h"
@@ -604,7 +605,7 @@ int image_sniff(const u8 *d, u32 n) {
     if (n >= 3 && d[0] == 0xFF && d[1] == 0xD8 && d[2] == 0xFF) return 1;
     if (n >= 6 && (!mem_cmp(d, "GIF87a", 6) || !mem_cmp(d, "GIF89a", 6))) return 1;
     if (n >= 12 && !mem_cmp(d, "RIFF", 4) && !mem_cmp(d + 8, "WEBP", 4)) return 1;
-    return 0;
+    return svg_sniff(d, n);
 }
 int image_decode(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *info) {
     ierr = ""; heap = plat_heap(&heap_size); heap_used = 0;
@@ -616,5 +617,6 @@ int image_decode(const u8 *d, u32 n, u16 *out, int maxw, int maxh, ImageInfo *in
     if (n >= 3 && d[0] == 0xFF && d[1] == 0xD8) return jpeg(d, n, out, maxw, maxh, info);
     if (n >= 6 && !mem_cmp(d, "GIF8", 4)) return gif(d, n, out, maxw, maxh, info);
     if (n >= 12 && !mem_cmp(d, "RIFF", 4) && !mem_cmp(d + 8, "WEBP", 4)) return webp(d, n, out, maxw, maxh, info);
-    FAIL("not a PNG, JPEG, GIF or WebP picture");
+    if (svg_sniff(d, n)) { if (svg_decode(d, n, out, maxw, maxh, image_blend_bg, halloc, info)) return 1; FAIL("this drawing can't be shown"); }
+    FAIL("not a PNG, JPEG, GIF, WebP or SVG picture");
 }

@@ -49,6 +49,9 @@ $(B)/o11/js.o: src/common/js.c $(wildcard src/common/*.h) | $(B)
 $(B)/o11/css.o: src/common/css.c $(wildcard src/common/*.h) | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
+$(B)/o11/svg.o: src/common/svg.c $(wildcard src/common/*.h) | $(B)
+	@mkdir -p $(B)/o11
+	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/o11/webjs.o: src/common/webjs.c $(wildcard src/common/*.h) third_party/quickjs/quickjs.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
@@ -76,6 +79,8 @@ vpath %.c src/arm11 src/common $(B)
 $(B)/o11/%.o: %.c $(wildcard src/common/*.h) src/arm11/codec.h src/arm11/wifi.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(ARM11_CFLAGS) -DHSYS_ADDR=$(HSYS_ADDR) -c -o $@ $<
+# programs that never wait on the processor are built small: .fcode has 1 MB
+$(patsubst %,$(B)/o11/%.o,update books chat weather news help abacus clocktools calendar mail radio themes wiki maps): ARM11_CFLAGS += -Os
 $(B)/o11/start.o: src/arm11/start.s $(B)/arm9.bin | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(ARM11_CFLAGS) -c -o $@ $<

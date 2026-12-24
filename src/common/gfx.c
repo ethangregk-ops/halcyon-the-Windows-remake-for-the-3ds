@@ -235,3 +235,56 @@ int memcmp(const void *a, const void *b, __SIZE_TYPE__ n) {
     return 0;
 }
 #endif
+
+/* ---- web pages: letters in five sizes, and boxes with round corners ---- */
+static const u32 font4[95] = {   /* a narrow 4x8 set (original), one hexadecimal digit a row; capitals sit on rows 0-5 */
+    0x00000000,0x44440400,0xAA000000,0x0AFAFA00,0x4EC6E400,0x91248900,0x4A4AA500,0x44000000,0x24444200,0x42222400,0x0A4A0000,0x04E40000,0x00000448,0x000E0000,0x00000400,0x11224400,
+    0x69BD9600,0x4C444E00,0x69124F00,0xE1611E00,0x26AF2200,0xF8E11E00,0x68E99600,0xF1224400,0x69699600,0x69971600,0x00400400,0x00400448,0x02484200,0x00E0E000,0x08424800,0x69120200,
+    0x69BB8600,0x699F9900,0xE9E99E00,0x69889600,0xE9999E00,0xF8E88F00,0xF8E88800,0x698B9700,0x99F99900,0xE4444E00,0x11199600,0x9ACA9900,0x88888F00,0x9FF99900,0x9DDBB900,0x69999600,
+    0xE99E8800,0x6999A500,0xE99EA900,0x78611E00,0xE4444400,0x99999600,0xAAAAA400,0x999FF900,0x99669900,0xAAA44400,0xF1248F00,0x64444600,0x44221100,0x62222600,0x4A000000,0x000000F0,
+    0x42000000,0x00799700,0x88E99E00,0x00788700,0x11799700,0x006F8700,0x34E44400,0x00799716,0x88E99900,0x40444400,0x20222224,0x88ACA900,0x44444600,0x00FF9900,0x00E99900,0x00699600,
+    0x00E99E88,0x00799711,0x00BC8800,0x007C3E00,0x44E44300,0x00999700,0x00AAA400,0x0099F600,0x00966900,0x00999716,0x00F24F00,0x24844200,0x44444400,0x42122400,0x05A00000 };
+const u8 gfx_tw[5] = { 5, 6, 9, 12, 15 }, gfx_th[5] = { 9, 10, 15, 20, 25 };   /* how wide a letter and how tall a line is */
+static void blend(int x, int y, u16 c, int k) { if (x >= clip.x0 && x < clip.x1 && y >= clip.y0 && y < clip.y1) { u16 *p = gfx_fb + y * VW + x; *p = k >= 32 ? c : mix(*p, c, k, 32); } }
+static void letter_half(int x, int y, const u8 *g, int rows, u16 c, int z) {   /* z/2 times as big (1.5 or 2.5), with soft edges */
+    if (x + 5 * z / 2 + 1 <= clip.x0 || x >= clip.x1 || y + rows * z / 2 + 1 <= clip.y0 || y >= clip.y1) return;
+    for (int j = 0; j * 2 < rows * z; j++) for (int i = 0; i * 2 < 5 * z; i++) {   /* each point covers 2 of z halves across, and down */
+        int a = 0; for (int v = 0; v < 2; v++) { int r = (2 * j + v) / z; if (r >= rows) break; for (int u = 0; u < 2; u++) { int b = (2 * i + u) / z; if (b < 5) a += g[r] >> (4 - b) & 1; } }
+        if (a) blend(x + i, y + j, c, a * 8);
+    }
+}
+int gfx_textz(int x, int y, const char *s, u16 c, int z) {
+    if (z == 1) return gfx_text(x, y, s, c); if (z == 3) return gfx_text2x(x, y, s, c);
+    for (; *s; s++, x += gfx_tw[z]) {
+        int rows, up; if (*s == ' ' || (u8)*s == 0xA0) continue; const u8 *g = gfx_glyph((u8)*s, &rows, &up);
+        if (z > 1) { letter_half(x, y - up * (z + 1) / 2, g, rows, c, z + 1); continue; }
+        u8 k = (u8)*s; if (k < 32) k = '?';
+        for (int r = 0; r < 8 + up; r++) {
+            u32 b; if (k < 127) b = font4[k - 32] >> (28 - 4 * r) & 15; else { b = g[r < 4 ? r : r + 1 < rows ? r + 1 : rows - 1]; if (r == 7 + up) b = g[rows - 1]; b = (b >> 1 & 14 & ~2u) | (b >> 1 & 2) | (b & 1) | ((b >> 2 & 1) << 1); }   /* accented: the middle columns together */
+            for (int i = 0; i < 4; i++) if (b >> (3 - i) & 1) gfx_pixel(x + i, y - up + r, c);
+        }
+    }
+    return x;
+}
+static u32 isqrt(u32 v) { u32 r = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
+static int corner(int i, int j, int rad) { int a = 2 * (rad - i) - 1, b = 2 * (rad - j) - 1, k = (int)(rad * 32 + 16) - (int)isqrt((u32)(a * a + b * b) << 8) ; return k < 0 ? 0 : k > 32 ? 32 : k; }   /* how much of a corner's point is inside: 0..32 */
+void gfx_round(int x, int y, int w, int h, int rad, u16 a, u16 b, int across) {   /* filled, one colour going into another (across, or down) */
+    if (w <= 0 || h <= 0) return; if (rad > w / 2) rad = w / 2; if (rad > h / 2) rad = h / 2;
+    if (rad <= 0 && a == b) { gfx_fill(x, y, w, h, a); return; }
+    int y0 = y < clip.y0 ? clip.y0 - y : 0, y1 = y + h > clip.y1 ? clip.y1 - y : h;
+    for (int j = y0; j < y1; j++) {
+        int e = j < rad ? j : j >= h - rad ? h - 1 - j : -1, in = e >= 0 ? rad : 0; u16 c = a == b || across ? a : mix(a, b, j, h > 1 ? h - 1 : 1);
+        if (across && a != b) { int x0 = x + in < clip.x0 ? clip.x0 - x : in, x1 = x + w - in > clip.x1 ? clip.x1 - x : w - in; for (int i = x0; i < x1; i++) gfx_fb[(y + j) * VW + x + i] = mix(a, b, i, w > 1 ? w - 1 : 1); }
+        else gfx_hline(x + in, y + j, w - 2 * in, c);
+        for (int i = 0; i < in; i++) { int k = corner(i, e, rad); if (k) { blend(x + i, y + j, c, k); blend(x + w - 1 - i, y + j, across ? b : c, k); } }
+    }
+}
+void gfx_round_line(int x, int y, int w, int h, int rad, u16 c) {
+    if (w <= 1 || h <= 1) return; if (rad > w / 2) rad = w / 2; if (rad > h / 2) rad = h / 2; if (rad < 0) rad = 0;
+    gfx_hline(x + rad, y, w - 2 * rad, c); gfx_hline(x + rad, y + h - 1, w - 2 * rad, c); gfx_vline(x, y + rad, h - 2 * rad, c); gfx_vline(x + w - 1, y + rad, h - 2 * rad, c);
+    for (int j = 0; j < rad; j++) for (int i = 0; i < rad; i++) { int k = corner(i, j, rad) - (i && j ? corner(i - 1, j - 1, rad - 1) : 0); if (k > 0) { blend(x + i, y + j, c, k); blend(x + w - 1 - i, y + j, c, k); blend(x + i, y + h - 1 - j, c, k); blend(x + w - 1 - i, y + h - 1 - j, c, k); } }
+}
+void gfx_corners(int x, int y, int w, int h, int rad, u16 c) {   /* colour c over what is outside the round corners (a picture's) */
+    if (rad > w / 2) rad = w / 2; if (rad > h / 2) rad = h / 2;
+    for (int j = 0; j < rad; j++) for (int i = 0; i < rad; i++) { int k = 32 - corner(i, j, rad); if (k > 0) { blend(x + i, y + j, c, k); blend(x + w - 1 - i, y + j, c, k); blend(x + i, y + h - 1 - j, c, k); blend(x + w - 1 - i, y + h - 1 - j, c, k); } }
+}

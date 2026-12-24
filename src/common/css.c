@@ -11,13 +11,15 @@ static int starts(const char *a, const char *b) { while (*b && *a == *b) a++, b+
 
 /* ---- what is kept of a sheet ---- */
 enum { P_var = 1, P_color, P_bg, P_display, P_vis, P_align, P_transform, P_weight, P_size, P_font, P_space, P_list, P_float, P_position, P_left, P_top, P_right, P_indent, P_width, P_height, P_maxw, P_maxh, P_minw, P_overflow, P_clip,
-       P_pad, P_padl, P_padr, P_padt, P_padb, P_padx, P_pady, P_border, P_bl, P_br, P_bt, P_bb, P_bcolor, P_bwidth, P_bstyle, P_dir, P_flow, P_wrap, P_just, P_items, P_gap, P_cols, P_flex, P_grow, P_gcol, P_opacity, P_transf, P_tcolor };
+       P_pad, P_padl, P_padr, P_padt, P_padb, P_padx, P_pady, P_border, P_bl, P_br, P_bt, P_bb, P_bcolor, P_bwidth, P_bstyle, P_dir, P_flow, P_wrap, P_just, P_items, P_gap, P_cols, P_flex, P_grow, P_gcol, P_opacity, P_transf, P_tcolor, P_mar, P_mart, P_marb, P_marl, P_marr, P_marx, P_mary, P_rad, P_bimg, P_bsize, P_brep, P_shadow, P_deco, P_fill, P_minh, P_place, P_bclip };
 static const struct { const char *n; u8 p; } prop_names[] = {
     {"color",P_color},{"background",P_bg},{"background-color",P_bg},{"display",P_display},{"visibility",P_vis},{"text-align",P_align},{"text-transform",P_transform},{"font-weight",P_weight},{"font-size",P_size},{"font",P_font},
     {"white-space",P_space},{"list-style",P_list},{"list-style-type",P_list},{"float",P_float},{"position",P_position},{"left",P_left},{"top",P_top},{"right",P_right},{"text-indent",P_indent},{"width",P_width},{"height",P_height},
     {"max-width",P_maxw},{"max-height",P_maxh},{"min-width",P_minw},{"overflow",P_overflow},{"overflow-y",P_overflow},{"clip",P_clip},{"clip-path",P_clip},{"padding",P_pad},{"padding-left",P_padl},{"padding-right",P_padr},{"padding-top",P_padt},{"padding-bottom",P_padb},
     {"padding-inline",P_padx},{"padding-block",P_pady},{"padding-inline-start",P_padl},{"padding-inline-end",P_padr},{"border",P_border},{"border-left",P_bl},{"border-right",P_br},{"border-top",P_bt},{"border-bottom",P_bb},{"border-color",P_bcolor},{"border-width",P_bwidth},{"border-style",P_bstyle},
     {"flex-direction",P_dir},{"flex-flow",P_flow},{"flex-wrap",P_wrap},{"justify-content",P_just},{"align-items",P_items},{"gap",P_gap},{"column-gap",P_gap},{"grid-gap",P_gap},{"grid-template-columns",P_cols},{"flex",P_flex},{"flex-grow",P_grow},{"grid-column",P_gcol},
+    {"margin",P_mar},{"margin-top",P_mart},{"margin-bottom",P_marb},{"margin-left",P_marl},{"margin-right",P_marr},{"margin-inline",P_marx},{"margin-block",P_mary},{"margin-block-start",P_mart},{"margin-block-end",P_marb},{"margin-inline-start",P_marl},{"margin-inline-end",P_marr},
+    {"border-radius",P_rad},{"background-image",P_bimg},{"background-size",P_bsize},{"background-repeat",P_brep},{"box-shadow",P_shadow},{"text-decoration",P_deco},{"text-decoration-line",P_deco},{"fill",P_fill},{"background-clip",P_bclip},{"-webkit-background-clip",P_bclip},{"min-height",P_minh},{"place-items",P_place},{"padding-block-start",P_padt},{"padding-block-end",P_padb},
     {"opacity",P_opacity},{"-webkit-text-fill-color",P_tcolor} };
 typedef struct { u32 off; u16 len; u8 prop, imp; u32 name; } Decl;             /* the value's place in the sheets' text; name: a custom property's */
 enum { S_TAG = 1, S_ID, S_CLS, S_ATTR, S_FIRST, S_LAST, S_ONLY, S_NTH, S_ROOT, S_LINK, S_EMPTY, S_NEVER, S_GROUP, S_OR, S_END, S_DESC, S_CHILD, S_ADJ, S_SIB, S_ALWAYS };
@@ -31,6 +33,7 @@ typedef struct { u32 name, off; u16 len; } Var; static Var *vars; static u32 nva
 static int vw, layer; static u32 order;
 static char imports[6][256]; static int nimports;
 int css_rules(void) { return (int)nrule; }
+const char *css_base; const char *css_text(u32 at_) { return txt + at_; }
 int css_import(int i, char *u, int max) { if (i >= nimports) return 0; int k = 0; for (; imports[i][k] && k < max - 1; k++) u[k] = imports[i][k]; u[k] = 0; return 1; }
 
 void css_begin(u8 *mem, u32 size, int width) {
@@ -229,6 +232,22 @@ static int media(u32 a, u32 b, int depth) {                  /* a media query li
 
 /* ---- declarations ---- */
 static u32 keep_text(u32 a, u32 b) { u32 o = ntxt; if (ntxt + (b - a) + 1 >= mtxt) return 0xFFFFFFFF; for (; a < b; a++) txt[ntxt++] = S[a]; txt[ntxt++] = 0; return o; }
+int url_resolve(const char *base, const char *rel, char *out, int max);    /* html.c */
+/* a background: written-in pictures (data:) are left out, and addresses are made whole while the sheet's own is known */
+static u32 keep_back(u32 a, u32 b) {
+    u32 o = ntxt; if (ntxt + (b - a) + 1 >= mtxt) return 0xFFFFFFFF;
+    while (a < b) {
+        if (S[a] == 'u' && at(a, "url(") && (a == 0 || !idc((u8)S[a - 1]))) {
+            u32 q = skip_ws(a + 4, b), z; char qc = q < b && (S[q] == '"' || S[q] == '\'') ? S[q++] : 0; z = q; while (z < b && (qc ? S[z] != qc : S[z] != ')' && !ws(S[z]))) z++;
+            u32 end = z; while (end < b && S[end] != ')') end++; if (end < b) end++;
+            static char u[480], w[480]; int k = 0; for (u32 y = q; y < z && k < 479; y++) u[k++] = S[y]; u[k] = 0;
+            if (k && k < 479 && !starts(u, "data:") && u[0] != '#') { const char *p = u; if (css_base && url_resolve(css_base, u, w, sizeof w)) p = w; u32 l = (u32)strlen_(p); if (ntxt + l + (b - end) + 8 < mtxt) { const char *t = "url("; while (*t) txt[ntxt++] = *t++; while (*p) txt[ntxt++] = *p++; txt[ntxt++] = ')'; } }
+            a = end; continue;
+        }
+        if (ntxt + 2 >= mtxt) break; txt[ntxt++] = S[a++];
+    }
+    txt[ntxt++] = 0; if (ntxt - o >= 600) { ntxt = o; return 0xFFFFFFFF; } return o;
+}
 static u32 read_decls(u32 i, u32 e) {                        /* adds the ones that matter; returns how many */
     static u32 ph[sizeof prop_names / sizeof *prop_names]; if (!ph[0]) for (u32 k = 0; k < sizeof ph / sizeof *ph; k++) ph[k] = dom_hash(prop_names[k].n, (u32)strlen_(prop_names[k].n));
     u32 n = 0;
@@ -244,7 +263,7 @@ static u32 read_decls(u32 i, u32 e) {                        /* adds the ones th
         int p = 0; u32 nh = 0;
         if (nb - i > 2 && S[i] == '-' && S[i + 1] == '-') { p = P_var; nh = dom_hash_cs(S + i, nb - i); }
         else { nh = dom_hash(S + i, nb - i); for (u32 k = 0; k < sizeof ph / sizeof *ph; k++) if (ph[k] == nh) { p = prop_names[k].p; break; } }
-        if (p && vb - v < 600 && ndecl < mdecl) { u32 o = keep_text(v, vb); if (o != 0xFFFFFFFF) { Decl *d = &decl[ndecl++]; d->off = o; d->len = (u16)(vb - v); d->prop = (u8)p; d->imp = (u8)imp; d->name = nh; n++; } }
+        int bk = p == P_bg || p == P_bimg || (p == P_var && at(v, "url(")); if (p && (vb - v < 600 || bk) && ndecl < mdecl) { u32 o = bk ? keep_back(v, vb) : keep_text(v, vb); if (o != 0xFFFFFFFF) { Decl *d = &decl[ndecl++]; d->off = o; d->len = (u16)(ntxt - o - 1); d->prop = (u8)p; d->imp = (u8)imp; d->name = nh; n++; } }
         i = z + 1;
     }
     return n;
@@ -473,6 +492,7 @@ static void border_one(Style *s, const char *v, int mask) {
 }
 static u32 mix(u32 a, u32 b, int al) { u32 o = 0; for (int s = 0; s < 24; s += 8) o |= (((a >> s) & 255) * (u32)al + ((b >> s) & 255) * (u32)(255 - al)) / 255 << s; return o; }
 static u32 behind(int i) { for (i = dom_n[i].parent; i >= 0; i = dom_n[i].parent) if (dom_s[i].bg < 0xFF000000u) return dom_s[i].bg; return 0xFFFFFF; }
+static char burl[480];                                       /* the picture behind the element being worked out */
 static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
     int px, a; u32 c; const char *e; int sd[4]; while (ws(*v)) v++;
     char low[24]; int k = 0; for (; v[k] && k < 23; k++) low[k] = (char)lc(v[k]); low[k] = 0;
@@ -480,21 +500,42 @@ static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
     switch (prop) {
         case P_color: if (inh) { s->color = p ? p->color : 0; s->has_color = p ? p->has_color : 0; s->spec_col = 1; } else if (!ini && color(v, &c, &a, &e, p ? p->color : 0)) { s->color = a > 235 ? c : mix(c, behind(i), a < 90 ? 90 : a); s->has_color = 1; s->spec_col = 1; } break;
         case P_tcolor: if (color(v, &c, &a, &e, s->color) && a > 100) { s->color = c; s->has_color = 1; } break;
-        case P_bg:
-            if (inh || ini || same(low, "none")) { s->bg = 0xFF000000u; break; }
-            while (*v) {                                     /* the last colour in it; or a gradient's first */
+        case P_bg: s->bg = 0xFF000000u;                      /* (and all of a background's other parts start again) */ /* fall through */
+        case P_bimg:
+            if (prop == P_bg) s->brep = 0, s->bcover = 0, s->bcon = 0;
+            s->bimg = 0; s->bg2 = 0xFF000000u; s->bdark = 0;
+            if (inh || ini || same(low, "none")) break;
+            for (int ng = 0; *v;) {                          /* the last colour in it; a gradient's first and last; a picture */
                 while (ws(*v) || *v == ',') v++; if (!*v) break;
-                if (starts(v, "url(")) { while (*v && *v != ')') v++; if (*v) v++; continue; }
+                if (starts(v, "url(")) { int z = 0; v += 4; while (*v && *v != ')') { if (z < 479) burl[z++] = *v; v++; } burl[z] = 0; if (*v) v++; if (z && !s->bimg) s->bimg = 1; continue; }
                 const char *g = v; while (idc((u8)*g)) g++;
                 if (*g == '(' && !starts(v, "rgb") && !starts(v, "hsl") && !starts(v, "okl") && !starts(v, "lab") && !starts(v, "lch") && !starts(v, "hwb") && !starts(v, "color") && !starts(v, "light")) {
                     const char *z = g; int d = 0; do { if (*z == '(') d++; else if (*z == ')') d--; z++; } while (*z && d);
-                    for (const char *q = g + 1; q < z; q++) if ((q[-1] == '(' || q[-1] == ',' || ws(q[-1])) && !ws(*q) && color(q, &c, &a, &e, s->color)) { if (a > 25) s->bg = a > 235 ? c : mix(c, behind(i), a); break; }
+                    int nc = 0, grad = 0; for (const char *q = v; q < g; q++) if (starts(q, "gradient")) grad = 1; u32 back = prop == P_bg || s->bg >= 0xFF000000u ? behind(i) : s->bg;
+                    if (grad && !ng++) { const char *q = g + 1; while (ws(*q)) q++; int side = 0; if (starts(q, "to ")) { for (const char *y = q; y < z && *y != ','; y++) if (starts(y, "right")) side = 1; else if (starts(y, "left")) side = 2; } else if (*q == '9' && q[1] == '0' && q[2] == 'd') side = 1; else if (starts(q, "270d") || starts(q, "-90d")) side = 2; else if (starts(q, "0d") || starts(q, "360d")) side = 4; if (starts(q, "to top")) side = 4;
+                        u32 c1 = 0, c2 = 0; int a1 = 0, a2 = 0; const char *y = g + 1; while (y < z) { while (y < z && (ws(*y) || *y == ',')) y++; if (y >= z) break; const char *b = y; if (color(y, &c, &a, &e, s->color)) { if (!nc++) { c1 = c; a1 = a; } c2 = c; a2 = a; y = e; } else { int d2 = 0; while (y < z && (d2 || (*y != ',' && !ws(*y)))) { if (*y == '(') d2++; else if (*y == ')') d2--; y++; } } if (y == b) y++; }
+                        if (nc && (a1 > 25 || a2 > 25)) { c1 = mix(c1, back, a1); c2 = mix(c2, back, a2); if (side == 2 || side == 4) { u32 t = c1; c1 = c2; c2 = t; } s->bdark = (u8)((a1 + a2) / 2); if (s->bimg == 0 || a1 > 200) { s->bg = c1; if (c1 != c2) { s->bg2 = c2; s->across = (u8)(side == 1 || side == 2); } } } }
                     v = z; continue;
                 }
-                if (color(v, &c, &a, &e, s->color)) { s->bg = a < 8 ? 0xFF000000u : a > 247 ? c : mix(c, behind(i), a); v = e; } else { while (*v && !ws(*v) && *v != ',') v++; }
+                if (prop == P_bg && color(v, &c, &a, &e, s->color)) { if (ng) break; s->bg = a < 8 ? 0xFF000000u : a > 247 ? c : mix(c, behind(i), a); v = e; }
+                else { if (starts(v, "no-repeat") || starts(v, "repeat-")) s->brep = 1; else if (starts(v, "cover")) s->bcover = 1; else if (starts(v, "contain")) s->bcon = 1; while (*v && !ws(*v) && *v != ',') v++; }
             }
             break;
-        case P_display: s->disp = same(low, "none") ? CD_NONE : same(low, "flex") || same(low, "-webkit-flex") || same(low, "-ms-flexbox") || same(low, "-webkit-box") || same(low, "inline-flex") ? CD_FLEX : same(low, "grid") || same(low, "-ms-grid") || same(low, "inline-grid") ? CD_GRID : same(low, "inline-block") ? CD_ITEM
+        case P_bsize: s->bcover = (u8)starts(low, "cover"); s->bcon = (u8)(!s->bcover && !starts(low, "100%") && !ini && !starts(low, "auto")); if (starts(low, "100%")) s->bcover = 1; break;
+        case P_brep: s->brep = (u8)(starts(low, "no-") || starts(low, "repeat-")); break;
+        case P_mar: { int n = 0, am = 0; const char *q = v; while (n < 4 && *q) { while (ws(*q)) q++; if (!*q) break; int x = 0; num_ok = 1; V = q; int l = num_one(vw, 0); if (num_ok) { x = l / 16; q = V; } else { if (starts(q, "auto")) am |= 1 << n; int d = 0; while (*q && (d || !ws(*q))) { if (*q == '(') d++; if (*q == ')') d--; q++; } } sd[n++] = x; }
+            if (n) { if (n == 1) sd[2] = sd[0], am |= am ? 15 : 0; else if (n == 2) sd[2] = sd[0], am |= (am & 2) << 2; else if (n == 3) am |= (am & 2) << 2; s->mt = cap(sd[0]); s->mb = cap(sd[2]); s->autom = (u8)((am & 8 ? 1 : 0) | (am & 2 ? 2 : 0)); } break; }
+        case P_mart: if (length(v, vw, &px)) s->mt = cap(px); break; case P_marb: if (length(v, vw, &px)) s->mb = cap(px); break;
+        case P_mary: if (sides(v, sd)) { s->mt = cap(sd[0]); s->mb = cap(sd[1]); } break; case P_marx: s->autom = (u8)(starts(low, "auto") ? 3 : 0); break;
+        case P_marl: s->autom = (u8)((s->autom & 2) | starts(low, "auto")); break; case P_marr: s->autom = (u8)((s->autom & 1) | starts(low, "auto") << 1); break;
+        case P_rad: { const char *q = v; if (length(q, 200, &px)) s->rad = (u8)(px < 0 ? 0 : px > 200 ? 200 : px); break; }
+        case P_shadow: s->shadow = (u8)(!same(low, "none") && !ini && !starts(low, "0 0 #") && !starts(low, "inset")); break;
+        case P_deco: s->nodeco = (u8)!starts(low, "under"); break;
+        case P_bclip: s->bclip = (u8)starts(low, "text"); break;
+        case P_fill: if (color(v, &c, &a, &e, s->color) && a > 40) s->fill = c; else if (same(low, "none")) s->fill = 0xFE000000u; break;
+        case P_minh: if (length(v, 0, &px)) s->minh = cap(px); break;
+        case P_place: s->center = (u8)starts(low, "center"); if (s->center) s->align = 'C'; break;
+        case P_display: s->inlf = (u8)starts(low, "inline-"); s->disp = same(low, "none") ? CD_NONE : same(low, "flex") || same(low, "-webkit-flex") || same(low, "-ms-flexbox") || same(low, "-webkit-box") || same(low, "inline-flex") ? CD_FLEX : same(low, "grid") || same(low, "-ms-grid") || same(low, "inline-grid") ? CD_GRID : same(low, "inline-block") ? CD_ITEM
                         : same(low, "inline") || same(low, "contents") ? CD_INLINE : ini ? CD_INLINE : inh ? (p ? p->disp : CD_BLOCK) : starts(low, "table-c") && dom_n[i].tag != T_caption ? CD_ITEM : CD_BLOCK; break;
         case P_vis: s->hidden = (u8)(same(low, "hidden") || same(low, "collapse")); break;
         case P_align: s->align = (u8)(starts(low, "center") || starts(low, "-webkit-c") ? 'C' : starts(low, "right") || starts(low, "end") ? 'R' : inh ? (p ? p->align : 0) : 'L'); break;
@@ -507,8 +548,8 @@ static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
         case P_float: s->fl = low[0] == 'l' ? 1 : low[0] == 'r' ? 2 : 0; break;
         case P_position: s->abs = (u8)(starts(low, "abs") ? 1 : starts(low, "fix") ? 2 : 0); break;
         case P_left: case P_top: case P_right: case P_indent: if (length(v, 0, &px) && px <= -900) s->zero |= 4; else if (prop == P_left || prop == P_indent) s->zero &= (u8)~4; break;
-        case P_width: if (length(v, 0, &px)) { s->w = cap(px); if (px <= 1) s->zero |= 1; else s->zero &= (u8)~1; } else { s->w = -1; s->zero &= (u8)~1; } break;
-        case P_height: if (length(v, 0, &px) && px <= 1) s->zero |= 2; else s->zero &= (u8)~2; break;
+        case P_width: s->w = -1; if (starts(low, "100%") && dom_n[i].tag != T_img && dom_n[i].tag != T_svg) { s->zero &= (u8)~1; break; } if (length(v, 0, &px)) { s->w = cap(px); if (px <= 1) s->zero |= 1; else s->zero &= (u8)~1; } else { s->w = -1; s->zero &= (u8)~1; } break;
+        case P_height: s->h = length(v, 0, &px) ? cap(px) : -1; if (length(v, 0, &px) && px <= 1) s->zero |= 2; else s->zero &= (u8)~2; break;
         case P_maxh: if (length(v, 0, &px) && px <= 1) s->zero |= 2; else if (!length(v, 0, &px) || px > 1) s->zero &= (u8)~2; break;
         case P_maxw: if (length(v, 0, &px)) s->maxw = cap(px); break;
         case P_overflow: s->ovh = (u8)(starts(low, "hidden") || starts(low, "clip")); break;
@@ -532,14 +573,19 @@ static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
         case P_opacity: s->ownbg = (u8)((low[0] == '0' && (!low[1] || (low[1] == '.' && low[2] == '0' && !low[3]))) || same(low, "0%")); break;
     }
 }
+static s16 default_gap(int t, const Style *s, const Style *p) {   /* the room browsers leave above and below */
+    (void)s; int f = p ? p->font : 16; switch (t) { case T_p: case T_blockquote: case T_figure: case T_dl: case T_pre: return (s16)f; case T_ul: case T_ol: case T_menu: return 14; case T_h1: return 21; case T_h2: return 20; case T_h3: return 18; case T_h4: case T_h5: case T_h6: return 20; case T_table: return 4; } return 0;
+}
 static void defaults(int i, Style *s, const Style *p) {      /* before the sheets: inherited things, and what the tag means */
     int t = dom_n[i].tag; memset(s, 0, sizeof *s);
     if (p) { s->color = p->color; s->has_color = p->has_color; s->hidden = p->hidden; s->align = p->align; s->bold = p->bold; s->upper = p->upper; s->pre = p->pre; s->nobullet = p->nobullet; s->font = p->font; } else s->font = 16;
-    s->bg = 0xFF000000u; s->w = s->maxw = s->gap = -1; s->span = 1; s->bcol = s->has_color ? s->color : 0;
+    s->bg = s->bg2 = s->fill = 0xFF000000u; s->w = s->h = s->maxw = s->gap = -1; s->mt = s->mb = default_gap(t, s, p); s->span = 1; s->bcol = s->has_color ? s->color : 0;
     s->disp = dom_inline_tag(t) ? CD_INLINE : CD_BLOCK;
     if (t == T_h1) s->font = 32; else if (t == T_h2) s->font = 24; else if (t == T_h3) s->font = 19; else if (t == T_h4 || t == T_h5 || t == T_h6) s->font = 16; else if (t == T_big) s->font = 24; else if (t == T_small) s->font = (s16)(s->font * 5 / 6);
     if (t == T_b || t == T_strong || (t >= T_h1 && t <= T_h6) || t == T_th) s->bold = 1;
-    if (t == T_center) s->align = 'C'; if (t == T_table) { s->pre = 0; }
+    if (t == T_center) s->align = 'C'; if (t == T_pre && s->align == 'C') s->align = 'L';
+    if (t == T_select || t == T_textarea) { s->bg = 0xFFFFFF; s->rad = 3; s->color = 0x202020; s->has_color = 1; s->nodeco = 1; }
+    if (t == T_button || t == T_input) { u32 va, vb; s->nodeco = 1; s->upper = 0; if (t == T_button || (dom_attr_at(&dom_n[i], "type", &va, &vb) && vb > va + 4 && ((dom_src[va] | 32) == 's' || (dom_src[va] | 32) == 'b') && (dom_src[va + 1] | 32) == 'u')) { s->bg = 0xE4E4E8; s->rad = 4; s->color = 0x202020; s->has_color = 1; } else { s->bg = 0xFFFFFF; s->rad = 3; s->color = 0x202020; s->has_color = 1; } } if (t == T_table) { s->pre = 0; }
     if (t == T_ul || t == T_ol) s->nobullet = 0;
     if (t == T_a) { s->has_color = 0; s->color = 0x1846BE; }
     u32 a, b; if (dom_attr_at(&dom_n[i], "hidden", &a, &b) && !(b > a && dom_src[a] == 'u')) s->disp = CD_NONE;
@@ -554,7 +600,7 @@ void css_compute(void) {
         if (e->type != DN_ELEM) { if (p) *s = *p; else memset(s, 0, sizeof *s); s->bg = 0xFF000000u; continue; }
         defaults(i, s, p); u32 top = p ? p->vars : 0;
         if (p && (p->disp == CD_NONE)) { s->disp = CD_NONE; s->vars = top; continue; }
-        if (e->tag == T_br || e->tag == T_script || e->tag == T_style || e->tag == T_svg || e->tag == T_meta || e->tag == T_link || e->tag == T_title) { s->vars = top; continue; }
+        if (e->tag == T_br || e->tag == T_script || e->tag == T_style || e->tag == T_meta || e->tag == T_link || e->tag == T_title) { s->vars = top; continue; }
         /* the rules that may match, by id, class, tag, and the ones for anything */
         int nh = 0;
         for (int b = -3; b < e->ncls; b++) {
@@ -583,16 +629,24 @@ void css_compute(void) {
                 apply(i, s, p, d[k].prop, v);
             }
         }
-        ndecl = id0; if (idn && vt == top) ntxt = base_txt; else if (idn) base_txt = ntxt;
+        ndecl = id0; if (idn && vt == top && !s->bimg) ntxt = base_txt; else if (idn) base_txt = ntxt;
         /* what that adds up to */
-        s->big = (u8)(s->font >= 23 && e->tag != T_li && e->tag != T_body);
+        s->lvl = (u8)(e->tag == T_li || e->tag == T_body || e->tag == T_html ? 0 : s->font >= 29 ? 2 : s->font >= 19 ? 1 : 0); s->big = s->lvl > 1;
+        if (s->bimg) { u32 l = (u32)strlen_(burl); s->bimg = 0; ntxt = base_txt; if (l && ntxt + l + 1 < mtxt) { memcpy(txt + ntxt, burl, l + 1); s->bimg = ntxt + 1; ntxt += l + 1; } base_txt = ntxt; }
+        if (s->inlf && (s->disp == CD_FLEX || s->disp == CD_GRID)) s->disp = CD_ITEM;
+        if (s->just == 'C' && !s->dircol && (s->disp == CD_FLEX || s->disp == CD_ITEM) && s->align != 'R') s->align = 'C';
+        if (s->dircol && s->center && (s->disp == CD_FLEX || s->disp == CD_GRID) && s->align != 'R') s->align = 'C';
         if ((s->zero & 4) || (s->clip && s->abs) || ((s->zero & 3) == 3 && (s->ovh || s->abs)) || ((s->zero & 2) && s->ovh) || (s->ownbg && s->abs)) s->disp = CD_NONE;
         if (e->tag == T_body || e->tag == T_html) { if (s->disp == CD_NONE) s->disp = CD_BLOCK; s->hidden = 0; }   /* pages that show themselves by script */
         if (e->tag == T_summary && s->disp == CD_NONE) s->disp = CD_BLOCK;
         /* text must stay readable on what is really painted behind it */
-        u32 back = s->bg < 0xFF000000u && s->disp != CD_INLINE ? s->bg : behind(i);
-        if (s->disp == CD_INLINE || s->disp == CD_ITEM || e->tag == T_a || e->tag == T_button) {        /* a coloured button is shown as coloured text */
-            u32 bb = behind(i); if (s->bg < 0xFF000000u) { int d = css_luma(s->bg) - css_luma(bb); if (d > 70 || d < -70) { s->color = s->bg; s->has_color = 1; s->spec_col = 1; } s->bg = 0xFF000000u; } back = bb;
+        if (s->bclip) { if (s->bg < 0xFF000000u) { s->color = s->bg2 < 0xFF000000u ? mix(s->bg, s->bg2, 128) : s->bg; s->has_color = s->spec_col = 1; } s->bg = s->bg2 = 0xFF000000u; s->bimg = 0; }     /* letters filled with it */
+        if (s->bimg && s->bg >= 0xFF000000u && (s->bcover || !s->brep)) s->bg = css_luma(s->color) > 140 ? 0x505058 : behind(i);      /* until the picture is there, and mixed into it */
+        u32 bb = behind(i), back = s->bg < 0xFF000000u ? s->bg : bb;
+        if (s->disp == CD_INLINE || s->disp == CD_ITEM || e->tag == T_button || e->tag == T_input || e->tag == T_select || e->tag == T_textarea) {   /* in a line of text: a coloured shape behind it */
+            if (s->bg >= 0xFF000000u && s->bmask == 15 && s->bcol != bb && (e->tag == T_a || e->tag == T_button || s->disp == CD_ITEM)) s->bg = back = mix(s->bcol, bb, 44);    /* only an outline: a light tint of it */
+            if ((e->tag == T_input || e->tag == T_select || e->tag == T_textarea) && s->bg >= 0xFF000000u) s->bg = back = bb;      /* a box to type in always shows */
+            s->pill = s->bg < 0xFF000000u && (s->bg != bb || e->tag == T_input || e->tag == T_select || e->tag == T_textarea);
         }
         if (s->has_color || e->tag == T_a || back != 0xFFFFFF) {
             int lb = css_luma(back), d = css_luma(s->color) - lb; if (d < 0) d = -d;

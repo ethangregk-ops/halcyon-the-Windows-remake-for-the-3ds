@@ -1,4 +1,4 @@
-# Halcyon 1.3.0
+# Halcyon 1.4.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -32,7 +32,7 @@ games and more.
 - **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub, goes back to the one you had before (even without internet) or to any older release, and lets you know once a day if there is one.
 
 **Internet** (Wi-Fi, WPA2)
-- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.
+- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP, SVG), four tabs, history, three text sizes, forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.
 - Secure connections: TLS 1.3 and 1.2 (X25519, P-256, P-384; AES-GCM and ChaCha20-Poly1305), with certificates checked against Mozilla's root list.
 - **Inbox**: notes, and email over POP3/TLS, including Gmail with Google sign-in (no app password needed). Halcyon reads mail and attachments, and alerts you to new mail; it doesn't send.
 - **Radio**: internet radio (MP3 and AAC); find stations by name; sleep timer; wake to radio.

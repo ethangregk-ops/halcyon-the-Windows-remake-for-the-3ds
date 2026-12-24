@@ -1,5 +1,16 @@
 Halcyon release notes
 
+1.4.0
+A better web browser.
+- Tabs: up to four pages open at once. Tap the number next to < to see them, or hold a link to open it in a new tab.
+- History: the last 80 pages, under Marks > History, with a button to clear them. The first time you open Web after starting, it offers the last page you had open. Setup turns either off.
+- Text size: small, normal or large (Web > Setup).
+- SVG pictures: most sites draw their logos, icons and charts this way. They were left out before.
+- Pages look closer to the real thing: background pictures, colours that fade, rounded corners, buttons, the space around things, and cards of one height.
+- Faster: the words come first, then the page's styles, then its pictures. Pictures and styles are kept on the SD card for a week, so a site you visit again needs less from the internet (Setup can turn this off or delete them). Nothing is kept that belongs to a signed-in page.
+- Up to 60 pictures a page come from the internet, instead of 24.
+- Web > Setup shows how long the last page took.
+
 1.3.0
 - Halcyon Update > Older versions: if something goes wrong after an update, Go back puts the version you had before in its place again. It's still on the SD card, so no internet is needed, and you can change your mind the same way.
 - The same page lists every Halcyon on GitHub, with its date, size and notes. Any of them can be downloaded and installed.

@@ -45,6 +45,7 @@ int  http_cookies_dirty(void);                 /* changed since the last save */
 u32  http_cookies_save(char *out, u32 max);    /* as text, for the SD card */
 void http_cookies_load(const char *text, u32 len);
 extern char http_ctype[64];
+extern int http_keepable;
 extern char http_last_request[700], http_last_headers[1200];   /* the last request sent and reply headers received */                    /* Content-Type of the last response */
 /* Streaming download (plain http, through the proxies too): Video reads a file while it plays.
  * from: first byte wanted (a Range request when not 0). Returns the status (0 = failed). */

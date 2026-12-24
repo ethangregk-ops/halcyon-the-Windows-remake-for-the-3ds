@@ -701,6 +701,7 @@ int http_no_home;                                                   /* a page's 
 int http_no_cookies;                                                /* neither sent nor kept: what a page's script asks of another site */
 const char *http_accept;                                            /* another Accept line (0: the usual one) */
 char *http_heads; u32 http_heads_max;                               /* the reply's header lines go here in full (0: nowhere) */
+int http_keepable;                                                  /* the last reply may be kept on the card: no cookies went with the question or came back, and the site didn't say no */
 int http_as_browser;                                                /* the Web program is asking (many sites serve only names that begin like this) */
 int http_proxy_used = -1;                                          /* 0 primary, 1 secondary, -1 none (last request) */
 static int proxy_pick(void) {                                       /* the primary, unless it failed in the last minute */
@@ -721,6 +722,7 @@ static u32 head_end(const u8 *b, u32 n, u32 *hl) {
     return 0;
 }
 char http_last_request[700], http_last_headers[1200];          /* for View source */
+static int sent_cookies;                                        /* with the last question */
 static int old_style;                                           /* HTTP/1.0, no keep-alive, no gzip (a retry through a proxy) */
 static int tls_was_up;                                          /* the last request got as far as a secure connection */
 static int http_request1(const char *method, const char *host, u16 port, const char *path, const u8 *body, u32 blen, const char *ctype,
@@ -790,6 +792,7 @@ static void build_request(const char *method, const char *host, u16 port, const 
     if (extra) cat_n(req, REQ_MAX, extra);
     if (!extra || extra == http_auth) cat_n(req, REQ_MAX, old_style ? "Connection: close\r\n" : "Accept-Encoding: gzip\r\nConnection: keep-alive\r\n");
     cookie_header(host, path[0] ? path : "/", secure != 0, ck, sizeof ck); if (http_no_cookies) ck[0] = 0;
+    sent_cookies = ck[0] != 0;
     if (ck[0]) { cat_n(req, REQ_MAX, "Cookie: "); cat_n(req, REQ_MAX, ck); cat_n(req, REQ_MAX, "\r\n"); }
     if (body) { char t[12]; cat_n(req, REQ_MAX, "Content-Type: "); cat_n(req, REQ_MAX, ctype ? ctype : "application/x-www-form-urlencoded"); cat_n(req, REQ_MAX, "\r\nContent-Length: "); itoa_((int)blen, t); cat_n(req, REQ_MAX, t); cat_n(req, REQ_MAX, "\r\n"); }
     cat_n(req, REQ_MAX, "\r\n");
@@ -862,6 +865,7 @@ static int http_request1(const char *method, const char *host, u16 port, const c
     http_location[0] = 0; header_val(buf, i, "location:", 0, http_location, sizeof http_location);
     http_ctype[0] = 0; header_val(buf, i, "content-type:", 0, http_ctype, sizeof http_ctype);
     if (!http_no_cookies) { static char sc[900]; for (int k = 0; k < 40 && header_val(buf, i, "set-cookie:", k, sc, sizeof sc); k++) cookie_set(host, path[0] ? path : "/", sc); }
+    { char sc[8]; http_keepable = !sent_cookies && !header_has(buf, i, "cache-control:", "no-store") && !header_has(buf, i, "cache-control:", "private") && !header_val(buf, i, "set-cookie:", 0, sc, sizeof sc); }
     int chunked = header_has(buf, i, "transfer-encoding:", "chunked"), gz = header_has(buf, i, "content-encoding:", "gzip");
     u32 bodyoff = hdr <= got ? hdr : got;
     memcpy(buf, buf + bodyoff, got - bodyoff);

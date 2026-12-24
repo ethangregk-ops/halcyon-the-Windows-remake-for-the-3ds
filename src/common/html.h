@@ -5,7 +5,7 @@
 #define HTML_LINK_LEN  512
 extern char *html_links[HTML_MAX_LINKS];            /* (their text is packed in one pool) */
 extern int  html_nlinks;
-extern u8   html_link_pic[HTML_MAX_LINKS];   /* 1: the link is a picture, 2: the page's background picture */
+extern u8   html_link_pic[HTML_MAX_LINKS];   /* 1: the link is a picture, 2: the page's background picture, 3: one behind a box */
 extern char html_title[64];
 extern char html_refresh[HTML_LINK_LEN];         /* <meta http-equiv=refresh content="N; url=..."> target, or "" */
 extern int  html_refresh_delay;
@@ -36,11 +36,14 @@ extern int html_styled, html_modern;                          /* modern: the pag
  *   \x16 horizontal rule | \x17 .. \x18 preformatted text
  *   \x07<n>,<w>,<h>,<a>,<f>\x07<alt>\x08  picture n (attribute size w x h or 0, inside link a or 0, float L/R/-)
  *   \x1a<k><value>\x1a page setting: M a modern page, B background colour, T text colour, L link colour, I background picture n
+ *   \x1aS<n>\x1a at least n points of room here (a modern page) | \x0eSn....: text size n, \x0eGRRRRr: a shape behind
+ *     the words (colour as RGB565, its corners), \x0eP.....: links without a line - each ends with \x0f, like colours
  *   \x19<attrs>\x1f box, \x1b box end (c= background, e= border colour, k= its sides, l= r= t= d= space inside)
  *   \x10f=1;<attrs>\x1f a row whose cells wrap when they don't fit (f=2: a grid of n= columns), \x1e a wide space
  *   \x10<attrs>\x1f table, \x11<attrs>\x1f row, \x12<attrs>\x1f cell, \x13 cell end, \x14 row end, \x15 table end
  *     (attrs "w=300;" or "w=50%;", b= border, p= padding, s= spacing, c=RRGGBB, a=L/C/R, v=T/M/B, n= colspan, h=1 heading) */
-typedef struct { u16 w, h; u32 bg; } HtmlPicInfo;             /* a picture link's requested size and the colour behind it */
+typedef struct { u16 w, h; u32 bg; u8 rad, dark; } HtmlPicInfo;             /* a picture link's requested size and the colour behind it */
+u32 html_state(u8 *m, u32 max, int load);                /* a page put aside and brought back (Web's tabs) */
 extern HtmlPicInfo html_pic[HTML_MAX_LINKS];             /* rewrite field f's box in the page text after an edit */
 /* HTML -> text; links are numbered "text[n]" with their targets in html_links[n-1]. */
 /* places in the page an address can point to ("#name"): where in the text; -1 if there is none */

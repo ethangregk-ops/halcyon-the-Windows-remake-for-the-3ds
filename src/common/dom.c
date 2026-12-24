@@ -2,6 +2,7 @@
  * view, and Reader view (finding the article in a page). See dom.h. */
 #include "dom.h"
 #include "text.h"
+#define DOM_ARTS 160
 
 const u8 *dom_src; u32 dom_len;
 Node *dom_n; Style *dom_s; int dom_count, dom_max; u32 *dom_cls; static u32 ncls, cls_max;
@@ -191,10 +192,52 @@ static void raw(u32 a, u32 b) { for (; a < b && on + 1 < omax; a++) O[on++] = (c
 static int blank(const Node *t) { for (u32 i = t->a; i < t->b; i++) { if (!ws(dom_src[i])) { if (t->b - i >= 6 && !mem_cmp(dom_src + i, "&nbsp;", 6)) { i += 5; continue; } return 0; } } return 1; }
 
 /* the best file for a picture: srcset's smallest one that is wide enough, or the lazy-loading attributes */
+DomArt dom_art[DOM_ARTS]; int dom_narts; u8 *dom_art_mem; u32 dom_art_max, dom_art_used;
+void dom_art_begin(u8 *mem, u32 size) { dom_art_mem = mem; dom_art_max = mem ? size : 0; dom_art_used = 0; dom_narts = 0; }
+static u32 art_sum(const u8 *p, u32 n) { u32 h = 2166136261u; for (u32 i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u; return h; }
+static void art_name(int n, char *out) { char t[8]; const char *p = "halcyon:pic-"; int k = 0; while (*p) out[k++] = *p++; itoa_(n, t); for (int q = 0; t[q]; q++) out[k++] = t[q]; out[k] = 0; }
+/* keeps the text a..b of the page (and for a drawing: what goes before it, and a part from elsewhere in the page); its number, 0: no room */
+static int art_keep(u32 a, u32 b, const char *head, u32 color, const char *want) {
+    u32 at = dom_art_used, o = at; if (!dom_art_mem || dom_narts >= DOM_ARTS) return 0;
+    #define AP(c_) do { if (o + 1 >= dom_art_max) return 0; dom_art_mem[o++] = (u8)(c_); } while (0)
+    if (head) while (*head) AP(*head++);
+    for (; a < b; a++) AP(dom_src[a]);
+    if (want && want[0]) for (int i = 0; i < dom_count; i++) {                      /* <use href="#want">: that part of another drawing */
+        const Node *e = &dom_n[i]; if (e->tag != T_svg || e->type != DN_ELEM || e->first < 0) continue; const Node *t = &dom_n[e->first]; int n = strlen_(want), done = 0;
+        for (u32 k = t->a; k + (u32)n + 6 < t->b && !done; k++) {
+            if (dom_src[k] != ' ' || mem_cmp(dom_src + k + 1, "id=", 3)) continue; u32 q = k + 4; u8 qc = dom_src[q]; if (qc == '"' || qc == '\'') q++; else qc = 0;
+            if (mem_cmp(dom_src + q, want, n) || !(qc ? dom_src[q + (u32)n] == qc : dom_src[q + (u32)n] == ' ' || dom_src[q + (u32)n] == '>')) continue;
+            u32 s = k; while (s > t->a && dom_src[s] != '<') s--; u32 tl = 0; while (s + 1 + tl < t->b && lc(dom_src[s + 1 + tl]) >= 'a' && lc(dom_src[s + 1 + tl]) <= 'z') tl++; if (!tl) break;
+            u32 z = k; while (z < t->b && dom_src[z] != '>') z++; int depth = 1; if (z > s && dom_src[z - 1] == '/') { depth = 0; z++; }
+            while (depth && ++z < t->b) if (dom_src[z] == '<') { int cl = z + 1 < t->b && dom_src[z + 1] == '/'; if (z + 1 + (u32)cl + tl < t->b && !mem_cmp(dom_src + z + 1 + cl, dom_src + s + 1, (int)tl)) { if (cl) { depth--; } else depth++; } }
+            if (depth) break; while (z < t->b && dom_src[z] != '>' && dom_src[z - 1] != '>') z++; if (z < t->b && dom_src[z] == '>') z++;
+            for (const char *p = "<defs>"; *p; p++) AP(*p); for (u32 y = s; y < z; y++) AP(dom_src[y]); for (const char *p = "</defs>"; *p; p++) AP(*p); done = 1;
+        }
+        if (done) break;
+    }
+    if (head) for (const char *p = "</svg>"; *p; p++) AP(*p);
+    u32 sum = art_sum(dom_art_mem + at, o - at); for (int i = 0; i < dom_narts; i++) if (dom_art[i].len == o - at && dom_art[i].sum == sum && dom_art[i].color == color) return i + 1;
+    DomArt *d = &dom_art[dom_narts++]; d->off = at; d->len = o - at; d->sum = sum; d->color = color; dom_art_used = o; return dom_narts;
+}
+/* what was kept, as a picture file (data: addresses undone); 0: it's gone */
+u32 dom_art_open(int n, u8 *out, u32 max) {
+    if (n < 1 || n > dom_narts || !dom_art_mem) return 0; const DomArt *d = &dom_art[n - 1]; const u8 *p = dom_art_mem + d->off, *e = p + d->len; if (d->off + d->len > dom_art_max || art_sum(p, d->len) != d->sum) return 0;
+    u32 o = 0; if (d->len < 12 || mem_cmp(p, "data:", 5)) { while (p < e && o < max) out[o++] = *p++; return o; }
+    int b64 = 0; while (p < e && *p != ',') { if (*p == ';' && p + 7 <= e && !mem_cmp(p + 1, "base64", 6)) b64 = 1; p++; } p++;
+    u32 v = 0; int bits = 0;
+    while (p < e && o < max) {
+        int c = *p++; if (c == '%' && p + 1 < e) { int h = 0; for (int k = 0; k < 2; k++) { int x = p[k]; h = h * 16 + (x >= '0' && x <= '9' ? x - '0' : (lc(x) >= 'a' && lc(x) <= 'f') ? lc(x) - 'a' + 10 : 0); } c = h; p += 2; } else if (c == '&' && p + 5 <= e && !mem_cmp(p, "quot;", 5)) { c = '"'; p += 5; } else if (c == '&' && p + 4 <= e && !mem_cmp(p, "amp;", 4)) p += 4; else if (c == '&' && p + 3 <= e && (!mem_cmp(p, "lt;", 3) || !mem_cmp(p, "gt;", 3))) { c = *p == 'l' ? '<' : '>'; p += 3; } else if (c == '&' && p + 4 <= e && !mem_cmp(p, "#39;", 4)) { c = '\''; p += 4; }
+        if (!b64) { out[o++] = (u8)c; continue; }
+        int x = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' || c == '-' ? 62 : c == '/' || c == '_' ? 63 : -1; if (x < 0) continue;
+        v = v << 6 | (u32)x; bits += 6; if (bits >= 8) { bits -= 8; out[o++] = (u8)(v >> bits); }
+    }
+    return o;
+}
 static int usable_pic(const char *s) {
+    if (!mem_cmp(s, "halcyon:", 8)) return 1;
     if (!s[0] || !mem_cmp(s, "data:", 5) || !mem_cmp(s, "blob:", 5)) return 0;
     int n = 0; while (s[n] && s[n] != '?') n++;
-    if (n > 4 && (!mem_cmp(s + n - 4, ".svg", 4) || !mem_cmp(s + n - 5, ".avif", 5))) return 0;
+    if (n > 5 && !mem_cmp(s + n - 5, ".avif", 5)) return 0;
     return 1;
 }
 static int from_srcset(const Node *e, const char *attr, char *out, int max) {
@@ -217,36 +260,69 @@ static int pic_src(const Node *e, char *out, int max) {
     if (from_srcset(e, "srcset", out, max) || from_srcset(e, "data-srcset", out, max)) return 1;
     for (int i = 0; lazy[i]; i++) if (dom_attr(e, lazy[i], out, max) && usable_pic(out)) return 1;
     if (dom_attr(e, "src", out, max) && usable_pic(out)) return 1;
+    { u32 a, b; if (dom_attr_at(e, "src", &a, &b) && b > a + 180 && b - a < 300000 && !mem_cmp(dom_src + a, "data:image/", 11)) { int n = art_keep(a, b, 0, 0, 0); if (n) { art_name(n, out); return 1; } } }
     if (e->parent >= 0 && dom_n[e->parent].tag == T_picture)
         for (int k = dom_n[e->parent].first; k >= 0; k = dom_n[k].next)
-            if (dom_n[k].tag == T_source && !attr_has(&dom_n[k], "type", "avif") && !attr_has(&dom_n[k], "type", "svg") && (from_srcset(&dom_n[k], "srcset", out, max) || from_srcset(&dom_n[k], "data-srcset", out, max))) return 1;
+            if (dom_n[k].tag == T_source && !attr_has(&dom_n[k], "type", "avif") && (from_srcset(&dom_n[k], "srcset", out, max) || from_srcset(&dom_n[k], "data-srcset", out, max))) return 1;
     out[0] = 0; return 0;
 }
 static void put_attr(const char *name, const char *v) {
     putc_(' '); put(name); put("=\""); for (; *v; v++) { if (*v == '"') put("%22"); else if (*v == '&') put("&amp;"); else putc_(*v); } putc_('"');
 }
 static int num_attr(const Node *e, const char *name) { char t[8]; if (!dom_attr(e, name, t, sizeof t)) return 0; int v = 0, k = 0; while (t[k] >= '0' && t[k] <= '9') v = v * 10 + t[k++] - '0'; return t[k] == '%' ? 0 : v; }
+static u32 bg_of(int i) { for (; i >= 0; i = dom_n[i].parent) if (dom_s[i].bg < 0xFF000000u && (dom_s[i].disp != CD_INLINE || dom_s[i].pill || !dom_n[i].parent)) return dom_s[i].bg; return 0xFFFFFF; }
+static int sc(int px) { int v = px * 5 / 8; return v > 0 ? v : 1; }      /* the page's pixels to ours */
+static void put_img_end(const Node *e, const Style *s, int w, int h) {
+    if (w > 0) { put(" width="); putn(sc(w)); } if (h > 0) { put(" height="); putn(sc(h)); }
+    if (s) { if (s->rad) { put(" rad="); putn(sc(s->rad) > 60 ? 60 : sc(s->rad)); } u32 bg = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF; if (s->bg < 0xFF000000u && !s->bimg) bg = s->bg; if (bg != 0xFFFFFF) { put(" bk=\""); put6(bg); putc_('"'); } }
+}
 static void put_img(const Node *e, const Style *s) {
     static char u[512]; if (!pic_src(e, u, sizeof u)) return;
     int w = num_attr(e, "width"), h = num_attr(e, "height");
     if ((w && w <= 2) || (h && h <= 2)) return;                                /* counting pixels */
-    if (s && s->w > 2 && s->w < 480) { h = w ? h * s->w / w : 0; w = s->w; }
-    put("<img"); put_attr("src", u);
-    if (w) { put(" width="); putn(w * 5 / 8 ? w * 5 / 8 : 1); } if (h) { put(" height="); putn(h * 5 / 8 ? h * 5 / 8 : 1); }
+    if (s) { int sw = s->w > 2 && s->w < 480 ? s->w : 0, sh = s->h > 2 && s->h < 1000 ? s->h : 0; if (sw && sh) { w = sw; h = sh; } else if (sw) { h = w ? h * sw / w : 0; w = sw; } else if (sh) { w = h ? w * sh / h : 0; h = sh; } if (s->maxw > 2 && w > s->maxw) { h = h * s->maxw / w; w = s->maxw; } }
+    put("<img"); put_attr("src", u); put_img_end(e, s, w, h);
     char t[80]; if (dom_attr(e, "alt", t, sizeof t) && t[0]) put_attr("alt", t);
     if (s && s->fl && w && w <= 240) put(s->fl == 1 ? " align=left" : " align=right");
     putc_('>');
 }
+/* a drawing in the page: kept in the store, and written as a picture */
+static int svg_size(const Node *e, const Style *s, int *w, int *h) {
+    char t[48]; int *o[2] = { w, h }; static const char *const an[] = { "width", "height" }; *w = *h = 0;
+    for (int k = 0; k < 2; k++) if (dom_attr(e, an[k], t, sizeof t)) { int v = 0, q = 0, f = 0; while (t[q] >= '0' && t[q] <= '9') { if (v < 10000) v = v * 10 + t[q] - '0'; q++; } if (t[q] == '.') { q++; if (t[q] >= '0' && t[q] <= '9') f = t[q] - '0'; while (t[q] >= '0' && t[q] <= '9') q++; } if (t[q] == 'e' && t[q + 1] == 'm') v = (v * 10 + f) * s->font / 10; else if (t[q] == 'r') v = (v * 10 + f) * 16 / 10; else if (t[q] == '%') v = 0; *o[k] = v; }
+    if (s->w > 0) *w = s->w; if (s->h > 0) *h = s->h;
+    int vw = 0, vh = 0; if (dom_attr(e, "viewbox", t, sizeof t)) { int v[4] = { 0, 0, 0, 0 }, n = 0, q = 0; while (t[q] && n < 4) { while (t[q] && !((t[q] >= '0' && t[q] <= '9') || t[q] == '-' || t[q] == '.')) q++; if (!t[q]) break; int neg = t[q] == '-'; if (neg) q++; while (t[q] >= '0' && t[q] <= '9') { if (v[n] < 100000) v[n] = v[n] * 10 + t[q] - '0'; q++; } if (t[q] == '.') { q++; while (t[q] >= '0' && t[q] <= '9') q++; } if (neg) v[n] = -v[n]; n++; } vw = v[2]; vh = v[3]; }
+    if (vw > 0 && vh > 0) { if (*w && !*h) *h = *w * vh / vw; else if (*h && !*w) *w = *h * vw / vh; else if (!*w) { *w = vw; *h = vh; } }
+    if (!*w) *w = *h ? *h : 24; if (!*h) *h = *w;
+    if (*w > 480) { *h = *h * 480 / *w; *w = 480; } return *w > 2 && *h > 2 && *h < 2000;
+}
+static void put_svg(int i) {
+    const Node *e = &dom_n[i]; const Style *s = &dom_s[i]; int w, h; if (e->first < 0 || dom_n[e->first].b - dom_n[e->first].a < 8 || !svg_size(e, s, &w, &h)) return;
+    static char head[700], want[80]; int k = 0; const Node *t = &dom_n[e->first]; want[0] = 0;
+    #define H(s_) do { for (const char *q_ = (s_); *q_ && k < 690; q_++) head[k++] = *q_; } while (0)
+    H("<svg "); for (u32 q = e->a; q < e->b && k < 600; q++) if (dom_src[q] != '/' || q + 1 < e->b) head[k++] = (char)dom_src[q];
+    if (k >= 600) { char v[60]; k = 5; if (dom_attr(e, "viewbox", v, sizeof v)) { H("viewBox=\""); H(v); H("\""); } if (dom_attr(e, "fill", v, sizeof v)) { H(" fill=\""); H(v); H("\""); } if (dom_attr(e, "stroke", v, sizeof v)) { H(" stroke=\""); H(v); H("\""); } }
+    if (s->fill == 0xFE000000u) H(" style=\"fill:none\""); else if (s->fill < 0xFE000000u) { H(" style=\"fill:#"); for (int z = 20; z >= 0; z -= 4) head[k++] = "0123456789ABCDEF"[(s->fill >> z) & 15]; H("\""); }
+    H(">"); head[k] = 0;
+    for (u32 q = t->a; q + 12 < t->b; q++) if (dom_src[q] == '<' && !mem_cmp(dom_src + q, "<use", 4)) { while (q < t->b && dom_src[q] != '>' && dom_src[q] != '#') q++; if (q < t->b && dom_src[q] == '#') { int z = 0; q++; while (q < t->b && dom_src[q] != '"' && dom_src[q] != '\'' && dom_src[q] != '>' && z < 79) want[z++] = (char)dom_src[q++]; want[z] = 0; } break; }
+    int n = art_keep(t->a, t->b, head, s->color, want); if (!n) return;
+    char u[24]; art_name(n, u); put("<img"); put_attr("src", u); put_img_end(e, s, w, h); char al[40]; if (dom_attr(e, "aria-label", al, sizeof al) && al[0]) put_attr("alt", al); putc_('>');
+}
+/* an empty box with a picture behind it: the picture */
+static void put_back(int i) {
+    const Style *s = &dom_s[i]; put("<img"); put_attr("src", css_text(s->bimg - 1)); int w = s->w > 2 ? s->w : 0, h = s->h > 2 ? s->h : s->minh > 2 ? s->minh : 0; if (w > 480) { h = h * 480 / w; w = 480; } if (h > 320) h = 320; if (!w) h = 0; put_img_end(&dom_n[i], s, w, h); putc_('>');
+}
 /* what a link or button with no text is for: its label */
-static int has_pic(int i) { for (int k = dom_n[i].first; k >= 0; k = dom_n[k].next) { static char u[512]; if (dom_n[k].flags & DF_HIDE) continue; if (dom_n[k].tag == T_img && pic_src(&dom_n[k], u, sizeof u)) return 1; if (dom_n[k].type == DN_ELEM && has_pic(k)) return 1; } return 0; }
+static int has_pic(int i) { for (int k = dom_n[i].first; k >= 0; k = dom_n[k].next) { static char u[512]; if (dom_n[k].flags & DF_HIDE) continue; if (dom_n[k].flags & DF_BACK) return 1; if (dom_n[k].type == DN_ELEM && dom_n[k].tag == T_svg) { int w, h; if (dom_n[k].first >= 0 && dom_art_mem && svg_size(&dom_n[k], &dom_s[k], &w, &h)) return 1; continue; } if (dom_n[k].tag == T_img && pic_src(&dom_n[k], u, sizeof u)) return 1; if (dom_n[k].type == DN_ELEM && has_pic(k)) return 1; } return 0; }
 static void put_label(int i) {
     char t[48]; const Node *e = &dom_n[i];
     if (e->tlen || has_pic(i)) return;
     if ((dom_attr(e, "aria-label", t, sizeof t) && t[0]) || (dom_attr(e, "title", t, sizeof t) && t[0])) put(t); else if (e->tag == T_button) put("Go");
 }
 /* the style, short, in one attribute for html.c: C colour, G background, A alignment, b bold, s size,
- * N no bullet, U capitals, and the box: E border colour, K its sides, l r t b space inside, w width, m centred */
-static u32 bg_of(int i) { for (; i >= 0; i = dom_n[i].parent) if (dom_s[i].bg < 0xFF000000u && (dom_s[i].disp != CD_INLINE || !dom_n[i].parent)) return dom_s[i].bg; return 0xFFFFFF; }
+ * N no bullet, U capitals, M and m the room above and below, P a shape behind words in a line (colour and corners), D links
+ * without a line; and the box: E border colour, K its sides, l r t d space inside, q round corners, g/h a second colour (down,
+ * across), x width, z centred */
 static void put_style(int i, int block) {
     const Node *e = &dom_n[i]; const Style *s = &dom_s[i], *p = e->parent >= 0 ? &dom_s[e->parent] : 0; u32 on0 = on;
     put(" hs=\""); u32 on1 = on;
@@ -255,18 +331,28 @@ static void put_style(int i, int block) {
         if (s->has_color && (!p || !p->has_color || p->color != s->color || (e->tag == T_a && s->spec_col))) { putc_('C'); put6(s->color); }
         int natb = e->tag == T_b || e->tag == T_strong || (e->tag >= T_h1 && e->tag <= T_h6) || e->tag == T_th;
         if (p && s->bold && !p->bold && !natb) put("b1");
-        int natbig = e->tag == T_h1 || e->tag == T_h2; if (natbig ? !s->big : p && s->big && !p->big) put(s->big ? "s1" : "s0");
+        int natl = e->tag == T_h1 || e->tag == T_h2 ? 2 : 0; if (natl ? s->lvl != 2 : p && s->lvl != p->lvl) { putc_('s'); putn(s->lvl); }
         if (s->upper && (!p || !p->upper)) put("U1"); else if (!s->upper && p && p->upper) put("U0");
-        if (block) {
+        u32 back = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF; int rad = s->rad ? sc(s->rad) : 0;
+        if (e->tag == T_a && s->nodeco) put("D1");
+        if (!block) { if (s->bg < 0xFF000000u && (s->bg != back || s->pill) && s->disp != CD_NONE && !s->bimg) { putc_('P'); put6(s->bg); putc_("0123456789ABCDEF"[rad > 15 ? 15 : rad]); } }
+        else {
             if (s->align && (!p || p->align != s->align)) { putc_('A'); putc_((char)s->align); }
-            u32 back = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF;
-            int g = s->bg < 0xFF000000u && s->bg != back, k = s->bmask && s->bcol != back ? s->bmask : 0;
-            if (g) { putc_('G'); put6(s->bg); }
-            if (k) { putc_('E'); put6(s->bcol); putc_('K'); putn(k); }
-            if (g || k) {
-                #define PAD(c_, v_, m_) do { int q_ = (v_) / 2; if (q_ > (m_)) q_ = (m_); if (q_ > 0) { putc_(c_); putn(q_); } } while (0)
-                PAD('l', s->pl, 8); PAD('r', s->pr, 8); PAD('t', s->pt, 8); PAD('d', s->pb, 8);
-            }
+            int cell = e->parent >= 0 && (dom_n[e->parent].flags & DF_ROW), pic = s->bimg && (s->bcover || !s->brep) && !s->bcon && e->tlen;
+            int g = s->bg < 0xFF000000u && (s->bg != back || s->bg2 < 0xFF000000u), k = s->bmask && s->bcol != back ? s->bmask : 0; u32 ec = s->bcol;
+            if (s->shadow && !k && s->disp != CD_INLINE) { k = 15; ec = 0; for (int z = 0; z < 24; z += 8) ec |= (((back >> z) & 255) * 13 / 16 + (css_luma(back) < 60 ? 40 : 0)) << z; }
+            if (g || pic) { putc_('G'); put6(s->bg < 0xFF000000u ? s->bg : back); } if (g && s->bg2 < 0xFF000000u && !pic) { putc_(s->across ? 'h' : 'g'); put6(s->bg2); }
+            if (k) { putc_('E'); put6(ec); putc_('K'); putn(k); }
+            #define PAD(c_, v_, m_) do { int q_ = (v_) / 2; if (q_ > (m_)) q_ = (m_); if (q_ > 0) { putc_(c_); putn(q_); } } while (0)
+            int mt = s->mt > 0 ? s->mt : 0, mb = s->mb > 0 ? s->mb : 0;
+            if (g || k || pic) {
+                PAD('l', s->pl, 12); PAD('r', s->pr, 12); PAD('t', s->pt, 24); PAD('d', s->pb, 24); if (rad) { putc_('q'); putn(rad > 40 ? 40 : rad); }
+                int w = s->w > 0 ? s->w : s->maxw > 0 ? s->maxw : 0; if (w >= 160 && w < 640 && !cell) { putc_('x'); putn(sc(w + (s->w > 0 ? 0 : 0))); if (s->autom == 3 || (p && p->align == 'C')) put("z1"); }
+            } else { mt += s->pt > 0 ? s->pt : 0; mb += s->pb > 0 ? s->pb : 0; }
+            if (cell) mt = mb = 0; else if (p && p->gap > 0 && !(dom_n[e->parent].flags & (DF_ROW | DF_LINK)) && (p->disp == CD_FLEX || p->disp == CD_GRID)) mt += p->gap;      /* one under another: the gap */
+            #define GAP(c_, v_) do { int q_ = (v_) / 2; if (q_ > 24) q_ = 24; if (q_ > 0 || natural) { putc_(c_); putn(q_); } } while (0)
+            int natural = e->tag == T_p || (e->tag >= T_h1 && e->tag <= T_h6); GAP('M', mt); GAP('m', mb);
+            if (pic) { putc_('"'); put_attr("bkp", css_text(s->bimg - 1)); put(" bkd="); putn(s->bdark); put(" hs2=\""); }
         }
         if (e->tag == T_ul || e->tag == T_ol || e->tag == T_li || e->tag == T_menu) if (s->nobullet) put("N1");
     }
@@ -311,14 +397,15 @@ static void measure_tree(void) {
         Node *e = &dom_n[i]; if (e->flags & DF_HIDE) continue;
         if (e->type == DN_TEXT) { u32 n = 0; int sp = 1; for (u32 k = e->a; k < e->b && n < 100000; k++) { u8 c = dom_src[k]; if (ws(c)) { if (!sp) n++; sp = 1; } else if ((c & 0xC0) != 0x80) { n++; sp = 0; } } if (n == 1 && blank(e)) n = 0; e->tlen = n; }
         if (e->tag == T_title) { e->tlen = 0; continue; }
-        if (e->type == DN_ELEM && dom_s[i].disp != CD_INLINE && dom_s[i].disp != CD_ITEM && e->tag != T_td) e->flags |= DF_BLOCKS;
+        if (e->type == DN_ELEM && dom_s[i].disp != CD_INLINE && dom_s[i].disp != CD_ITEM && e->tag != T_td && e->tag != T_button && e->tag != T_svg) e->flags |= DF_BLOCKS;
         if (e->parent >= 0) { Node *p = &dom_n[e->parent]; p->tlen += e->tlen; if (e->flags & DF_BLOCKS) p->flags |= DF_BLOCKS; }
     }
 }
-static int shown(int k) { const Node *e = &dom_n[k]; if (e->flags & (DF_HIDE | DF_DROP)) return 0; if (e->type == DN_TEXT) return e->tlen > 0; if (e->tag == T_input || e->tag == T_select || e->tag == T_textarea) return 1; if (e->tag == T_br || e->tag == T_wbr) return 0; return e->tlen > 0 || has_pic(k) || e->tag == T_img || e->first >= 0; }
+static int shown(int k) { const Node *e = &dom_n[k]; if (e->flags & (DF_HIDE | DF_DROP)) return 0; if (e->flags & DF_BACK) return 1; if (e->type == DN_ELEM && e->tag == T_svg) return dom_art_mem != 0 && e->first >= 0; if (e->type == DN_TEXT) return e->tlen > 0; if (e->tag == T_input || e->tag == T_select || e->tag == T_textarea) return 1; if (e->tag == T_br || e->tag == T_wbr) return 0; return e->tlen > 0 || has_pic(k) || e->tag == T_img || e->first >= 0; }
 static int small_kid(int k, int depth) {                    /* a short, one-line thing: a menu entry, a label, a button */
     const Node *e = &dom_n[k]; if (e->type == DN_TEXT) return e->tlen <= 28;
     if (e->tlen > 28 || e->tag == T_table || e->tag == T_form || e->tag == T_pre || (e->tag >= T_h1 && e->tag <= T_h3)) return 0;
+    if (e->tag == T_svg) { int w, h; return svg_size(e, &dom_s[k], &w, &h) && w <= 64; } if (e->flags & DF_BACK) return 0;
     if (e->tag == T_img) return dom_s[k].w > 0 && dom_s[k].w <= 40;
     int blocks = 0; for (int c = e->first; c >= 0; c = dom_n[c].next) { if (!shown(c)) continue; if (depth > 6 || !small_kid(c, depth + 1)) return 0; blocks += (dom_n[c].flags & DF_BLOCKS) != 0; }
     return blocks <= 1;
@@ -327,7 +414,12 @@ static void make_inline(int k) { dom_n[k].flags |= DF_INL; for (int c = dom_n[k]
 static void tame_text(void) {                               /* long text stays small, however big the page wants it; so do links that are only a mark */
     for (int i = 0; i < dom_count; i++) {
         Node *e = &dom_n[i]; Style *s = &dom_s[i]; if (e->type != DN_ELEM) { s->zero = 0; continue; } s->zero = 0;
-        if (s->big && (e->tlen > 90 || (e->parent >= 0 && dom_s[e->parent].zero && s->font <= dom_s[e->parent].font))) { s->big = 0; s->zero = 1; }
+        if (s->lvl == 2 && e->tlen > 70) s->lvl = 1; if (s->lvl == 1 && e->tlen > 220) s->lvl = 0;
+        if (e->parent >= 0 && s->font <= dom_s[e->parent].font && s->lvl > dom_s[e->parent].lvl && dom_n[e->parent].tag != T_body) s->lvl = dom_s[e->parent].lvl;
+        if (s->pill && e->tag != T_select && e->tag != T_textarea && (e->tlen > 48 || (e->flags & DF_BLOCKS && s->disp == CD_INLINE) || (e->tag != T_button && e->tag != T_input && e->tag != T_select && e->tag != T_textarea && !e->tlen))) {     /* too much for a shape in a line: a box, or just its colour */
+            s->pill = 0; if (s->disp == CD_ITEM && e->tlen && e->tag != T_button) s->disp = CD_BLOCK; else if (e->tag != T_button || e->tlen > 48) { u32 back = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF; int d = css_luma(s->color) - css_luma(back); if (d < 60 && d > -60) { s->color = css_luma(back) < 128 ? 0xF0F0F0 : 0x202020; s->has_color = 1; s->spec_col = 1; } s->bg = 0xFF000000u; }
+        }
+        if (s->bimg && !e->tlen && s->bcon + (s->brep && !s->bcover && !s->bcon) < 2 && !(e->flags & DF_HIDE) && e->tag != T_body && e->tag != T_html && (s->bcover || s->bcon || (s->w >= 60 && (s->h >= 40 || s->minh >= 40)) ) && !has_pic(i)) e->flags |= DF_BACK;
         if (e->tag == T_a && e->tlen == 1 && e->first >= 0 && e->first == e->last && dom_n[e->first].type == DN_TEXT) { u32 k = dom_n[e->first].a; while (ws(dom_src[k])) k++; if (dom_src[k] == '#' || (dom_src[k] == 0xC2 && (dom_src[k + 1] == 0xB6 || dom_src[k + 1] == 0xA7))) e->flags |= DF_HIDE; }
     }
     for (int i = 1; i < dom_count; i++) if (dom_n[dom_n[i].parent].flags & DF_HIDE) dom_n[i].flags |= DF_HIDE;
@@ -351,16 +443,19 @@ static void enter(int i, int *closes) {                     /* writes the start;
     int cell = e->parent >= 0 && (dom_n[e->parent].flags & DF_ROW) && e->tag != T_br;
     if (cell) { put("<hcell"); if (s->span > 1) { put(" n="); putn(s->span); } if (s->grow) put(" g=1"); putc_('>'); *closes |= 1; }
     else if (e->parent >= 0 && (((e->flags & DF_INL) && (dom_n[e->parent].flags & DF_LINK)) || s->disp == CD_ITEM)) put("<hsp>");
-    if (e->tag == T_img) { put_img(e, s); return; }
+    if (e->flags & DF_BACK) { put_back(i); return; }
+    if (e->tag == T_svg) { int far = 0; for (int q = i, k = 0; q >= 0 && k < 4; q = dom_n[q].parent, k++) far |= dom_s[q].abs; if (!far || (s->w > 0 && s->w <= 64) || (dom_n[i].parent >= 0 && dom_n[dom_n[i].parent].tag == T_a)) put_svg(i); return; }      /* (big ones laid over the page are decoration) */
+    if (e->tag == T_img) { int box = !(e->flags & DF_INL) && s->disp != CD_INLINE && s->disp != CD_ITEM && (s->mt > 0 || s->mb > 0 || s->autom == 3); if (box) { put("<div"); put_style(i, 1); if (s->autom == 3) put(" align=center"); putc_('>'); } put_img(e, s); if (box) put("</div>"); return; }
     if (e->tag == T_video || e->tag == T_audio || e->tag == T_canvas) {
         char u[256]; if (e->tag != T_canvas && dom_attr(e, "poster", u, sizeof u) && usable_pic(u)) { put("<img"); put_attr("src", u); put(" alt=\"Video\">"); }
         return;
     }
-    if (e->tag == T_a && !(e->flags & DF_INL) && s->disp != CD_INLINE && s->disp != CD_ITEM) { put("<div"); put_style(i, 1); putc_('>'); *closes |= 2; }
+    int wrap = e->tag == T_a || e->tag == T_table || e->tag == T_form || e->tag == T_pre || e->tag == T_blockquote || e->tag == T_dl || ((e->tag == T_ul || e->tag == T_ol || e->tag == T_menu || e->tag == T_dir) && !(e->flags & DF_ROW && 0));
+    if (wrap && !(e->flags & DF_INL) && s->disp != CD_INLINE && s->disp != CD_ITEM) { put("<div"); put_style(i, 1); putc_('>'); *closes |= 2; }
     if (t) {
         *closes |= 4; putc_('<'); put(t);
         copy_attrs(e, t == tag_name[e->tag] && e->tag != T_li && e->tag != T_p ? keep : keep_few);
-        if (!(*closes & 2)) put_style(i, block); else if (s->has_color) { put(" hs=\"C"); put6(s->color); putc_('"'); }
+        if (!(*closes & 2)) put_style(i, block); else if (e->tag == T_a) { put(" hs=\""); if (s->has_color) { putc_('C'); put6(s->color); } if (s->nodeco) put("D1"); putc_('"'); } else if (s->nobullet && (e->tag == T_ul || e->tag == T_ol || e->tag == T_menu)) put(" hs=\"N1\"");
         putc_('>');
     }
     if (e->flags & DF_ROW) { put("<hrow f="); putn(s->disp == CD_GRID ? 2 : 1); if (s->disp == CD_GRID) { put(" n="); putn(s->cols); } put(" g="); putn(s->gap > 0 ? (s->gap / 2 > 10 ? 10 : s->gap / 2) : 0); if (s->just) { put(" j="); putc_((char)s->just); } if (s->wrap) put(" w=1"); if (s->center) put(" v=1"); putc_('>'); *closes |= 8; }
@@ -377,9 +472,10 @@ static int never(const Node *e) {
     int t = e->tag;
     if (t == T_meta) return !attr_has(e, "http-equiv", "refresh");
     if (t == T_button && attr_has(e, "hj", "")) return 0;   /* a script listens (webjs.c) */
+    if (t == T_button) for (int p = e->parent; p >= 0; p = dom_n[p].parent) if (dom_n[p].tag == T_pre || dom_n[p].tag == T_code || dom_n[p].tag == T_p) return 0;      /* a word that opens a note: the word */
     if (t == T_button) { for (int p = e->parent; p >= 0; p = dom_n[p].parent) if (dom_n[p].tag == T_form) return attr_has(e, "type", "button") && !attr_has(e, "onclick", ""); return !attr_has(e, "onclick", ""); }
     if (t == T_iframe) { char u[16]; return !dom_attr(e, "src", u, sizeof u) || !u[0] || attr_has(e, "src", "googletag") || attr_has(e, "src", "about:") || (num_attr(e, "width") && num_attr(e, "width") < 10); }
-    return t == T_script || t == T_style || t == T_noscript || t == T_template || t == T_svg || t == T_math || t == T_link || t == T_base || t == T_col || t == T_source || t == T_track || t == T_wbr || t == T_area;
+    return t == T_script || t == T_style || t == T_noscript || t == T_template || (t == T_svg && !dom_art_mem) || t == T_math || t == T_link || t == T_base || t == T_col || t == T_source || t == T_track || t == T_wbr || t == T_area;
 }
 u32 dom_emit(char *out, u32 max) {
     O = out; on = 0; omax = max;
@@ -394,7 +490,7 @@ u32 dom_emit(char *out, u32 max) {
                 if (!cell) raw(e->a, e->b); else if (e->tlen) { put("<hcell>"); raw(e->a, e->b); put("</hcell>"); }
             } else if (go) {
                 if (e->parent >= 0 && (dom_n[e->parent].flags & DF_ROW) && !shown(i)) go = 0;
-                else { enter(i, &c); if (e->tag == T_img || e->tag == T_video || e->tag == T_audio || e->tag == T_canvas) { if (c & 1) put("</hcell>"); go = 0; } }
+                else { enter(i, &c); if (e->tag == T_img || e->tag == T_svg || (e->flags & DF_BACK) || e->tag == T_video || e->tag == T_audio || e->tag == T_canvas) { if (c & 1) put("</hcell>"); go = 0; } }
             }
             if (go && e->type == DN_ELEM) { cl[d < MAXDEPTH + 7 ? d : MAXDEPTH + 7] = (u8)c; if (e->first >= 0) { d++; i = e->first; continue; } leave(i, c); }
         }
