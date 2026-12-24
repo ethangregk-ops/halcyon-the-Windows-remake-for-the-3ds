@@ -102,10 +102,19 @@ static void sorts(const char *url, const char *ue, const char *first) {
     const char *r = find(url, ue, "reddit.com/r/"), *z; if (!r) return; r += 10; z = r + 3; while (z < ue && *z != '/' && *z != '?' && *z != '#') z++; if (z == r + 3) return;
     const char *now = z < ue && *z == '/' ? z + 1 : ue; put("<p class=\"r\">"); put(first);
     for (int k = 0; k < 4; k++) { if (k) put(" | "); int here = at_(now, ue, ad[k]) || (!k && (now >= ue || *now == '?')); if (here) { put("<b>"); put(nm[k]); put("</b>"); continue; } put("<a href=\""); putn(r, z); put("/"); put(ad[k]); put("\">"); put(nm[k]); put("</a>"); } put("</p>");
+    if (at_(now, ue, "top/")) {                              /* the best of a day, a week... : other posts each time */
+        static const char *const tn[] = { "Today", "Week", "Month", "Year", "All time" }, *const ta[] = { "day", "week", "month", "year", "all" }; const char *t = find(now, ue, "t="); while (t && t[-1] != '?' && t[-1] != '&') t = find(t + 1, ue, "t="); put("<p>");
+        for (int k = 0; k < 5; k++) { if (k) put(" | "); if (t ? at_(t + 2, ue, ta[k]) : !k) { put("<b>"); put(tn[k]); put("</b>"); continue; } put("<a href=\""); putn(r, z); put("/top/?t="); put(ta[k]); put("\">"); put(tn[k]); put("</a>"); } put("</p>");
+    }
+}
+/* the next few posts: the same page's address, from after the last post on */
+static void next_posts(const char *url, const char *ue, const char *id, const char *idz) {
+    const char *q = url, *t; while (q < ue && *q != '?' && *q != '#') q++; for (const char *c = id; c < idz; c++) if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_')) return;
+    put("<p class=\"r\"><a href=\""); putn(url, q); put("?"); t = find(q, ue, "t="); while (t && t[-1] != '?' && t[-1] != '&') t = find(t + 1, ue, "t="); if (t) { const char *z = t; while (z < ue && *z != '&' && *z != '#') z++; putn(t, z); put("&amp;"); } put("after="); putn(id, idz); put("\"><b>Next posts</b></a></p>");
 }
 /* The regular site keeps what it knows of a post in <shreddit-post ...>'s attributes, and a comment's in <shreddit-comment ...>'s. url: the page's address */
 u32 site_reddit(const char *url, const char *in, u32 n, char *o, u32 max) {
-    const char *e = in + n, *p = in, *z, *v, *ue = url + len_(url); int posts = 0, comments = 0, thread = find(url, ue, "/comments/") != 0; O = o; on = 0; omax = max;
+    const char *e = in + n, *p = in, *z, *v, *ue = url + len_(url); const char *id = 0, *idz = 0, *aft = find(url, ue, "after=t3_"); int same = 0, posts = 0, comments = 0, thread = find(url, ue, "/comments/") != 0; O = o; on = 0; omax = max;
     head("Reddit"); put("<form action=\"https://www.reddit.com/search/\" method=\"get\"><a href=\"https://www.reddit.com/r/popular/\"><b>Reddit</b></a> <input type=\"text\" name=\"q\" placeholder=\"Search Reddit\"> <input type=\"submit\" value=\"Search\"></form>");
     { const char *t = find(in, e, "<title"), *te = t ? tag_end(t, e) : 0, *x = te ? find(te, e, "</title>") : 0; if (x) { put("<p class=\"s\">"); inner(te + 1, x, 0); put("</p>"); } }
     if (!thread) sorts(url, ue, "");
@@ -119,7 +128,9 @@ u32 site_reddit(const char *url, const char *in, u32 n, char *o, u32 max) {
         { const char *b, *m = holder(te, next, "slot", "text-body", 0, &b); if (!m) m = holder(te, next, "id", "-post-rtjson-content", 1, &b); if (m) { if (thread) inner(m, b, 1); else { put("<p>"); u32 at = on; inner(m, b, 0); if (on > at + 240) { on = at + 240; while (on > at && ((u8)O[on] & 0xC0) == 0x80) on--; for (u32 k = on; k > at && k + 9 > on; k--) if (O[k - 1] == '&') { on = k - 1; break; } put("..."); } put("</p>"); } } }
         put("<p class=\"s\">"); count(p, te, "score", " point | ", " points | "); put("<a href=\""); putn(link, lz); put("\">"); { u32 at = on; count(p, te, "comment-count", " comment", " comments"); if (on == at) put("Comments"); } put("</a>");
         if ((v = attr(p, te, "content-href", &z)) != 0 && (at_(v, z, "http://") || at_(v, z, "https://")) && !at_(v, z, "https://www.reddit.com/") && !find(v, z, "redd.it")) { const char *h = find(v, z, "://"); h += 3; const char *he = h; while (he < z && *he != '/') he++; put(" | <a href=\""); putn(v, z); put("\">"); putn(h, he); put("</a>"); }
-        put("</p></div>"); posts++; p = te;
+        put("</p></div>"); posts++;
+        if ((v = attr(p, te, "id", &z)) != 0 && at_(v, z, "t3_")) { id = v; idz = z; if (aft) { const char *x = aft + 6, *y = v; while (x < ue && y < z && *x == *y) x++, y++; if (y == z && (x == ue || *x == '&' || *x == '#')) same = 1; } }
+        p = te;
     }
     for (p = in; (p = elem(p, e, "shreddit-comment")) != 0 && comments < 400; ) {
         const char *te = tag_end(p, e); if (!te) break; const char *next = elem(te, e, "shreddit-comment"); if (!next) next = e;
@@ -139,7 +150,9 @@ u32 site_reddit(const char *url, const char *in, u32 n, char *o, u32 max) {
         }
         if (!posts) return 0;
     } else if (thread && !comments && !find(in, e, "comment-count=\"0\"")) return 0;      /* its comments aren't in a form known here: the page as it is */
-    if (!thread && !comments) sorts(url, ue, "More: ");
+    if (!thread && !comments) {
+        if (same) put("<p class=\"r\">Reddit gives no more posts of this list. The others have different ones:</p>"); else if (id && find(url, ue, "reddit.com/r/")) next_posts(url, ue, id, idz);
+        sorts(url, ue, "More: "); }
     put("</body></html>"); return on >= omax ? 0 : on;
 }
 int site_reddit_empty(const char *url, const char *in, u32 n) {      /* the front page, without any posts in it */

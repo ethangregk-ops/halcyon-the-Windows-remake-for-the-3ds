@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.9.6
+- Web: Reddit gives only a few posts at a time. Next posts, under them, asks for the following ones; Top has Today, Week, Month, Year and All time.
+
 1.9.5
 - Web: on Reddit, Hot, New, Top and Rising are at the top and the bottom of the posts. They replace More posts, which Reddit blocks.
 

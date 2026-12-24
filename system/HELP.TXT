@@ -134,7 +134,7 @@ Read shows just the article and its pictures, without menus, notices and adverts
 
 Searching: type in Google's page, or tap Search. Google shows its results only to the big browsers, so Halcyon gets them from DuckDuckGo instead. It may ask now and then whether you are a person. Setup > Searches can send them to Startpage, which has many of Google's results; if it wants a bigger browser, Halcyon says so and offers DuckDuckGo. With DuckDuckGo chosen and the proxies on, Search asks FrogFind.
 
-Reddit: open reddit.com, or a part of it such as reddit.com/r/3DS. Halcyon lays out its posts, comments and search results for this screen. Tap a title or its comments to read them; Hot, New, Top and Rising show other posts. You can read, but not sign in or vote.
+Reddit: open reddit.com, or a part of it such as reddit.com/r/3DS. Halcyon lays out its posts, comments and search results for this screen. Tap a title or its comments to read them; Reddit gives only a few at a time: Next posts, Hot, New, Top and Rising show others. You can read, but not sign in or vote.
 
 Home is Protoweb's start page while the proxies are on (see Setup), and Google while they are off. To use another page, open it, then tap Setup > Use the page I was on.
 
