@@ -61,6 +61,23 @@ void hp_song(const char *s, u32 n, u32 from) {
 int hp_at(void) { if (!sg_on) return -1; u32 late = on_ ? wr - plat_stream_pos() : 0, a = sg_at > late ? sg_at - late : 0; return (int)((unsigned long long)a * 1000 / R); }
 
 static s32 bl[BLK], br[BLK];
+/* Loudness. A piano's chords are many times louder than its single notes, so left alone it has to be quiet all the time. Everything is made louder,
+ * and what comes out too loud is turned down again, smoothly: the turning down begins a block (3 ms) before the loud note does. On the
+ * speakers the lowest rumble goes first: they can't play it, and it would only take room. */
+#define BOOST 8
+#define FROM 8000
+static s32 pl[BLK], pr[BLK], g_now = 32768; static u32 env; static s32 hl, hr; static int small;
+static u32 root(u32 v) { u32 q = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= q + b) { v -= q + b; q = (q >> 1) + b; } else q >>= 1; b >>= 2; } return q; }
+static s16 fit(s32 x) { if (x > 28000) x = 28000 + (x - 28000) / 6; else if (x < -28000) x = -28000 + (x + 28000) / 6; return (s16)(x > 32700 ? 32700 : x < -32700 ? -32700 : x); }
+static void master(void) {                                   /* bl, br -> the ring, one block late */
+    u32 top = 0; for (int j = 0; j < BLK; j++) {
+        if (small) { hl += (bl[j] * 256 - hl) >> 5; hr += (br[j] * 256 - hr) >> 5; bl[j] -= hl >> 8; br[j] -= hr >> 8; }        /* below 110 Hz or so */
+        bl[j] *= BOOST; br[j] *= BOOST; u32 a = (u32)(bl[j] < 0 ? -bl[j] : bl[j]), b = (u32)(br[j] < 0 ? -br[j] : br[j]); if (a > top) top = a; if (b > top) top = b;
+    }
+    env -= env >> 7; if (top > env) env = top; s32 g = 32768; if (env > FROM) { g = (s32)root((u32)(((unsigned long long)FROM << 30) / env)); if ((unsigned long long)env * (u32)g >> 15 > 30000) g = (s32)((30000ull << 15) / env); }
+    s32 to = g < g_now ? g : g_now + ((g - g_now) >> 3); for (int j = 0; j < BLK; j++, wr++) { s32 k = g_now + (to - g_now) * (j + 1) / BLK; u32 q = wr % RING; ring[q] = fit((s32)((long long)pl[j] * k >> 15)); ring[RING + q] = fit((s32)((long long)pr[j] * k >> 15)); }
+    g_now = to; memcpy(pl, bl, sizeof pl); memcpy(pr, br, sizeof pr);
+}
 static void block(void) {
     if (sg_on) { while (sg_next <= sg_at) if (!note(1)) { sg_next = 0xFFFFFFFFu; break; } sg_at += BLK; }
     memset(bl, 0, sizeof bl); memset(br, 0, sizeof br); int any = 0;
@@ -72,12 +89,12 @@ static void block(void) {
         q->pos = pos; q->lp = lp;
     }
     if (sg_on && sg_next == 0xFFFFFFFFu && !any) sg_on = 0;
-    for (int j = 0; j < BLK; j++, wr++) { s32 x = bl[j], y = br[j]; u32 k = wr % RING; if (x > 22000) x = 22000 + (x - 22000) / 5; else if (x < -22000) x = -22000 + (x + 22000) / 5; if (y > 22000) y = 22000 + (y - 22000) / 5; else if (y < -22000) y = -22000 + (y + 22000) / 5; ring[k] = (s16)(x > 32767 ? 32767 : x < -32768 ? -32768 : x); ring[RING + k] = (s16)(y > 32767 ? 32767 : y < -32768 ? -32768 : y); }
+    master();
 }
 void hp_pause(void) { if (on_) plat_stream_stop(); on_ = 0; quiet(); }
 void hp_step(void) {
     int busy = sg_on; for (int i = 0; i < NV; i++) if (v[i].p) busy = 1; if (!busy) { if (on_ && wr < plat_stream_pos()) { plat_stream_stop(); on_ = 0; } return; } if (made < NS) return;
-    if (!on_) { void music_yield(void); void netaudio_yield(void); void video_yield(void); music_yield(); netaudio_yield(); video_yield(); ring = plat_stream_start(R, 1, RING, sound_level()); if (!ring) { quiet(); sg_on = 0; return; } on_ = 1; wr = zeroed = 0; }
+    if (!on_) { void music_yield(void); void netaudio_yield(void); void video_yield(void); music_yield(); netaudio_yield(); video_yield(); int lv = sound_level() * 5 / 4; ring = plat_stream_start(R, 1, RING, lv > 100 ? 100 : lv); if (!ring) { quiet(); sg_on = 0; return; } on_ = 1; wr = zeroed = 0; env = 0; g_now = 32768; hl = hr = 0; memset(pl, 0, sizeof pl); memset(pr, 0, sizeof pr); small = plat_audio_out(-1) != 2; }
     u32 now = plat_stream_pos(), to = now + (sg_on ? R / 10 : R / 20); if (wr < now) wr = now + 256; for (int g = 0; wr < to && g < 80; g++) block();
     if (zeroed < wr) zeroed = wr; while (zeroed < wr + RING / 2) { ring[zeroed % RING] = ring[RING + zeroed % RING] = 0; zeroed++; }      /* if we come late, silence rather than an echo */
     plat_stream_commit();

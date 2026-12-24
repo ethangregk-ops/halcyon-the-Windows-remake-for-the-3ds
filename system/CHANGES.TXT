@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.7.1
+- Pocket Piano is much louder, its quiet passages most of all, and the loudest chords stay clean.
+
 1.7.0
 Claude Chat and a real piano, both in the Store.
 - Claude Chat (Store): talk to Claude, Anthropic's AI. It needs a key of your own from Anthropic, and your account there pays for what you ask; the cost is always on the screen. Help > Store says how to get a key.
