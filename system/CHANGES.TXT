@@ -1,5 +1,10 @@
 Halcyon release notes
 
+1.9.1
+- Web: Startpage's results are laid out for this screen, right at the top: title, address and a few lines each. No side menu to scroll past.
+- Web: Reddit works. Its new pages need a bigger browser, so Halcyon opens old.reddit.com, Reddit's own older site, and lays out the posts and comments for this screen.
+- DuckDuckGo's results have the smooth letters too.
+
 1.9.0
 - Web: Setup > Searches chooses who does your searches: DuckDuckGo, as before, or Startpage, which has many of Google's results.
 - Startpage sometimes wants a bigger browser. Halcyon then says so, and offers the same search at DuckDuckGo.

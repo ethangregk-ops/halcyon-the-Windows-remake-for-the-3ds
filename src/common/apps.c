@@ -2029,6 +2029,7 @@ static const App app_pictures = { "Pictures", icon_pictures, PVW, PVH, 0, pv_dra
 
 /* =============================== Web ================================== */
 #include "html.h"
+#include "sites.h"
 #include "image.h"
 #include "svg.h"
 #ifndef HOME_URL
@@ -2370,7 +2371,7 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
     u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); const char *p = (const char *)b, *e = p + n, *q, *z; int found = 0; u32 room = max < (2u << 20) ? max : 2u << 20;
     #define PUT(s_) do { const char *t_ = s_; while (*t_ && k < room) o[k++] = *t_++; } while (0)
     #define PUTN(a_, b_) do { for (const char *t_ = a_; t_ < (b_) && k < room; t_++) o[k++] = *t_; } while (0)
-    PUT("<html><head>"); if ((q = in_page(p, e, "<title>")) && (z = in_page(q, e, "</title>"))) PUTN(q, z + 8); PUT("</head><body><form action=\"/html/\" method=\"get\">");
+    PUT("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width\"><style>a{color:#1a0dab;text-decoration:none}p{margin:10px 0 0}small{font-size:13px}</style>"); if ((q = in_page(p, e, "<title>")) && (z = in_page(q, e, "</title>"))) PUTN(q, z + 8); PUT("</head><body><form action=\"/html/\" method=\"get\">");
     if ((q = in_page(p, e, "<input name=\"q\"")) && (z = in_page(q, e, "value=\"")) && (q = in_page(z + 7, e, "\""))) { PUT("<input type=\"text\" name=\"q\" size=\"24\" placeholder=\"Search\" "); PUTN(z, q + 1); PUT(">"); } else return n;
     PUT(" <input type=\"submit\" value=\"Search\"></form><small>Results from DuckDuckGo</small>");
     for (q = p; (q = in_page(q, e, "class=\"result__a\" href=\"")) != 0;) {
@@ -2387,6 +2388,17 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
     PUT("</body></html>"); if (k >= room) return n; memcpy(b, o, k); return k;
     #undef PUT
     #undef PUTN
+}
+/* pages laid out again for this screen (sites.c) */
+static u32 site_pages(const char *u, u8 *b, u32 n, u32 max) {
+    u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); if (max > (3u << 20)) max = 3u << 20;
+    if (!mem_cmp(u, "https://old.reddit.com/", 23)) k = site_reddit((const char *)b, n, o, max);
+    else if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
+        static char w[300]; int j = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;      /* what was asked, for the box */
+        if (*q) for (q += 6; *q && *q != '&' && *q != '#' && j < 290; q++) { int c = (u8)*q; if (c == '+') c = ' '; else if (c == '%' && q[1] && q[2]) { int v = 0; for (int z = 1; z < 3; z++) { int h = q[z] | 32; v = v * 16 + (h >= 'a' ? h - 'a' + 10 : h - '0'); } c = v & 255; q += 2; }
+            if (c == '"' || c == '<' || c == '&') { const char *s = c == '"' ? "&quot;" : c == '<' ? "&lt;" : "&amp;"; while (*s) w[j++] = *s++; } else if (c >= 32) w[j++] = (char)c; }
+        w[j] = 0; k = site_startpage((const char *)b, n, w, o, max); }
+    if (k) memcpy(b, o, k); return k ? k : n;
 }
 /* Startpage may first set the browser a puzzle, to keep robots out, that needs a bigger browser. Halcyon says so, and offers the same search at DuckDuckGo. */
 static u32 sp_puzzle(const char *u, u8 *b, u32 n, u32 max) {
@@ -2427,6 +2439,7 @@ static int web_open1(const char *url_in, int add_history) {
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
     { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, web_engine == 1 ? "Searching with Startpage..." : "Searching with DuckDuckGo..."); } }
+    if (!web_post && site_reddit_url(u, WURL)) { web_copy(url, u); web_copy(web_url, u); }                 /* the new one's posts come by scripts too big for here */
     if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
@@ -2462,7 +2475,7 @@ static int web_open1(const char *url_in, int add_history) {
         if (st >= 300 && st < 400 && http_location[0] && hop < 5) {
             char nu[WURL]; int via = url_resolve(u, http_location, nu, sizeof nu); web_cut_frag(nu);
             web_log(1, via == 3 ? "Redirect (HTTPS)..." : "Redirect...");
-            web_copy(u, nu); continue;
+            { int was_old = !mem_cmp(u, "https://old.reddit.com", 22); web_copy(u, nu); if (!was_old) site_reddit_url(u, WURL); } continue;
         }
         break;
     }
@@ -2498,6 +2511,7 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
     if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
+    if (st == 200) { len = site_pages(u, web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
     { u32 was = len; len = sp_puzzle(u, web_buf, len, sizeof web_buf - 1); if (len != was) { web_buf[len] = 0; st = 200; web_log(0, "Startpage wants a bigger browser"); } }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
     static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); copy_n(web_src_req, http_last_request, sizeof web_src_req); copy_n(web_src_hdr, http_last_headers, sizeof web_src_hdr); }   /* fetching the styles and scripts changes these */
