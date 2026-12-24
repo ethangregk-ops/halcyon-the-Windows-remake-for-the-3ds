@@ -894,6 +894,7 @@ u32 http_stream_total, http_stream_start;
 int http_stream_status;
 void (*http_stream_hook)(void);
 char http_stream_referer[256];
+const u8 *http_stream_body; u32 http_stream_blen; const char *http_stream_head;
 u32 http_stream_to; int http_stream_keep; const char *http_agent;
 static void stream_interrupt(void) { if (sx.on) { sx.on = 0; sx.interrupted = 1; tcp_close(); conn.alive = 0; if (http_stream_hook) http_stream_hook(); } }
 int http_stream_state(void) { return sx.on ? 1 : sx.interrupted ? 2 : 0; }   /* 1 open, 2 interrupted by another request */
@@ -904,10 +905,11 @@ static int s_send(const u8 *d, u32 n) { return sx.secure ? tls_send(d, n) : tcp_
 int http_stream_open(const char *host, u16 port, const char *path, u32 from, void (*log)(int, const char *)) { return http_stream_open2(host, port, path, from, 0, log); }
 /* secure: 1 https (the certificate checked), 0 plain http (through the proxies, when on) */
 int http_stream_open2(const char *host, u16 port, const char *path, u32 from, int secure, void (*log)(int, const char *)) {
+    const u8 *body = http_stream_body; u32 blen = http_stream_blen; const char *head = http_stream_head; http_stream_body = 0; http_stream_head = 0;
     http_stream_close();
     old_style = 0; sx.secure = secure;
     int pi = secure ? -1 : proxy_pick(); http_proxy_used = pi;
-    int again = http_stream_keep && pi < 0 && conn.alive && conn.port == port && conn.secure == secure && !mem_cmp(conn.host, host, strlen_(host) + 1);
+    int again = !body && !head && http_stream_keep && pi < 0 && conn.alive && conn.port == port && conn.secure == secure && !mem_cmp(conn.host, host, strlen_(host) + 1);
 retry:
     if (!again) { http_close(); if (conn_open(host, port, secure, &pi, log) <= 0) return secure ? -1 : 0; }
     static char extra[600];
@@ -915,8 +917,11 @@ retry:
     if (from || http_stream_to) { char t[12]; cat_(extra, "Range: bytes="); itoa_((int)from, t); cat_(extra, t); cat_(extra, "-"); if (http_stream_to) { itoa_((int)http_stream_to, t); cat_(extra, t); } cat_(extra, "\r\n"); }
     if (http_stream_referer[0]) { cat_(extra, "Referer: "); cat_(extra, http_stream_referer); cat_(extra, "\r\n"); }   /* the page the player was on */
     cat_(extra, http_stream_keep ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
-    build_request("GET", host, port, path, pi, secure, 0, 0, 0, extra);
-    if (s_send((const u8 *)req, (u32)strlen_(req)) < 0) { if (again) { again = 0; goto retry; } LOG(0, put("Send failed: "); put(terr)); http_stream_close_raw(); return 0; }
+    if (head) cat_(extra, head);
+    build_request(body ? "POST" : "GET", host, port, path, pi, secure, body, blen, "application/json", extra);
+    int sent = s_send((const u8 *)req, (u32)strlen_(req)); if (head) { memset(req, 0, sizeof req); memset(extra, 0, sizeof extra); http_last_request[0] = 0; }      /* a secret isn't left lying about */
+    for (u32 at = 0; sent >= 0 && body && at < blen; at += 8192) { sent = s_send(body + at, blen - at > 8192 ? 8192 : blen - at); }
+    if (sent < 0) { if (again) { again = 0; goto retry; } LOG(0, put("Send failed: "); put(terr)); http_stream_close_raw(); return 0; }
     /* the reply's head */
     u32 n = 0, be = 0, hl = 0, t0 = plat_ms();
     while (!be) {

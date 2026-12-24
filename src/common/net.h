@@ -55,6 +55,8 @@ int  http_stream_read(u8 *buf, u32 max, u32 budget_ms);   /* >0 bytes, 0 complet
 void http_stream_close(void);
 void http_stream_take(void);                   /* another program needs the line: the stream stops, its owner is told */
 int  http_stream_state(void);                  /* 0 closed, 1 open, 2 interrupted (another request needed the line) */
+/* for one http_stream_open2 (then forgotten): send this as a POST; an extra header, "Name: value\r\n", which may be a secret */
+extern const u8 *http_stream_body; extern u32 http_stream_blen; extern const char *http_stream_head;
 extern u32 http_stream_to; extern int http_stream_keep;   /* the last byte wanted (0: to the end); keep the connection for the next part */
 extern const char *http_agent;                 /* another User-Agent (0: Halcyon's) */
 extern u32 http_stream_total, http_stream_start;   /* whole file's size (0 unknown); where this reply starts */

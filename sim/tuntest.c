@@ -89,6 +89,11 @@ int main(int argc, char **argv) {
         static u8 root[8192]; FILE *f = fopen(argv[6], "rb"); u32 n = f ? (u32)fread(root, 1, sizeof root, f) : 0; if (f) fclose(f); x509_trust_der(root, n);
         strncpy(mail_cfg.server, argv[2], 63); mail_cfg.port = (u16)atoi(argv[3]); strncpy(mail_cfg.user, argv[4], 63); strncpy(mail_cfg.pass, argv[5], 63);
         char uid[80]; MailItem it; memset(&it, 0, sizeof it); int t = mail_peek(uid, sizeof uid, &it, lg); printf("PEEK %d %s|%s|%s\n", t, uid, it.from, it.subject); printf("RESULT %d\n", t >= 0);
+    } else if (!strcmp(argv[1], "post")) {              /* post HOST PORT PATH ROOT BYTES: a streamed POST with a secret header; the answer as it comes */
+        static u8 root[8192], body[1 << 18]; FILE *f = fopen(argv[5], "rb"); u32 n = f ? (u32)fread(root, 1, sizeof root, f) : 0; if (f) fclose(f); x509_trust_der(root, n);
+        u32 bl = (u32)atoi(argv[6]); for (u32 i = 0; i < bl; i++) body[i] = (u8)('a' + i % 26); http_stream_body = body; http_stream_blen = bl; http_stream_head = "x-api-key: sk-secret\r\n";
+        int st = http_stream_open2(argv[2], (u16)atoi(argv[3]), argv[4], 0, 1, lg); printf("STATUS %d kept %d left %d\n", st, strstr(http_last_request, "secret") != 0, http_stream_body != 0 || http_stream_head != 0);
+        static u8 b[4096]; int parts = 0, idle = 0; for (;;) { int r = http_stream_read(b, sizeof b - 1, 50); if (r == -2 && idle++ < 200) continue; if (r <= 0) { printf("END %d parts %d\n", r, parts); break; } b[r] = 0; parts++; printf("GOT %s\n", b); }
     } else if (!strcmp(argv[1], "seq")) {
         if (getenv("PROXY1") || getenv("PROXY2")) http_proxy_set(1, getenv("PROXY1") ? getenv("PROXY1") : "", getenv("PROXY2") ? getenv("PROXY2") : "");           /* seq HOST PORT s|-|i PATH...  (several requests, one session; "POST:path" posts a=1&b=two) */
         static u8 buf[1 << 20]; u32 len;

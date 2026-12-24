@@ -16,7 +16,7 @@ int apps_sd(void); void fat_now(u16 *fd, u16 *ft); int update_get(const char *ur
 #define ROW 30
 #define MAXI 60                                              /* installed */
 #define MAXS 300                                             /* in the Store */
-typedef struct { char id[24], name[24], by[28], ver[12], kind[12], about[260]; char icon[16][17]; u32 size; u8 sha[32]; int needs; } Ent;
+typedef struct { char id[24], name[24], by[28], ver[12], kind[12], about[260]; char icon[16][17]; u32 size; u8 sha[32]; int needs, uses; } Ent;
 typedef struct { Ent in[MAXI], st[MAXS]; u8 text[512 << 10]; } Mem;
 static Mem *mem(void) { return (Mem *)(void *)hjs_mem(512); }       /* (1.5 MB of room; the check is below) */
 typedef char fits_[sizeof(Mem) <= (1536u << 10) ? 1 : -1];
@@ -39,7 +39,7 @@ static const char *about_it(Ent *a, const char *p, const char *e, const char *st
         const char *v = s; while (v < q && *v != ':' && v - s < 10) v++; if (v >= q || *v != ':') continue; int k = (int)(v - s); v++;
         #define KEY(t_) (k == (int)sizeof t_ - 1 && !mem_cmp(s, t_, k))
         if (KEY("name")) word(a->name, sizeof a->name, v, q); else if (KEY("by")) word(a->by, sizeof a->by, v, q); else if (KEY("version")) word(a->ver, sizeof a->ver, v, q); else if (KEY("kind")) word(a->kind, sizeof a->kind, v, q); else if (KEY("about")) word(a->about, sizeof a->about, v, q);
-        else if (KEY("needs")) { char t[8]; word(t, 8, v, q); a->needs = num(t); } else if (KEY("size")) { char t[12]; word(t, 12, v, q); a->size = (u32)num(t); } else if (KEY("icon")) row = 0;
+        else if (KEY("needs")) { char t[8]; word(t, 8, v, q); a->needs = num(t); } else if (KEY("uses")) { char t[12]; word(t, 12, v, q); if (same(t, "claude")) a->uses = USES_CLAUDE; } else if (KEY("size")) { char t[12]; word(t, 12, v, q); a->size = (u32)num(t); } else if (KEY("icon")) row = 0;
         else if (KEY("sha")) { while (v < q && *v == ' ') v++; for (int i = 0; i < 32 && v + 1 < q + 1; i++, v += 2) { int x = v[0] <= '9' ? v[0] - '0' : (v[0] | 32) - 'a' + 10, y = v[1] <= '9' ? v[1] - '0' : (v[1] | 32) - 'a' + 10; a->sha[i] = (u8)((x & 15) << 4 | (y & 15)); } }
     }
     return 0;
@@ -70,10 +70,10 @@ static int here(const Ent *s) { int i = have(s->id); return i < 0 ? 0 : mem_cmp(
 
 static void run(const Ent *a) {
     char p[64]; path_of(p, a->id); u32 g = 0; u8 *src = mem()->text; char id[24], name[24], ver[12]; memcpy(id, a->id, 24); memcpy(name, a->name, 24); memcpy(ver, a->ver, 12); for (int i = 0; id[i]; i++) id[i] = (char)lo(id[i]);
-    if (a->needs > HJS_API) { ui_notify("That program needs a newer Halcyon: see Halcyon Update", 0, 6000); sound_play(SND_ERROR); return; }
+    int uses = a->uses; if (a->needs > HJS_API) { ui_notify("That program needs a newer Halcyon: see Halcyon Update", 0, 6000); sound_play(SND_ERROR); return; }
     if (!apps_sd() || !fat_read(p, src, HJS_SRC_MAX, &g) || !g) { ui_notify("Can't read that program from the SD card", 0, 5000); sound_play(SND_ERROR); ni_ok = 0; return; }
     src[g] = 0;                                              /* (the engine reads up to a 0) */
-    void pictures_hide(void); pictures_hide(); status[0] = 0; if (!hjs_start((const char *)src, g, id, name, ver)) { ui_notify("That program couldn't start", 0, 5000); sound_play(SND_ERROR); } else sound_play(SND_OPEN);
+    void pictures_hide(void); pictures_hide(); status[0] = 0; if (!hjs_start((const char *)src, g, id, name, ver, uses)) { ui_notify("That program couldn't start", 0, 5000); sound_play(SND_ERROR); } else sound_play(SND_OPEN);
 }
 void hst_run(int i) { if (i >= 0 && i < ni) run(&mem()->in[i]); }
 
@@ -93,7 +93,7 @@ static void get(const Ent *a) {
     u8 h[32]; sha256(b, n, h); if (n != a->size || mem_cmp(h, a->sha, 32)) { say("It doesn't match the list: try again in 5 minutes"); sound_play(SND_ERROR); return; }      /* (just updated, or damaged on the way) */
     u16 fd, ft; fat_now(&fd, &ft); FatEnt x; if (!fat_stat("/halcyon", &x)) fat_mkdir("/", "halcyon", fd, ft); if (!fat_stat("/halcyon/apps", &x)) fat_mkdir("/halcyon", "apps", fd, ft);
     if (!fat_save("/halcyon/apps", f, b, n, fd, ft)) { char m[90] = "Not saved: "; cat_(m, fat_write_error()); say(m); sound_play(SND_ERROR); return; }
-    int was = have(a->id) >= 0; scan(); say(was ? "Updated" : "Got it. It's in Start > Apps too."); sound_play(SND_TADA);
+    int was = have(a->id) >= 0; scan(); say(was ? "Updated" : "Got it. It's in Start > Accessories > Apps too."); sound_play(SND_TADA);
 }
 static void drop(const Ent *a) { char p[64]; path_of(p, a->id); if (!apps_sd() || !fat_erase(p, 0)) { say("It couldn't be removed"); sound_play(SND_ERROR); return; } if (tab) sel = -1; scan(); say("Removed (its save is still on the SD card)"); sound_play(SND_DING); }
 
@@ -108,6 +108,7 @@ void hst_draw(int cx, int cy) {
     if (a) {
         int y = cy + 28; draw_icon(a, cx + 12, y, 3); gfx_clip(cx + 68, y, W - 74, 60); gfx_textz(cx + 70, y + 2, a->name, C_TEXT, 3); char t[60] = "by "; cat_(t, a->by[0] ? a->by : "someone"); gfx_text(cx + 70, y + 23, t, C_SHADOW); t[0] = 0; if (a->kind[0]) { cat_(t, a->kind); cat_(t, ", "); } if (a->ver[0]) { cat_(t, "version "); cat_(t, a->ver); cat_(t, ", "); } size_text(t, a->size); gfx_text(cx + 70, y + 35, t, C_SHADOW); gfx_noclip();
         const char *s = a->about; for (int l = 0; l < 6 && *s; l++) { char v[50]; int k = 0, sp = 0; while (s[k] && k < 46) { if (s[k] == ' ') sp = k; k++; } if (s[k] && sp) k = sp; memcpy(v, s, (u32)k); v[k] = 0; gfx_text(cx + 12, y + 56 + l * 11, v, C_TEXT); s += k; while (*s == ' ') s++; }
+        if (a->uses) gfx_text(cx + 12, y + 56 + 66, "Talks to Claude, with a key of your own", RGB(30,110,60));
         int h = tab ? 1 : here(a); if (h) gfx_button(cx + 12, cy + 156, 84, 20, hot == 20, "Open"); if (h != 1) gfx_button(cx + (h ? 102 : 12), cy + 156, 84, 20, hot == 21, h ? "Update" : "Get"); if (h) gfx_button(cx + 206, cy + 156, 84, 20, hot == 22, sure ? "Sure?" : "Remove");
     } else {
         int n = rows(); for (int i = 0; i < ROWS && top_ + i < n; i++) {
@@ -118,7 +119,7 @@ void hst_draw(int cx, int cy) {
         if (!n) { gfx_text(cx + 12, cy + 32, tab ? "Nothing here yet. Tap Get apps." : "Tap Refresh to see what there is.", C_SHADOW); if (tab) gfx_text(cx + 12, cy + 46, "(Made your own? Put it in /halcyon/apps.)", C_SHADOW); }
         int sx = cx + W - 16; gfx_button(sx, cy + 22, 13, 79, 0, 0); gfx_button(sx, cy + 101, 13, 79, 0, 0); for (int k = 0; k < 4; k++) { gfx_hline(sx + 6 - k, cy + 58 + k, 2 * k + 1, C_TEXT); gfx_hline(sx + 6 - k, cy + 142 - k, 2 * k + 1, C_TEXT); }
     }
-    gfx_clip(cx + 4, cy + 183, W - 8, 13); gfx_text(cx + 6, cy + 186, status[0] ? status : tab ? "Tap one for more; they're in Start > Apps too" : "Programs made for Halcyon", C_SHADOW); gfx_noclip();
+    gfx_clip(cx + 4, cy + 183, W - 8, 13); gfx_text(cx + 6, cy + 186, status[0] ? status : tab ? "They're in Start > Accessories > Apps too" : "Programs made for Halcyon", C_SHADOW); gfx_noclip();
 }
 static void move(int d) { int n = rows(); top_ += d; if (top_ > n - ROWS) top_ = n - ROWS; if (top_ < 0) top_ = 0; ui_dirty(); }
 void hst_press(int x, int y) {

@@ -7,15 +7,18 @@
 #include "sound.h"
 #include "text.h"
 #include "ui.h"
+#include "net.h"
+#include "tls.h"
+#include "hpiano.h"
 #include "../../third_party/quickjs/quickjs.h"
 #define HEAP_MAX (14u << 20)
 static u8 *area; static JSRuntime *rt; static JSContext *cx;
 #include "jsheap.h"
-int apps_sd(void); void fat_now(u16 *fd, u16 *ft);
+const char *apps_cfg_dir(void); int apps_sd(void); void fat_now(u16 *fd, u16 *ft);
 void sound_play_pcm(int slot, const s16 *pcm, u32 n, u32 rate, int vol);
 u8 *hjs_mem(u32 kb) { u32 n; u8 *a = webjs_apps(&n); return a ? a + (kb << 10) : 0; }
 
-enum { OFF, RUN, PAUSE, BROKEN };
+enum { OFF, RUN, PAUSE, BROKEN, KEY, MAY };             /* KEY: Claude's key is wanted; MAY: may this program use it? */
 static int state, in_run, late, leave; static u32 t_end, t_frame;
 static char g_id[24], g_name[24], g_ver[12], err1[200], logt[66]; static u32 log_ms;
 static u16 *canvas(void) { return (u16 *)(void *)hjs_mem(0); }
@@ -131,6 +134,15 @@ static void tune_step(void) {
     }
 }
 
+/* piano.on(key, loud), .off(key), .song(text, from ms), .at(), .hush(), .ready() (0 to 1: call it until it's 1) */
+static const char *pn_s;                                     /* the song, while it plays */
+FN(c_piano) {
+    (void)t; int k = num(c, n, a, 0, -1, -1, 88); switch (m) {
+        case 0: hp_on(k, num(c, n, a, 1, 80, 1, 127)); break; case 1: hp_off(k); break; case 3: return JS_NewInt32(c, hp_at()); case 4: hp_hush(); break; case 5: return JS_NewFloat64(c, hp_ready() / 100.0);
+        case 2: { if (n < 1) break; size_t L; const char *s = JS_ToCStringLen(c, &L, a[0]); if (!s) return JS_EXCEPTION; int from = num(c, n, a, 1, 0, 0, 3600000); hp_hush(); if (pn_s) JS_FreeCString(c, pn_s); pn_s = s; hp_song(s, (u32)L, (u32)from); }
+    } return JS_HasException(c) ? JS_EXCEPTION : JS_UNDEFINED;
+}
+
 /* ---- the rest ---- */
 FN(c_load) {
     UNUSED; if (!sv_n && !sv_dirty) { char p[64]; save_path(p, sizeof p); u32 got = 0; if (apps_sd() && fat_read(p, sv, SAVE_MAX, &got)) sv_n = got; } if (!sv_n) return JS_NewObject(c); sv[sv_n] = 0;
@@ -144,10 +156,42 @@ static u32 rnd;
 FN(c_random) { UNUSED; int k = num(c, n, a, 0, 2, 1, 1 << 30); static u32 r; if (!r || !(++rnd & 1023)) { u32 q; plat_random((u8 *)&q, 4); r ^= q; if (!r) r = 1; } r ^= r << 13; r ^= r >> 17; r ^= r << 5; return JS_NewInt32(c, (int32_t)((r >> 1) % (u32)k)); }
 FN(c_exit) { UNUSED; leave = 1; return JS_UNDEFINED; }
 FN(c_log) { UNUSED; if (n > 0) words(c, a[0], logt, sizeof logt); log_ms = plat_ms(); return JS_UNDEFINED; }
-/* ask(title, text, then): the keyboard; then(text), or then(null) after Cancel */
-static char kb[128], kb_t[40]; static int kb_state; static JSValue kb_fn;
+/* plain(words): as the font can show them (one column a letter), for breaking lines */
+FN(c_plain) { UNUSED; if (n < 1) return JS_NewString(c, ""); size_t L; const char *s = JS_ToCStringLen(c, &L, a[0]); if (!s) return JS_EXCEPTION; char *t2 = js_malloc(c, L * 4 + 8); if (!t2) { JS_FreeCString(c, s); return JS_EXCEPTION; } memcpy(t2 + L * 3 + 4, s, L); JS_FreeCString(c, s); u32 k = text_to_font(t2 + L * 3 + 4, (u32)L), o = 0; for (u32 i = 0; i < k; i++) o += (u32)font_utf8((u8)t2[L * 3 + 4 + i], t2 + o); JSValue v = JS_NewStringLen(c, t2, o); js_free(c, t2); return v; }
+static int want_key, cl_no; static char cl_say[120];
+/* ---- Claude, for programs with "uses: claude" ----
+ * The program makes the request's body and gets the answer's events; Halcyon keeps the key (CLAUDE.CFG), asks you before a program
+ * may use it, and makes the connection: always to the one address below. The program never sees the key. */
+#define CL_HOST "api.anthropic.com"
+#define CL_LINE (60u << 10)
+enum { C_NONE, C_WANT, C_GO, C_ON };
+static int uses, cl_st, cl_wait, cl_code, cl_loaded; static char cl_key[200], cl_beta[80], cl_ok[200], cl_typed[200]; static u8 *cl_req; static u32 cl_len, cl_ln, cl_t; static JSValue cl_fn; static u8 cl_done, cl_skip;
+static char *cl_line(void) { return (char *)hjs_mem(450); }
+static int key_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; }
+/* a key somewhere in a text (pasted from a mail, say) */
+static int find_key(const char *t, char *o) {
+    for (const char *p = t; *p; p++) if (!mem_cmp(p, "sk-ant-", 7) && (p == t || !key_char(p[-1]))) { int k = 0; for (; k < 190 && key_char(p[k]); k++) o[k] = p[k]; o[k] = 0; if (k >= 40 && mem_cmp(o, "sk-ant-admin", 12)) return 1; } o[0] = 0; return 0;
+}
+static void cl_path(char *p) { const char *d = apps_cfg_dir(); p[0] = 0; cat_n(p, 48, d); if (d[1]) cat_n(p, 48, "/"); cat_n(p, 48, "CLAUDE.CFG"); }
+static void cl_load(void) {
+    if (cl_loaded || !apps_sd()) return; cl_loaded = 1; char p[48]; static char t[600]; u32 n = 0; cl_path(p); if (!fat_read(p, t, sizeof t - 1, &n)) return; t[n] = 0; find_key(t, cl_key);
+    for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; if (!mem_cmp(l, "allow=", 6)) { int k = 0; for (l += 6; l < e && *l != '\r' && k < 198; l++) cl_ok[k++] = *l; cl_ok[k] = 0; } l = *e ? e + 1 : e; } memset(t, 0, sizeof t);
+}
+static int cl_store(void) { static char t[600]; t[0] = 0; cat_(t, "# The key to your Claude account, for programs you allowed: keep this file private\nkey="); cat_(t, cl_key); cat_(t, "\nallow="); cat_(t, cl_ok); cat_(t, "\n"); u16 fd, ft; fat_now(&fd, &ft); int ok = apps_sd() && fat_save(apps_cfg_dir(), "CLAUDE.CFG", t, (u32)strlen_(t), fd, ft); memset(t, 0, sizeof t); return ok; }
+static int cl_allowed(void) { int L = strlen_(g_id); for (const char *p = cl_ok; *p; ) { const char *e = p; while (*e && *e != ',') e++; if (e - p == L && !mem_cmp(p, g_id, L)) return 1; p = *e ? e + 1 : e; } return 0; }
+static void cl_drop(void) { if (cl_st == C_ON) http_stream_close(); cl_st = C_NONE; cl_ln = 0; }
+/* claude.send(body, then, beta): body is what the Messages API takes; then(event) gets each event of the answer, or {type: "error", status, error} */
+FN(c_claude) {
+    (void)t; if (m == 1) { cl_drop(); return JS_UNDEFINED; } if (m == 2) { cl_load(); return JS_NewBool(c, cl_key[0] != 0); } if (m == 3) { want_key = 1; return JS_UNDEFINED; }
+    if (n < 2 || !JS_IsObject(a[0]) || !JS_IsFunction(c, a[1])) return JS_ThrowTypeError(c, "claude.send(body, function) wants both"); if (cl_st) return JS_ThrowTypeError(c, "claude is still answering: claude.stop() first");
+    cl_beta[0] = 0; if (n > 2 && JS_IsString(a[2])) { const char *s = JS_ToCString(c, a[2]); if (!s) return JS_EXCEPTION; int k = 0; for (; s[k] && k < 78 && (key_char(s[k]) || s[k] == ','); k++) cl_beta[k] = s[k]; cl_beta[k] = 0; JS_FreeCString(c, s); }
+    JSValue j = JS_JSONStringify(c, a[0], JS_UNDEFINED, JS_UNDEFINED); if (JS_IsException(j)) return j; size_t L; const char *s = JS_ToCStringLen(c, &L, j); JS_FreeValue(c, j); if (!s) return JS_EXCEPTION; if (cl_req) js_free(c, cl_req); cl_req = js_malloc(c, L + 1); if (!cl_req) { JS_FreeCString(c, s); return JS_EXCEPTION; }
+    memcpy(cl_req, s, L); cl_len = (u32)L; JS_FreeCString(c, s); JS_FreeValue(c, cl_fn); cl_fn = JS_DupValue(c, a[1]); cl_st = C_WANT; cl_wait = 2; cl_ln = 0; cl_done = cl_skip = 0; return JS_UNDEFINED;
+}
+/* ask(title, text, then, longest): the keyboard; then(text), or then(null) after Cancel */
+static char kb[420], kb_t[40]; static int kb_max; static int kb_state; static JSValue kb_fn;
 static void kb_done(int ok) { kb_state = ok ? 2 : 3; }
-FN(c_ask) { UNUSED; if (n < 3 || !JS_IsFunction(c, a[2])) return JS_ThrowTypeError(c, "ask(title, text, function) wants a function"); if (kb_state) return JS_UNDEFINED; words(c, a[0], kb_t, sizeof kb_t); words(c, a[1], kb, 100); if (JS_HasException(c)) return JS_EXCEPTION; kb_fn = JS_DupValue(c, a[2]); kb_state = 1; return JS_UNDEFINED; }
+FN(c_ask) { UNUSED; if (n < 3 || !JS_IsFunction(c, a[2])) return JS_ThrowTypeError(c, "ask(title, text, function) wants a function"); if (kb_state) return JS_UNDEFINED; words(c, a[0], kb_t, sizeof kb_t); kb_max = num(c, n, a, 3, 100, 1, 400); words(c, a[1], kb, (u32)kb_max + 1); if (JS_HasException(c)) return JS_EXCEPTION; kb_fn = JS_DupValue(c, a[2]); kb_state = 1; return JS_UNDEFINED; }
 
 /* ---- running ---- */
 static int on_tick(JSRuntime *r, void *o) { (void)r; (void)o; plat_heartbeat++; if ((s32)(plat_ms() - t_end) > 0) late = 1; return late; }
@@ -159,11 +203,39 @@ static void broken(void) {
         const char *s = JS_ToCString(cx, e); if (s) { int k = 0; for (; s[k] && k < 140; k++) err1[k] = (u8)s[k] < 32 || (u8)s[k] > 126 ? ' ' : s[k]; err1[k] = 0; JS_FreeCString(cx, s); } else { JS_FreeValue(cx, JS_GetException(cx)); cat_(err1, "Something went wrong"); }
         JSValue st = JS_IsObject(e) ? JS_GetPropertyStr(cx, e, "stack") : JS_UNDEFINED; if (JS_IsString(st)) { s = JS_ToCString(cx, st); if (s) { const char *p = s; while (*p && mem_cmp(p, "app.js:", 7)) p++; if (*p) { char l[12]; int k = 0; for (p += 7; *p >= '0' && *p <= '9' && k < 8; p++) l[k++] = *p; l[k] = 0; cat_(err1, " (line "); cat_(err1, l); cat_(err1, ")"); } JS_FreeCString(cx, s); } } JS_FreeValue(cx, st);
     }
-    JS_FreeValue(cx, e); state = BROKEN; tn_p = 0;
+    JS_FreeValue(cx, e); state = BROKEN; tn_p = 0; hp_hush(); hp_pause();
 }
 static int jobs(void) { JSContext *c; for (int k = 0; k < 100000; k++) { int r = JS_ExecutePendingJob(rt, &c); if (!r) return 1; if (r < 0) { broken(); return 0; } } return 1; }
 static JSValue g_touch, g_pad;
 static void run_call(JSValueConst f, int n, JSValueConst *a) { JSValue r = JS_Call(cx, f, JS_UNDEFINED, n, a); if (JS_IsException(r)) { broken(); return; } JS_FreeValue(cx, r); jobs(); }
+/* an event for the program: its JSON */
+static void cl_tell(const char *s, u32 n) { JSValue v = JS_ParseJSON(cx, s, n, "claude"); if (JS_IsException(v)) { JS_FreeValue(cx, JS_GetException(cx)); return; } if (JS_IsObject(v) && cl_code != 200) JS_SetPropertyStr(cx, v, "status", JS_NewInt32(cx, cl_code)); JSValue f = JS_DupValue(cx, cl_fn); JSValueConst q[1] = { v }; run_call(f, 1, q); JS_FreeValue(cx, f); JS_FreeValue(cx, v); }
+static void cl_fail(int code, const char *kind, const char *m) { static char t[400]; cl_drop(); cl_code = code; t[0] = 0; cat_(t, "{\"type\":\"error\",\"error\":{\"type\":\""); cat_(t, kind); cat_(t, "\",\"message\":\""); int k = strlen_(t); for (; *m && k < 380; m++) if (*m != '"' && *m != '\\' && (u8)*m >= 32 && (u8)*m < 127) t[k++] = *m; t[k] = 0; cat_(t, "\"}}"); cl_tell(t, (u32)strlen_(t)); }
+static void cl_step(void) {                                   /* (in the engine: from do_frame) */
+    if (cl_no) { cl_no = 0; if (cl_st) cl_fail(0, "not_allowed", "You didn't allow it"); return; }
+    if (cl_say[0]) { static char m[120]; memcpy(m, cl_say, sizeof m); cl_say[0] = 0; cl_fail(0, "connection", m); return; }
+    if (cl_st != C_ON) return; static char b[4096]; char *l = cl_line();
+    for (int g = 0; g < 4 && cl_st == C_ON && state == RUN; g++) {
+        int r = http_stream_read((u8 *)b, sizeof b, 1); if (r == -2) { if (plat_ms() - cl_t > 120000) cl_fail(0, "connection", "No answer for two minutes"); break; }
+        if (r <= 0) { if (cl_code != 200) { u32 n = cl_ln; int c = cl_code; l[n] = 0; cl_drop(); cl_code = c; u32 i = 0; while (i < n && l[i] != '{') i++; if (i < n) { JSValue v = JS_ParseJSON(cx, l + i, n - i, "claude"); int ok = !JS_IsException(v); if (ok) JS_FreeValue(cx, v); else JS_FreeValue(cx, JS_GetException(cx)); if (ok) { cl_tell(l + i, n - i); break; } } cl_fail(c, "http", "The service answered with an error"); break; }
+            int d = cl_done; cl_drop(); if (!d) cl_fail(0, "connection", "The connection was lost in the middle of the answer"); break; }
+        cl_t = plat_ms();
+        for (int i = 0; i < r && cl_st == C_ON && state == RUN; i++) {
+            if (cl_code != 200) { if (cl_ln < CL_LINE - 2) l[cl_ln++] = b[i]; continue; }
+            if (b[i] != '\n') { if (cl_ln < CL_LINE - 2) l[cl_ln++] = b[i]; else cl_skip = 1; continue; }
+            if (cl_ln && l[cl_ln - 1] == '\r') cl_ln--; u32 n = cl_ln; l[n] = 0; cl_ln = 0; if (cl_skip) { cl_skip = 0; continue; }
+            if (n > 6 && !mem_cmp(l, "data:", 5)) { if (!mem_cmp(l + 5, " {\"type\":\"message_stop\"", 23)) cl_done = 1; cl_tell(l + 5, n - 5); if (cl_done) cl_drop(); }
+        }
+    }
+}
+static void cl_connect(void) {                                /* (outside the engine: this can take a few seconds) */
+    static char h[420]; h[0] = 0; cat_(h, "x-api-key: "); cat_(h, cl_key); cat_(h, "\r\nanthropic-version: 2026-10-21\r\n"); if (cl_beta[0]) { cat_(h, "anthropic-beta: "); cat_(h, cl_beta); cat_(h, "\r\n"); }
+    if (!net_cfg.up) { cat_(cl_say, "Not online: join Wi-Fi first"); return; }
+    http_stream_take(); static char ref[256]; memcpy(ref, http_stream_referer, 256); http_stream_referer[0] = 0; http_stream_to = 0; http_stream_keep = 0; http_agent = 0; const char *ac = http_accept; http_accept = "text/event-stream, application/json"; int nc = http_no_cookies; http_no_cookies = 1;
+    http_stream_body = cl_req; http_stream_blen = cl_len; http_stream_head = h; int st = http_stream_open2(CL_HOST, 443, "/v1/messages", 0, 1, 0);
+    memset(h, 0, sizeof h); http_accept = ac; http_no_cookies = nc; memcpy(http_stream_referer, ref, 256); cl_code = st; cl_t = plat_ms(); cl_ln = 0;
+    if (st <= 0) { http_stream_close(); cat_(cl_say, tls_cert_failed() ? "The service's certificate isn't trusted (is the clock right?)" : "Can't reach Claude: is the Wi-Fi all right?"); } else cl_st = C_ON;
+}
 static void set(JSValueConst o, const char *k, JSValue v) { JS_SetPropertyStr(cx, o, k, v); }
 static void add(JSValueConst o, const char *name, JSCFunctionMagic *f, int n, int m) { JS_SetPropertyStr(cx, o, name, JS_NewCFunctionMagic(cx, f, name, n, JS_CFUNC_generic_magic, m)); }
 static struct { const char *s; u32 n; int ok; u32 dt; } arg;
@@ -175,54 +247,71 @@ static void do_open(void *x) {
         set(o, "w", JS_NewInt32(cx, s ? 320 : 400)); set(o, "h", JS_NewInt32(cx, 240)); set(g, s ? "bottom" : "top", o);
     }
     add(g, "sprite", c_sprite, 2, 0); add(g, "textWidth", c_text, 2, 1); add(g, "held", c_key, 1, 0); add(g, "pressed", c_key, 1, 1); add(g, "repeated", c_key, 1, 2); add(g, "tone", c_tone, 4, 0); add(g, "tune", c_tune, 4, 0); add(g, "hush", c_tune, 0, 1);
-    add(g, "load", c_load, 0, 0); add(g, "save", c_save, 1, 0); add(g, "random", c_random, 1, 0); add(g, "exit", c_exit, 0, 0); add(g, "log", c_log, 1, 0); add(g, "ask", c_ask, 3, 0);
+    add(g, "load", c_load, 0, 0); add(g, "save", c_save, 1, 0); add(g, "random", c_random, 1, 0); add(g, "exit", c_exit, 0, 0); add(g, "log", c_log, 1, 0); add(g, "ask", c_ask, 3, 0); add(g, "plain", c_plain, 1, 0);
+    { JSValue o = JS_NewObject(cx); static const char *const nm[] = { "on", "off", "song", "at", "hush", "ready" }; for (int i = 0; i < 6; i++) add(o, nm[i], c_piano, 2, i); set(g, "piano", o); }
+    if (uses & USES_CLAUDE) { JSValue o = JS_NewObject(cx); add(o, "send", c_claude, 3, 0); add(o, "stop", c_claude, 0, 1); add(o, "hasKey", c_claude, 0, 2); add(o, "setKey", c_claude, 0, 3); set(g, "claude", o); }
     g_touch = JS_NewObject(cx); g_pad = JS_NewObject(cx); set(g, "touch", JS_DupValue(cx, g_touch)); set(g, "pad", JS_DupValue(cx, g_pad)); set(g_touch, "on", JS_NewBool(cx, 0)); set(g_touch, "start", JS_NewBool(cx, 0)); set(g_touch, "end", JS_NewBool(cx, 0)); set(g_touch, "x", JS_NewInt32(cx, 0)); set(g_touch, "y", JS_NewInt32(cx, 0)); set(g_pad, "x", JS_NewInt32(cx, 0)); set(g_pad, "y", JS_NewInt32(cx, 0));
     { JSValue o = JS_NewObject(cx); set(o, "name", JS_NewString(cx, g_name)); set(o, "version", JS_NewString(cx, g_ver)); set(o, "halcyon", JS_NewString(cx, HALCYON_VER)); set(o, "api", JS_NewInt32(cx, HJS_API)); set(g, "app", o); }
     JS_FreeValue(cx, g); JSValue v = JS_Eval(cx, arg.s, arg.n, "app.js", JS_EVAL_TYPE_GLOBAL); arg.ok = 1; if (JS_IsException(v)) { broken(); return; } JS_FreeValue(cx, v); jobs();
 }
 static void do_frame(void *x) {
     (void)x; JS_UpdateStackTop(rt); JSValue g = JS_GetGlobalObject(cx), f = JS_GetPropertyStr(cx, g, "frame"); JS_FreeValue(cx, g);
-    if (kb_state >= 2) { JSValue fn = kb_fn, s = JS_NULL; if (kb_state == 2) { static char u[400]; int k = 0; for (int i = 0; kb[i] && k < 390; i++) k += font_utf8((u8)kb[i], u + k); u[k] = 0; s = JS_NewString(cx, u); } kb_state = 0; kb_fn = JS_UNDEFINED; JSValueConst q[1] = { s }; run_call(fn, 1, q); JS_FreeValue(cx, fn); JS_FreeValue(cx, s); }
+    if (kb_state >= 2) { JSValue fn = kb_fn, s = JS_NULL; if (kb_state == 2) { static char u[1300]; int k = 0; for (int i = 0; kb[i] && k < 1290; i++) k += font_utf8((u8)kb[i], u + k); u[k] = 0; s = JS_NewString(cx, u); } kb_state = 0; kb_fn = JS_UNDEFINED; JSValueConst q[1] = { s }; run_call(fn, 1, q); JS_FreeValue(cx, fn); JS_FreeValue(cx, s); }
     set(g_touch, "on", JS_NewBool(cx, tch)); set(g_touch, "start", JS_NewBool(cx, tch && !tch_was)); set(g_touch, "end", JS_NewBool(cx, !tch && tch_was)); set(g_touch, "x", JS_NewInt32(cx, tx)); set(g_touch, "y", JS_NewInt32(cx, ty)); tch_was = tch;
     set(g_pad, "x", JS_NewFloat64(cx, pad_x / 1024.0)); set(g_pad, "y", JS_NewFloat64(cx, pad_y / 1024.0));
+    if (state == RUN) cl_step();
     if (state == RUN) { if (JS_IsFunction(cx, f)) { JSValue d = JS_NewInt32(cx, (int32_t)arg.dt); JSValueConst q[1] = { d }; run_call(f, 1, q); } else if (!JS_IsException(f) && !tn_p && !kb_state) { state = BROKEN; err1[0] = 0; cat_(err1, "This program has no frame() function, so there is nothing to show."); } }
     JS_FreeValue(cx, f);
 }
 static void enter(void (*fn)(void *)) { t_end = plat_ms() + 5000; late = 0; in_run = 1; plat_js_call(fn, 0); in_run = 0; }
 
 /* ---- on the screens ---- */
-static int hot = -1;
+static int hot = -1, menu_on;
+static const char *copied(void) { u32 n; return ui_clip_get(&n); }
+static const char *b2(void) { static char k[200]; int ok = state == KEY && find_key(copied(), k); memset(k, 0, sizeof k); return ok ? "Use the key I copied" : 0; }
+static void words_at(const char *s, int lines) { for (int l = 0; l < lines && *s; l++) { char t[38]; int k = 0, sp = 0; while (s[k] && k < 36) { if (s[k] == ' ') sp = k; k++; } if (s[k] && sp) k = sp; memcpy(t, s, (u32)k); t[k] = 0; gfx_text(BOT_X0 + 52, BOT_Y0 + 62 + l * 11, t, C_TEXT); s += k; while (*s == ' ') s++; } }
 static void button(int i, const char *t) { gfx_button(BOT_X0 + 70, BOT_Y0 + 92 + i * 34, 180, 26, hot == i, t); }
 static void draw(void) {
     gfx_noclip(); const u16 *p = canvas(); for (int y = 0; y < 240; y++) memcpy(gfx_fb + y * VW, p + y * VW, 800); gfx_fill(0, 240, VW, 240, C_BLACK); for (int y = 240; y < 480; y++) memcpy(gfx_fb + y * VW + BOT_X0, p + y * VW + BOT_X0, 640);
     if (logt[0] && plat_ms() - log_ms < 5000) { gfx_fill(0, 228, 400, 12, C_BLACK); gfx_text(4, 230, logt, RGB(255,230,90)); }
     if (state == RUN) return; gfx_tint(BOT_X0, BOT_Y0, 320, 240, C_BLACK, 18); int h = 170; gfx_fill(BOT_X0 + 40, BOT_Y0 + 34, 240, h, C_FACE); gfx_bevel(BOT_X0 + 40, BOT_Y0 + 34, 240, h, 0); gfx_textc(BOT_X0 + 40, BOT_Y0 + 44, 240, g_name, C_TEXT);
     if (state == PAUSE) { gfx_textc(BOT_X0 + 40, BOT_Y0 + 62, 240, "Paused", C_SHADOW); button(0, "Carry on"); button(1, "Start again"); button(2, "Close"); return; }
-    const char *s = err1; for (int l = 0; l < 6 && *s; l++) { char t[38]; int k = 0, sp = 0; while (s[k] && k < 36) { if (s[k] == ' ') sp = k; k++; } if (s[k] && sp) k = sp; memcpy(t, s, (u32)k); t[k] = 0; gfx_text(BOT_X0 + 52, BOT_Y0 + 62 + l * 11, t, C_TEXT); s += k; while (*s == ' ') s++; }
+    if (state == KEY) { words_at(b2() ? "This needs your own Claude key." : "This needs your own Claude key (Help > Store says how to get one).", 2); if (b2()) button(0, b2()); button(1, "Type the key"); button(2, "Not now"); return; }
+    if (state == MAY) { words_at("May this app talk to Claude with your key? What you ask is paid by your Claude account.", 3); button(1, "Yes, it may"); button(2, "No"); return; }
+    words_at(err1, 6);
     button(1, "Start again"); button(2, "Close");
 }
 static const char *g_src; static u32 g_n;
-static void stop(void) { save_flush(1); state = OFF; tn_p = 0; kb_state = 0; ui_fullscreen(0); ui_dirty(); }
+static void stop(void) { cl_drop(); hp_hush(); hp_pause(); save_flush(1); state = OFF; tn_p = 0; kb_state = 0; ui_fullscreen(0); ui_dirty(); }
 static int boot(void) {
-    err1[0] = logt[0] = 0; b_held = b_down = b_rep = 0; tch = tch_was = 0; kb_state = 0; kb_fn = JS_UNDEFINED; tn_p = 0; leave = 0; hot = -1; sv_bad = 0; memset(canvas(), 0, 400 * 480 * 2);
+    err1[0] = logt[0] = 0; b_held = b_down = b_rep = 0; tch = tch_was = 0; kb_state = 0; kb_fn = JS_UNDEFINED; cl_drop(); cl_fn = JS_UNDEFINED; cl_req = 0; cl_say[0] = 0; cl_no = want_key = 0; hp_hush(); hp_pause(); pn_s = 0; tn_p = 0; leave = 0; hot = -1; sv_bad = 0; memset(canvas(), 0, 400 * 480 * 2);
     state = RUN; arg.s = g_src; arg.n = g_n; arg.ok = 0; enter(do_open); if (!arg.ok) { state = OFF; return 0; } t_frame = plat_ms(); return 1;
 }
-static void pick(int i) { sound_play(SND_CLICK); if (i == 2) stop(); else if (i == 1) { save_flush(1); if (!boot()) stop(); } else if (!i && state == PAUSE) { state = RUN; t_frame = plat_ms(); b_held = ~0u; } ui_dirty(); }
-static int at_button(int x, int y) { x -= BOT_X0 + 70; y -= BOT_Y0 + 92; if (x < 0 || x >= 180 || y < 0 || y % 34 >= 26 || y / 34 > 2) return -1; return state == BROKEN && y < 34 ? -1 : y / 34; }
-static int menu_on; static void pause(void) { if (state == RUN) { state = PAUSE; hot = -1; menu_on = 0; tn_p = 0; save_flush(1); sound_play(SND_CLICK); ui_dirty(); } else if (state == PAUSE) pick(0); else if (state == BROKEN) stop(); }
+static void got_key(const char *k) { cl_key[0] = 0; cat_(cl_key, k); memset(cl_typed, 0, sizeof cl_typed); if (!cl_store()) ui_notify("The key couldn't be saved on the SD card", 0, 6000); state = RUN; b_held = ~0u; t_frame = plat_ms(); sound_play(SND_DING); ui_dirty(); }
+static void typed_key(int ok) { static char k[200]; if (ok && find_key(cl_typed, k)) got_key(k); else if (ok) { ui_notify("That isn't a whole key: it starts with sk-ant- and is about 100 letters long", 0, 8000); sound_play(SND_ERROR); } ui_dirty(); }
+static void pick(int i) {
+    sound_play(SND_CLICK); ui_dirty();
+    if (state == KEY) { static char k[200]; if (!i && find_key(copied(), k)) got_key(k); else if (i == 1) { cl_typed[0] = 0; ui_keyboard("Claude key (sk-ant-...)", cl_typed, 190, 0, typed_key); } else if (i == 2) { cl_no = 1; state = RUN; b_held = ~0u; } return; }
+    if (state == MAY) { if (i == 1) { if (strlen_(cl_ok) + strlen_(g_id) < 196) { if (cl_ok[0]) cat_(cl_ok, ","); cat_(cl_ok, g_id); } cl_store(); } else cl_no = 1; state = RUN; b_held = ~0u; t_frame = plat_ms(); return; }
+    if (i == 2) stop(); else if (i == 1) { save_flush(1); if (!boot()) stop(); } else if (!i && state == PAUSE) { state = RUN; t_frame = plat_ms(); b_held = ~0u; } ui_dirty(); }
+static int at_button(int x, int y) { x -= BOT_X0 + 70; y -= BOT_Y0 + 92; if (x < 0 || x >= 180 || y < 0 || y % 34 >= 26 || y / 34 > 2) return -1; return (state == BROKEN || state == MAY || (state == KEY && !b2())) && y < 34 ? -1 : y / 34; }
+static void pause(void) { if (state == RUN) { state = PAUSE; hp_pause(); hot = -1; menu_on = 0; tn_p = 0; save_flush(1); sound_play(SND_CLICK); ui_dirty(); } else if (state == PAUSE) pick(0); else stop(); }
 static void place(int x, int y) { tx = x - BOT_X0; ty = y - BOT_Y0; if (tx < 0) tx = 0; if (tx > 319) tx = 319; if (ty < 0) ty = 0; if (ty > 239) ty = 239; }
 static void f_press(int x, int y) { if (!ui_full_touch) return; if (state == RUN) { tch = 1; tch_was = 0; place(x, y); } else { menu_on = 1; hot = at_button(x, y); } }
 static void f_drag(int x, int y) { if (state == RUN) { if (tch) place(x, y); } else if (menu_on) hot = at_button(x, y); }
 static void f_release(int x, int y) { (void)x; (void)y; tch = 0; if (state != RUN && menu_on) { int h = hot; menu_on = 0; hot = -1; if (h >= 0) pick(h); } }
 static void f_keys(u32 d, u32 held, int cx_, int cy_) {
-    if (state != RUN) { if (d & BTN_START) pause(); else if (!ui_full_touch && (d & BTN_A)) pick(state == PAUSE ? 0 : 1); else if (d & BTN_B) { if (state == PAUSE) pick(0); else stop(); } return; }
+    if (state != RUN) { if (d & BTN_START) pause(); else if (!ui_full_touch && (d & BTN_A)) pick(state == PAUSE ? 0 : 1); else if (d & BTN_B) { if (state == PAUSE) pick(0); else if (state == BROKEN) stop(); else pick(2); } return; }
     if (d & BTN_START) { pause(); return; }
     if (ui_full_touch) held &= ~BTN_A; held &= ~BTN_START; u32 fresh = held & ~b_held; b_down = fresh; u32 ms = plat_ms(); b_rep = fresh; if (fresh) rep_ms = ms + 350; else if (held && (s32)(ms - rep_ms) >= 0) { b_rep = held; rep_ms = ms + 80; } b_held = held;
     pad_x = cx_ < -1024 ? -1024 : cx_ > 1024 ? 1024 : cx_; pad_y = cy_ < -1024 ? -1024 : cy_ > 1024 ? 1024 : cy_; arg.dt = ms - t_frame; if (arg.dt > 100) arg.dt = 100; t_frame = ms;
-    enter(do_frame); tune_step(); save_flush(0); if (leave) { stop(); return; } if (kb_state == 1 && state == RUN) { kb_state = 4; ui_keyboard(kb_t, kb, 100, 0, kb_done); } ui_dirty();
+    enter(do_frame); hp_step(); tune_step(); save_flush(0); if (leave) { stop(); return; } if (kb_state == 1 && state == RUN) { kb_state = 4; ui_keyboard(kb_t, kb, kb_max, 0, kb_done); }
+    if (state == RUN && want_key) { want_key = 0; cl_load(); state = KEY; }
+    if (state == RUN && cl_st == C_WANT && !--cl_wait) { cl_load(); cl_wait = 1; if (!cl_key[0]) state = KEY; else if (!cl_allowed()) state = MAY; else { cl_st = C_GO; cl_connect(); } if (state != RUN) { hot = -1; menu_on = 0; tch = 0; } }
+    ui_dirty();
 }
 static const UiFull full = { draw, f_press, f_drag, f_release, f_keys, pause };
-int hjs_start(const char *src, u32 n, const char *id, const char *name, const char *version) {
-    if (!webjs_ok() || !hjs_mem(0)) return 0; area = hjs_mem(2048); sv = (char *)hjs_mem(384); sv_n = 0; sv_dirty = 0; g_src = src; g_n = n;
+int hjs_start(const char *src, u32 n, const char *id, const char *name, const char *version, int uses_) {
+    if (!webjs_ok() || !hjs_mem(0)) return 0; area = hjs_mem(2048); sv = (char *)hjs_mem(384); sv_n = 0; sv_dirty = 0; g_src = src; g_n = n; uses = uses_;
     g_id[0] = g_name[0] = g_ver[0] = 0; cat_(g_id, id); cat_(g_name, name); cat_(g_ver, version); if (!boot()) return 0; ui_fullscreen(&full); ui_hold = 1; return 1;
 }

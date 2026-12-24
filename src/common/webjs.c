@@ -9,8 +9,8 @@
 #include "ui.h"
 #include "../../third_party/quickjs/quickjs.h"
 extern const char webjs_page_js[]; extern const u32 webjs_page_js_len;     /* src/js/page.js */
-#define HEAP_MAX (80u << 20)
-#define APPS_MAX (16u << 20)                            /* the end of it is for programs from the Store */
+#define HEAP_MAX (74u << 20)
+#define APPS_MAX (22u << 20)                            /* the end of it is for programs from the Store */
 #define NET_MAX  (4u << 20)                             /* one reply (unzipping works in the shared heap: 4 MB) */
 #define KEEP_MAX (24)                                   /* scripts kept for the site's next page */
 static u8 *area; static u32 area_n;

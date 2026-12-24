@@ -41,7 +41,7 @@ function frame(dt) {
 }
 ```
 
-To try it, put it in `/halcyon/apps` on the SD card and open **Start > Apps**. If something is wrong, Halcyon shows the error and its line.
+To try it, put it in `/halcyon/apps` on the SD card and open **Start > Accessories > Apps**. If something is wrong, Halcyon shows the error and its line.
 
 The code outside functions runs once. Then `frame(dt)` runs again and again, up to 60 times a second; `dt` is the time since the last one in milliseconds (100 at most). What you draw stays until you draw over it.
 
@@ -52,7 +52,8 @@ The code outside functions runs once. Then `frame(dt)` runs again and again, up 
 | `by` | you, up to 26 letters |
 | `version` | change it with every update |
 | `kind` | one word: Game, Tool, Music, Fun... |
-| `needs` | `1` |
+| `needs` | `1`; or `2` (Halcyon 1.7.0) for `piano`, `claude` or `plain` |
+| `uses` | only if it talks to Claude: `claude` |
 | `about` | one line, up to 250 letters |
 | `icon` | 16 rows of 16 letters |
 
@@ -87,14 +88,28 @@ Icon letters: `.` see-through, `k` black, `w` white, `e` grey, `r` red, `o` oran
 - `tune('C4 E4 G4:2 - C5', ms, loudness, shape)`: notes one after another; `:2` lasts two steps, `-` is a rest, `F#4` and `Bb3` work
 - `hush()` stops the tune
 
+A real piano (`needs: 2`), 88 keys, up to 40 notes at once:
+- `piano.ready()` works out one string and says how far it is, 0 to 1: call it every frame until it gives 1 (a few seconds, the first time)
+- `piano.on(key, loud)`, `piano.off(key)`: key 0 is the lowest A, 39 middle C, 87 the highest C; loud is 1 to 127
+- `piano.song(text, from)` plays a piece from that many ms on; `piano.at()` says where it is (-1: over); `piano.hush()` stops everything. `tools/mksong.py FILE.mid` makes the text from a MIDI file: use only ones you may share
+
 ## The rest
 - `save(anything)` keeps one value (up to 64 KB as JSON) for next time; `load()` gives it back, or `{}` the first time
-- `ask(title, text, words => ...)` opens the keyboard; `words` is `null` after Cancel
+- `ask(title, text, words => ..., longest)` opens the keyboard; `words` is `null` after Cancel; `longest` is up to 400 letters (100 if left out)
+- `plain(words)` gives the words as the font can show them, one letter a column, for breaking lines (`needs: 2`)
 - `random(n)`: a whole number from 0 to n - 1. `Math`, `Date`, `JSON`, arrays, classes and the rest of modern JavaScript work too
 - `exit()` closes the app; `log(words)` shows a line at the bottom of the top screen for a few seconds
 - `app.name`, `app.version`, `app.halcyon`
 
 An app has 14 MB of memory, and one frame may take 5 seconds at most before Halcyon stops it. It can't use the internet or see other files.
+
+## Talking to Claude
+With `uses: claude` and `needs: 2`, an app has `claude`. The person needs an API key of their own from Anthropic; Halcyon asks for it, asks whether your app may use it, keeps it, and makes the connection. Your app never sees it, and can reach nothing else. They pay for every request, so say what it costs and never ask without a press of a button.
+
+- `claude.send(body, event => ..., beta)` posts `body` to Anthropic's [Messages API](https://platform.claude.com/docs/en/api/messages). Use `stream: true`: the function gets every event of the answer (`message_start`, `content_block_delta`, `message_stop`...). If it fails it gets `{ type: 'error', error: { type, message } }`, where the type can also be `not_allowed` or `connection`. `beta` is for an `anthropic-beta` header.
+- `claude.stop()` ends an answer; `claude.hasKey()`; `claude.setKey()` lets the person change the key.
+
+[`claude-chat.js`](../store/apps/claude-chat.js) shows all of it.
 
 ## Putting it in the Store
 1. Name the file with small letters, digits and `-` (up to 20), such as `my-game.js`.

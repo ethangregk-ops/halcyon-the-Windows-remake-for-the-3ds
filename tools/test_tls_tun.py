@@ -39,6 +39,10 @@ open(f"{root}/page.html", "wb").write(page); open(f"{root}/big.bin", "wb").write
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(s, *a, **k): super().__init__(*a, directory=root, **k)
     def log_message(s, *a): pass
+    def do_POST(s):                                          # an answer that comes in pieces, as Claude's does
+        b = s.rfile.read(int(s.headers["Content-Length"])); s.protocol_version = "HTTP/1.1"; s.send_response(200); s.send_header("Content-Type", "text/event-stream"); s.send_header("Transfer-Encoding", "chunked"); s.end_headers()
+        for x in (f"{len(b)} {hashlib.sha1(b).hexdigest()} {s.headers.get('x-api-key')} {s.headers['Content-Type']}\n", "data: two\n", "data: three\n"): s.wfile.write(b"%x\r\n%s\r\n" % (len(x), x.encode())); s.wfile.flush(); time.sleep(0.15)
+        s.wfile.write(b"0\r\n\r\n")
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 handshakes = {}
 def serve(port, cert, key, ciphers, client_cert=None, curve="X25519"):
@@ -138,6 +142,11 @@ t = time.time(); r, lg = run("get", "secure.halcyon", "4460", "/big.bin", "s", R
 check("1.3: 150 KB with 1-in-20 loss", r[1] == "200" and r[3] == hashlib.sha1(big).hexdigest(), f"{time.time()-t:.1f}s", lg)
 r, lg = run("get", "other.halcyon", "4460", "/page.html", "s", ROOT)
 check("1.3: wrong hostname -> stopped, no 1.2 retry", r[1] == "-2" and not any("Trying again" in l for l in lg), next((l for l in lg if "trusted" in l), ""), lg)
+post = lambda n: subprocess.run([exe, "post", "secure.halcyon", "4432", "/v1/messages", ROOT, str(n)], capture_output=True, text=True, timeout=60).stdout
+for n in (300, 60000):
+    want = hashlib.sha1(bytes(97 + i % 26 for i in range(n))).hexdigest(); out = post(n)
+    if "STATUS 200" not in out or "END 0" not in out: print("OUT", repr(out[-700:]))
+    check(f"streamed POST, {n} bytes: whole, and the key not kept", "STATUS 200 kept 0 left 0" in out and f"{n} {want} sk-secret application/json" in out and "data: three" in out and "END 0" in out, "", out.splitlines())
 for n, ok, x in checks: print(f"{n:42s} {'PASS' if ok else 'FAIL'}  {x}")
 sh("ip link del htun0")
 sys.exit(0 if all(ok for _, ok, _ in checks) else 1)

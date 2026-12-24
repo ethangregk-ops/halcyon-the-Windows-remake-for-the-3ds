@@ -176,11 +176,17 @@ Reading manga: A goes on to the next part of the page, then to the next page, an
 Get books: free classics from Project Gutenberg. Tap one to put it in /Books, or Search for a title or an author. Books with copy protection can't be opened.
 
 # Store
-Start > Apps > Store has more programs for Halcyon, from its GitHub page (New 3DS only). Tap one to read about it, then Get. When it's here, Open starts it; it's in Start > Apps too. Update appears when there is a newer one, and Remove takes it off the SD card (what it saved stays).
+Start > Accessories > Apps > Store has more programs for Halcyon, from its GitHub page (New 3DS only). Tap one to read about it, then Get. When it's here, Open starts it; it's in Start > Accessories > Apps too. Update appears when there is a newer one, and Remove takes it off the SD card (what it saved stays).
 
 In a program: START or HOME opens a menu to carry on, start again or close.
 
-These programs can't use the internet or see your files. Each keeps its own save in /halcyon/appdata. If one stops with a message, that's a mistake in the program: Halcyon goes on.
+These programs can't use the internet or see your files. (Claude Chat can talk to Claude, once you allow it, and to nobody else.) Each keeps its own save in /halcyon/appdata. If one stops with a message, that's a mistake in the program: Halcyon goes on.
+
+Claude Chat needs a key from Anthropic, the company that makes Claude. Asking costs a little (often less than a cent), and is paid by your account there; it isn't part of a Claude subscription. To get one: on a computer or phone, sign in at platform.claude.com (accounts are for people of 18 and over), add some credit, set a spending limit, and make an API key. It starts with sk-ant-.
+
+To get the key onto the 3DS without typing 100 letters: send it to yourself by email, open the message in Inbox, copy it (see Copy and paste), then start Claude Chat, ask something, and tap Use the key I copied. Delete the email afterwards. The key is kept in CLAUDE.CFG on the SD card, so keep the card private; to be rid of it, delete that file, and delete the key at platform.claude.com.
+
+What you write in Claude Chat goes to Anthropic. Leave out passwords and private details, and check what matters: Claude can be wrong. Claude Chat isn't made by Anthropic.
 
 Making your own: they are small JavaScript files. The guide is docs/APPS.md on Halcyon's GitHub page. To try yours, put it in /halcyon/apps.
 
@@ -359,6 +365,7 @@ LOOK.CFG       your look and settings
 WIFI.CFG       the Wi-Fi network used last
 WIFIMORE.CFG   your other Wi-Fi networks
 MAIL.CFG       your email account (with its password)
+CLAUDE.CFG     your Claude key, and the programs that may use it
 BOOKMARK.TXT   Web's bookmarks
 COOKIES.TXT    web cookies (private)
 HISTORY.TXT    pages opened in Web (private)

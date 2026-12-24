@@ -378,7 +378,7 @@ static s16 stream_ring[2 * STREAM_MAX] __attribute__((aligned(32)));
 static struct { int on, stereo, by_time; u32 frames, rate, t0, last, laps, moved; } st;
 /* ---- the engine for modern pages' scripts: a New 3DS has 128 MB that nothing else here uses (0x28000000 on). The program part
  * (link.ld, .jcode) was loaded into plat_heap; it is moved there before anything uses the heap. ---- */
-extern u8 __jcode[], __jcode_end[], __jcode_from[];
+extern u8 __jcode[], __jcode_end[], __jcode_from[], __jbss[], __jbss_end[];
 int mem_probe(u32 at); void js_on_stack(void (*f)(void *), void *arg, u32 top);
 #define JS_AREA 0x28000000u
 #define JS_STACK 0x2F000000u                      /* down from here: 1 MB */
@@ -390,7 +390,7 @@ static void js_mem_init(void) {
     volatile u32 *a = (volatile u32 *)0x2F000000, *b = (volatile u32 *)0x27000000;   /* not the lower half seen again? */
     *b = 0x11111111; *a = 0x22222222; __asm__ volatile("mcr p15, 0, %0, c7, c14, 0\n mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory");
     if (*b != 0x11111111 || *a != 0x22222222) return;
-    memcpy(__jcode, __jcode_from, (u32)(__jcode_end - __jcode));
+    memcpy(__jcode, __jcode_from, (u32)(__jcode_end - __jcode)); memset(__jbss, 0, (u32)(__jbss_end - __jbss));
     __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n mcr p15, 0, %0, c7, c10, 4\n mcr p15, 0, %0, c7, c5, 0\n mcr p15, 0, %0, c7, c5, 4" :: "r"(0) : "memory");
     js_mem = 1;
 }

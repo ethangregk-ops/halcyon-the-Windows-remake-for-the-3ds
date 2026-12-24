@@ -9,7 +9,7 @@ A     := $(B)/app
 AARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 ACF   := -O2 -Wall -Wno-misleading-indentation -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -mword-relocations -ffunction-sections -fdata-sections -funsigned-char -fno-builtin -fno-strict-aliasing \
          -Wno-parentheses -std=gnu17 $(AARCH) -D__3DS__ -DHALCYON_APP -Isrc/common -I$(DEVKITPRO)/libctru/include
-ASRC  := $(filter-out src/common/fat.c src/common/webjs.c src/common/hjs.c src/common/hstore.c,$(COMMON)) $(B)/font_data.c $(A)/hsys/hsysapp.bin.c src/app/appmain.c src/app/sd.c src/app/netsys.c src/app/nojs.c
+ASRC  := $(filter-out src/common/fat.c src/common/webjs.c src/common/hjs.c src/common/hstore.c src/common/hpiano.c,$(COMMON)) $(B)/font_data.c $(A)/hsys/hsysapp.bin.c src/app/appmain.c src/app/sd.c src/app/netsys.c src/app/nojs.c
 AOBJ  := $(patsubst %.c,$(A)/%.o,$(notdir $(ASRC)))
 vpath %.c src/app
 $(A)/%.o: %.c $(wildcard src/common/*.h) src/app/ctr.h | $(B)

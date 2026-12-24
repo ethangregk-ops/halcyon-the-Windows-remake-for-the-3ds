@@ -1,5 +1,12 @@
 Halcyon release notes
 
+1.7.0
+Claude Chat and a real piano, both in the Store.
+- Claude Chat (Store): talk to Claude, Anthropic's AI. It needs a key of your own from Anthropic, and your account there pays for what you ask; the cost is always on the screen. Help > Store says how to get a key.
+- A program from the Store can only talk to Claude if it says so on its page and you allow it. Halcyon keeps the key and makes the connection: the program never sees the key.
+- Pocket Piano 2.0 (Store) sounds like a piano: every string is worked out with its overtones. It has a pedal, up to 40 notes at once, and five pieces to listen to while the keys move: Hungarian Rhapsodies 2 and 6, La Campanella, Little Red Riding Hood and Winter Wind.
+- The Apps folder of the Start menu is in Accessories now.
+
 1.6.0
 The Store: more programs for Halcyon.
 - Start > Apps > Store lists programs made for Halcyon. Tap one to read about it, then Get. It goes on the SD card, and into Start > Apps.

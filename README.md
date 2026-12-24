@@ -1,4 +1,4 @@
-# Halcyon 1.6.0
+# Halcyon 1.7.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -45,7 +45,7 @@ games and more.
 
 **Programs**
 - **Media Player**: MP3, M4A, AAC and WAV; visualizations on the top screen, an 8-band equalizer, playlists, skins, album pictures; long files carry on where you stopped.
-- **Store** (New 3DS): more programs, made by anyone in JavaScript and kept apart from your files. [How to make one](docs/APPS.md).
+- **Store** (New 3DS): more programs, made by anyone in JavaScript and kept apart from your files. Among them: Claude Chat (with an API key of your own) and Pocket Piano, with five famous pieces. [How to make one](docs/APPS.md).
 - **Books**: manga and comics (CBZ, ZIP or folders of pictures; right to left or left to right, with zoom), and EPUB and text books on both screens, with chapters, text sizes and night pages; free classics from Project Gutenberg.
 - Files (copy, rename, new folder, Recycle Bin), Pictures (slideshow, zoom, set as wallpaper), Sound Recorder, Camera (inner and outer, effects, self-timer, 640 x 480), Sketch, Abacus (scientific), and System > Clock (alarm, timer, stopwatch, world clocks).
 - Games: **Chess**, **Reversi**, **Solitaire**, **Pinball** and **Sweeper**, all with Halcyon's own artwork.
@@ -99,7 +99,7 @@ A quick way to try Halcyon without starting the console with it: `release/halcyo
 - **Email:** in Inbox, tap Mail > Account. For Gmail without an app password, open `SD:/halcyon/GMAIL-SETUP.HTML` on a computer: it walks you through a free Google sign-in key, and can include your Google Calendar.
 - **Help** (Start > Help) explains every program, and the Welcome window shows tips.
 
-Keep your SD card private: `WIFI.CFG`, `WIFIMORE.CFG`, `MAIL.CFG` and `COOKIES.TXT` hold your sign-ins.
+Keep your SD card private: `WIFI.CFG`, `WIFIMORE.CFG`, `MAIL.CFG`, `CLAUDE.CFG` and `COOKIES.TXT` hold your sign-ins.
 
 ## Controls
 | Input | Action |
@@ -162,9 +162,10 @@ Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). It runs the Store's programs too. Its mathematics come from newlib's libm.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
 - **libctru** by devkitPro and others (zlib licence), in the demo and the app edition only: the bare-metal edition doesn't use it.
+- The five pieces in Pocket Piano (`store/apps/pocket-piano.js`) are performances from the **MAESTRO dataset v3.0.0** by Google (Hawthorne et al., ICLR 2019), under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): share them with this credit, under the same licence, and not to make money.
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.
 - The AAC tables (Huffman codebooks, scalefactor bands, TNS limits) are the values from ISO/IEC 14496-3, taken from FFmpeg's `aactab.c` (LGPL 2.1+).
 
 Maps shows map data (c) OpenStreetMap contributors (ODbL). Wikipedia text is under CC BY-SA 4.0. Weather data is from Open-Meteo, and radio stations come from the Radio Browser directory. Books come from Project Gutenberg; check the copyright laws where you live before downloading.
 
-Nintendo 3DS is a trademark of Nintendo. Halcyon is an independent project, not affiliated with or endorsed by Nintendo, Microsoft, Google or the Wikimedia Foundation.
+Nintendo 3DS is a trademark of Nintendo. Halcyon is an independent project, not affiliated with or endorsed by Nintendo, Microsoft, Google, Anthropic or the Wikimedia Foundation.

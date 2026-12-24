@@ -1,4 +1,33 @@
 halcyon-store 1
+app: claude-chat
+size: 12946
+sha: bc0efab4b75cfc5622cd1d2281d126cd1a53ba7226449ff20a459fdfc0a39e76
+name: Claude Chat
+by: Halcyon
+version: 1.0
+kind: Tool
+about: Talk to Claude, Anthropic's AI. It needs your own API key, and your Claude account pays for what you ask: the cost is always on the screen. Keeps your last chats. Claude can be wrong, so check what matters. Unofficial: not made by Anthropic.
+needs: 2
+uses: claude
+icon:
+................
+..kkkkkkkkkkk...
+.koooooooooook..
+.koooooooooook..
+.kowwoooowwook..
+.koooooooooook..
+.kowwwwwwoooook.
+.koooooooooook..
+.koooooooooook..
+..kkkkooookkk...
+.....kooook.....
+.....koook......
+.....kook.......
+.....kkk........
+................
+................
+end
+
 app: dice-and-coins
 size: 3572
 sha: a8af430378764b0e272cd35f0b3f0468b95a6b184b16c993a80302cc9538fc14
@@ -84,14 +113,14 @@ icon:
 end
 
 app: pocket-piano
-size: 3296
-sha: 93612215223f40b5237f51aedba1eddf3c4f3a682f07ff41bc553f864916ba56
+size: 99211
+sha: 458377a5e72cfb646eb522522b80c8bac9b513a415166f0da45eb4490d29af12
 name: Pocket Piano
 by: Halcyon
-version: 1.0
+version: 2.0
 kind: Music
-about: A little piano for the stylus. L and R change the octave, X changes the sound. Press A to record what you play, A again to stop, and B to hear it back.
-needs: 1
+about: A piano for the stylus, with the sound of real strings, and five famous pieces to listen to while you watch the keys: Hungarian Rhapsodies 2 and 6, La Campanella, Little Red Riding Hood and Winter Wind. Record what you play, too.
+needs: 2
 icon:
 ................
 .kkkkkkkkkkkkkk.

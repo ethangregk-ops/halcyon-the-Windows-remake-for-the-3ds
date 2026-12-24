@@ -374,15 +374,16 @@ static void desk_toggle(int a) {
 static const int menu_items[] = { APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, -1, APP_HELP, 100 };
 #define NMENU 11
 #else
-static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, 203, -1, APP_HELP, 100 };
-#define NMENU 14
+static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
+#define NMENU 13
 #endif
-static const char *const folder_name[4] = { "Accessories", "Entertainment", "Games", "Apps" };       /* Apps: the Store, and what came from it */
+static const char *const folder_name[4] = { "Accessories", "Entertainment", "Games", "Apps" };       /* Apps: the Store and what came from it, in Accessories; it opens in its place */
+#define GO_SUB 200                                  /* a folder in a folder: this and its number */
 #define APP_GOT 1000                                 /* what came from the Store: this and its number */
 #ifdef HALCYON_APP
-static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, -1 }, { -1 } };
+static const int folder_items[3][13] = { { APP_ABACUS, APP_SKETCH, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, -1 }, { -1 } };
 #else
-static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
+static const int folder_items[3][13] = { { GO_SUB + 3, APP_ABACUS, APP_SKETCH, APP_RECORDER, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, APP_CAMERA, -1 }, { APP_SOLITAIRE, APP_PINBALL, APP_SWEEPER, APP_REVERSI, APP_CHESS, -1 } };
 #endif
 static int sub_open = -1, sub_hot = -1, menu_pick;     /* pick: the next tap puts a program on (or off) the desktop */
 #define SUB_W 124
@@ -398,11 +399,12 @@ static int menu_hit(int x, int y) {
     }
     return -1;
 }
-static int sub_n(int f) { if (f == 3) return 1 + store_menu_n(); int n = 0; while (n < 11 && folder_items[f][n] >= 0) n++; return n; }
-static int sub_item(int f, int i) { return f < 3 ? folder_items[f][i] : i ? APP_GOT + i - 1 : APP_STORE; }
+static int sub_n(int f) { if (f == 3) return 2 + store_menu_n(); int n = 0; while (n < 12 && folder_items[f][n] >= 0) n++; return n; }
+static int sub_item(int f, int i) { return f < 3 ? folder_items[f][i] : i > 1 ? APP_GOT + i - 2 : i ? APP_STORE : GO_SUB; }
+static int sub_up(int f) { return f == 3 ? 0 : f; }         /* the folder of the Start menu it belongs to */
 static void sub_rect(int *x, int *y, int *w, int *h) {
     int my = menu_y() + 3;
-    for (int i = 0; i < NMENU; i++) { if (menu_items[i] == 200 + sub_open) break; my += menu_items[i] < 0 ? 6 : ITEM_H; }
+    for (int i = 0; i < NMENU; i++) { if (menu_items[i] == 200 + sub_up(sub_open)) break; my += menu_items[i] < 0 ? 6 : ITEM_H; }
     *w = SUB_W; *h = sub_n(sub_open) * ITEM_H + 6; *x = BOT_X0 + MENU_W - 3; *y = my - 3;
     if (*y + *h > TB_Y) *y = TB_Y - *h;
 }
@@ -416,7 +418,7 @@ static void menu_hover(int x, int y) {          /* the pointer moved over the me
     int s = sub_hit(x, y);
     if (s >= -1) { sub_hot = s; return; }
     menu_hot = menu_hit(x, y); sub_hot = -1;
-    if (menu_hot >= 0 && menu_items[menu_hot] >= 200) sub_open = menu_items[menu_hot] - 200;
+    if (menu_hot >= 0 && menu_items[menu_hot] >= 200) { if (sub_open < 0 || sub_up(sub_open) != menu_items[menu_hot] - 200) sub_open = menu_items[menu_hot] - 200; }
     else if (menu_hot >= 0) sub_open = -1;
 }
 static int menu_hot_app(void) {                 /* the program the pointer is on, or -1 */
@@ -678,12 +680,12 @@ static void press(int x, int y, int btn) {
     if (dlg_open) { if (btn == 0) dlg_hot = dlg_hit(x, y); return; }
     if (menu_open) {
         int s = sub_hit(x, y);
-        if (s >= 0 && btn == 0) { int a = sub_item(sub_open, s); if (menu_pick) { if (a < NAPPS) desk_toggle(a); return; } menu_open = 0; sub_open = -1; if (a >= APP_GOT) store_menu_run(a - APP_GOT); else ui_open(a, -1); return; }
+        if (s >= 0 && btn == 0) { int a = sub_item(sub_open, s); if (a >= GO_SUB && a < APP_GOT) { sub_open = a - GO_SUB; sub_hot = -1; sound_play(SND_CLICK); return; } if (menu_pick) { if (a < NAPPS) desk_toggle(a); return; } menu_open = 0; sub_open = -1; if (a >= APP_GOT) store_menu_run(a - APP_GOT); else ui_open(a, -1); return; }
         if (s == -1) return;
         int h = menu_hit(x, y);
         if (h >= 0 && btn == 0) {
             int it = menu_items[h];
-            if (it >= 200) { sub_open = sub_open == it - 200 ? -1 : it - 200; sub_hot = -1; menu_hot = h; sound_play(SND_CLICK); return; }
+            if (it >= 200) { sub_open = sub_open >= 0 && sub_up(sub_open) == it - 200 ? -1 : it - 200; sub_hot = -1; menu_hot = h; sound_play(SND_CLICK); return; }
             if (menu_pick && it < NAPPS) { desk_toggle(it); return; }
             menu_open = 0; sub_open = -1; menu_pick = 0;
             if (it == 100) { dlg_open = 1; dlg_hot = -1; sound_play(SND_DING); }
@@ -1385,7 +1387,7 @@ static void draw_menu(void) {
         if (it < 0) { gfx_hline(BOT_X0 + 24, my + 2, MENU_W - 28, C_SHADOW); gfx_hline(BOT_X0 + 24, my + 3, MENU_W - 28, C_LIGHT); my += 6; continue; }
         int hot = menu_hot == i;
         u16 hc = hot ? hot_bar(BOT_X0 + 22, my, MENU_W - 25, ITEM_H) : C_TEXT;
-        if (it >= 200 && sub_open == it - 200 && !hot) gfx_fill(BOT_X0 + 22, my, MENU_W - 25, ITEM_H, C_LIGHT);
+        if (it >= 200 && sub_open >= 0 && sub_up(sub_open) == it - 200 && !hot) gfx_fill(BOT_X0 + 22, my, MENU_W - 25, ITEM_H, C_LIGHT);
         const char *label = it == 100 ? "Power..." : it >= 200 ? folder_name[it - 200] : apps[it]->name;
         if (it == 100) gfx_icon(BOT_X0 + 25, my + 1, icon_power); else if (it >= 200) gfx_icon(BOT_X0 + 25, my + 1, icon_folder); else app_icon(it, BOT_X0 + 25, my + 1, 0);
         gfx_text(BOT_X0 + 46, my + 5, label, hc);
@@ -1399,6 +1401,9 @@ static void draw_menu(void) {
         for (int i = 0; i < sub_n(sub_open); i++) {
             int a = sub_item(sub_open, i), yy = sy + 3 + i * ITEM_H, h2 = sub_hot == i;
             u16 hc = h2 ? hot_bar(sx + 3, yy, sw - 6, ITEM_H) : C_TEXT;
+            if (a >= GO_SUB && a < APP_GOT) {            /* into the folder, or back out of it */
+                int in_ = a > GO_SUB; gfx_icon(sx + 6, yy + 1, icon_folder); gfx_text(sx + 26, yy + 5, in_ ? folder_name[a - GO_SUB] : "Back", hc); for (int k = 0; k < 4; k++) gfx_vline(sx + sw - 9 + (in_ ? k : 3 - k), yy + 5 + k, 8 - 2 * k, hc); continue;
+            }
             if (a >= APP_GOT) store_menu_icon(a - APP_GOT, sx + 6, yy + 1); else app_icon(a, sx + 6, yy + 1, 0);
             gfx_clip(sx, yy, sw - 4, ITEM_H); gfx_text(sx + 26, yy + 5, a >= APP_GOT ? store_menu_name(a - APP_GOT) : apps[a]->name, hc); gfx_noclip();
             if (a < NAPPS && desk_has(a)) gfx_fill(sx + sw - 9, yy + 8, 3, 3, h2 ? hc : C_SHADOW);
