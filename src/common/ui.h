@@ -19,7 +19,7 @@ typedef struct App {
     void (*scroll)(int dx, int dy);               /* C-stick: move the content (pixels; dy > 0 = further down) */
 } App;
 
-enum { APP_SYSTEM, APP_FILES, APP_READER, APP_ABACUS, APP_SKETCH, APP_SWEEPER, APP_WEB, APP_VIDEO, APP_NETWORK, APP_RECYCLE, APP_MUSIC, APP_SOLITAIRE, APP_PINBALL, APP_RECORDER, APP_CALENDAR, APP_PICTURES, APP_HELP, APP_WELCOME, APP_WEATHER, APP_CAMERA, APP_REVERSI, APP_NEWS, APP_RADIO, APP_PODCASTS, APP_CHESS, APP_WIKI, APP_MAPS, APP_UPDATE, APP_THEMES, APP_CHAT, APP_BOOKS, APP_YOUTUBE, NAPPS };
+enum { APP_SYSTEM, APP_FILES, APP_READER, APP_ABACUS, APP_SKETCH, APP_SWEEPER, APP_WEB, APP_VIDEO, APP_NETWORK, APP_RECYCLE, APP_MUSIC, APP_SOLITAIRE, APP_PINBALL, APP_RECORDER, APP_CALENDAR, APP_PICTURES, APP_HELP, APP_WELCOME, APP_WEATHER, APP_CAMERA, APP_REVERSI, APP_NEWS, APP_RADIO, APP_PODCASTS, APP_CHESS, APP_WIKI, APP_MAPS, APP_UPDATE, APP_THEMES, APP_CHAT, APP_BOOKS, APP_YOUTUBE, APP_STORE, NAPPS };
 #define APP_INBOX APP_READER
 #define APP_NOTES APP_READER
 extern const App *const apps[NAPPS];
@@ -67,6 +67,7 @@ typedef struct {
     void (*drag)(int x, int y);
     void (*release)(int x, int y);
     void (*keys)(u32 down, u32 held, int cx, int cy);   /* buttons and Circle Pad, every frame */
+    void (*home)(void);                           /* HOME; 0: back to the desktop */
 } UiFull;
 extern int ui_full_touch;                         /* in press(): 1 if it's the stylus, 0 if it's the A button */
 void ui_fullscreen(const UiFull *f);              /* 0: back to the desktop */
@@ -97,7 +98,7 @@ typedef struct { u8 wall, desk, accent, face, text, label, clock12; char user[24
 /* screen savers (saver.c) */
 int saver_on(void); void saver_begin(void); void saver_end(void); void saver_draw(void); u32 saver_wait_ms(void);
 int saver_count(void); const char *saver_choice_name(int i); int saver_choice_of(const char *saved); void saver_set_choice(int i); const char *saver_wait_name(void); void saver_scan(void);   /* audio: 0 automatic, 1 speakers, 2 headphones */
-#define HALCYON_VER "1.5.0"
+#define HALCYON_VER "1.6.0"
 void post_run(void);                            /* the hardware check before the startup screen */   /* boot/shut: pictures for those screens */
 void ui_draw_boot(int pct);                     /* the startup screen (default or the chosen picture) */
 const u16 *apps_screen(int shutdown, int fresh); /* the chosen startup/shutdown picture, 400x240, or 0 */

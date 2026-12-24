@@ -50,6 +50,7 @@ int  plat_sd_write(u32 lba, u32 count, const void *buf);   /* 0 ok; each sector 
 const char *plat_sd_error(void);   /* detail of the last failed read (may contain a newline) */
 /* copy a PCM16 buffer somewhere the sound hardware can read (reused each call) */
 const void *plat_sound_scratch(const void *pcm, u32 bytes);
+const void *plat_sound_slot(int slot, const void *pcm, u32 bytes);   /* the same place, in four parts of 64 KB */
 /* memory that keeps sounds loaded from the SD card (outside plat_heap); flush after writing */
 void *plat_sound_area(u32 *size);
 void *plat_big_area(u32 *size);       /* 4 MB of work buffers outside the program (Files, Wi-Fi) */

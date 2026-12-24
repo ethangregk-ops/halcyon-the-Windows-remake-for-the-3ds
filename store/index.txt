@@ -1,0 +1,168 @@
+halcyon-store 1
+app: dice-and-coins
+size: 3572
+sha: a8af430378764b0e272cd35f0b3f0468b95a6b184b16c993a80302cc9538fc14
+name: Dice and Coins
+by: Halcyon
+version: 1.0
+kind: Tool
+about: For board games without dice, and for making up your mind. One to six dice with 4 to 20 sides, or a coin. Tap or press A to throw.
+needs: 1
+icon:
+................
+..kkkkkkkkkkkk..
+.kwwwwwwwwwwwwk.
+.kwwkkwwwwkkwwk.
+.kwwkkwwwwkkwwk.
+.kwwwwwwwwwwwwk.
+.kwwwwwwwwwwwwk.
+.kwwwwwkkwwwwwk.
+.kwwwwwkkwwwwwk.
+.kwwwwwwwwwwwwk.
+.kwwwwwwwwwwwwk.
+.kwwkkwwwwkkwwk.
+.kwwkkwwwwkkwwk.
+.kwwwwwwwwwwwwk.
+..kkkkkkkkkkkk..
+................
+end
+
+app: hungry-snake
+size: 4137
+sha: 8bbc9fac409b33b0a0b4cc331f5453aa7d991cb8ea27e4faa02db03671392719
+name: Hungry Snake
+by: Halcyon
+version: 1.0
+kind: Game
+about: Eat the berries and grow, but don't bite yourself. The edges are open: go out on one side and you come in on the other. It gets faster as you grow, and golden berries don't wait. Your best score is kept.
+needs: 1
+icon:
+................
+..gggggg........
+.gggggggg.......
+.gggwkggg.......
+.gggkkggg...rr..
+.gggggggg..rrrr.
+..gggggg...rrrr.
+....ggg.....rr..
+....ggg.........
+....gggggggggg..
+.....gggggggggg.
+...........gggg.
+..ggggggggggggg.
+.ggggggggggggg..
+.ggg............
+................
+end
+
+app: life-garden
+size: 2900
+sha: 59b09ac4e9cb07271e0ca82df0118716088f6d36df5cd411f58137edc0e7e2bc
+name: Life Garden
+by: Halcyon
+version: 1.0
+kind: Fun
+about: Conway's Game of Life as a garden. Draw seeds with the stylus and let them grow: a flower with two or three neighbours lives on, and three neighbours make a new one. Young ones are bright, old ones deep blue.
+needs: 1
+icon:
+................
+................
+......ggg.......
+......ggg.......
+......ggg.......
+.........ggg....
+.........ggg....
+.........ggg....
+...cccccccccc...
+...cccccccccc...
+...cccccccccc...
+................
+................
+................
+................
+................
+end
+
+app: pocket-piano
+size: 3296
+sha: 93612215223f40b5237f51aedba1eddf3c4f3a682f07ff41bc553f864916ba56
+name: Pocket Piano
+by: Halcyon
+version: 1.0
+kind: Music
+about: A little piano for the stylus. L and R change the octave, X changes the sound. Press A to record what you play, A again to stop, and B to hear it back.
+needs: 1
+icon:
+................
+.kkkkkkkkkkkkkk.
+.kwkkwkkwwkkwwk.
+.kwkkwkkwwkkwwk.
+.kwkkwkkwwkkwwk.
+.kwkkwkkwwkkwwk.
+.kwkkwkkwwkkwwk.
+.kwkkwkkwwkkwwk.
+.kwwkwwkwwwkwwk.
+.kwwkwwkwwwkwwk.
+.kwwkwwkwwwkwwk.
+.kwwkwwkwwwkwwk.
+.kwwkwwkwwwkwwk.
+.kkkkkkkkkkkkkk.
+................
+................
+end
+
+app: sum-tiles
+size: 4449
+sha: 7bbc4cef5aa806f89cc45ab06dcf23b957b00eb2520a9d063202eba78fae1a4c
+name: Sum Tiles
+by: Halcyon
+version: 1.0
+kind: Game
+about: Slide the stones with the D-pad or the stylus. Two alike join into the next stone up. How far can you get before the board fills? Your game is kept when you close it, and Y takes a move back.
+needs: 1
+icon:
+................
+.bbbbbb.gggggg..
+.bbbbbb.gggggg..
+.bbwwbb.gwggwg..
+.bbwwbb.ggwwgg..
+.bbbbbb.gggggg..
+.bbbbbb.gggggg..
+................
+.oooooo.pppppp..
+.oooooo.pppppp..
+.owwwwo.pwppwp..
+.owwwwo.pwppwp..
+.oooooo.pppppp..
+.oooooo.pppppp..
+................
+................
+end
+
+app: to-do
+size: 3762
+sha: 47669bb01898e9076a8ffc824c3e525b78b68f2deccaf9eb3b8b149877a619bb
+name: To-Do
+by: Halcyon
+version: 1.0
+kind: Tool
+about: A list of things to do. Tap Add and type; tap the box when it's done. Up to 200 things, kept on your SD card. The top screen shows how the day is going.
+needs: 1
+icon:
+................
+..kkkkkkkkkkkk..
+..kwwwwwwwwwwk..
+..kwkkkwwwwwwk..
+..kwkgkweeeewk..
+..kwkkkwwwwwwk..
+..kwwwwwwwwwwk..
+..kwkkkwwwwwwk..
+..kwkgkweeeewk..
+..kwkkkwwwwwwk..
+..kwwwwwwwwwwk..
+..kwkkkwwwwwwk..
+..kwkwkweeeewk..
+..kwkkkwwwwwwk..
+..kkkkkkkkkkkk..
+................
+end

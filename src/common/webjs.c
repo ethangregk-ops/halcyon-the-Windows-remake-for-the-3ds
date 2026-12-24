@@ -9,7 +9,8 @@
 #include "ui.h"
 #include "../../third_party/quickjs/quickjs.h"
 extern const char webjs_page_js[]; extern const u32 webjs_page_js_len;     /* src/js/page.js */
-#define HEAP_MAX (92u << 20)
+#define HEAP_MAX (80u << 20)
+#define APPS_MAX (16u << 20)                            /* the end of it is for programs from the Store */
 #define NET_MAX  (4u << 20)                             /* one reply (unzipping works in the shared heap: 4 MB) */
 #define KEEP_MAX (24)                                   /* scripts kept for the site's next page */
 static u8 *area; static u32 area_n;
@@ -17,44 +18,11 @@ static JSRuntime *rt; static JSContext *cx; static JSValue api;
 static int live, stopped, in_run, n_err; static u32 t_end, t_slice; static char err1[96];
 static char g_url[1024], g_host[96]; static u16 g_port; static int g_sec;
 static void (*say)(int, const char *);
-int webjs_ok(void) { if (!area) area = plat_js_area(&area_n); return area && area_n >= HEAP_MAX + NET_MAX + (8u << 20); }
+int webjs_ok(void) { if (!area) area = plat_js_area(&area_n); return area && area_n >= HEAP_MAX + NET_MAX + APPS_MAX + (8u << 20); }
+u8 *webjs_apps(u32 *n) { *n = APPS_MAX; return webjs_ok() ? area + area_n - APPS_MAX : 0; }
 int webjs_live(void) { return live; }
 
-/* ---- memory: blocks with their size before them, free ones listed by size ---- */
-typedef struct Blk { u32 prev, size; struct Blk *next, *back; } Blk;       /* sizes with the 8-byte head; bit 0: in use */
-#define HEAD 8u
-static Blk *bins[64]; static u8 *h_end; static u32 allocs;
-static int bin_of(u32 n) { int b = 0; while (n > 31) { n >>= 1; b++; } b = b * 2 + ((n >> 3) & 1); return b > 63 ? 63 : b; }
-static Blk *after(Blk *b) { return (Blk *)((u8 *)b + (b->size & ~7u)); }
-static void bin_in(Blk *b) { int k = bin_of(b->size); b->back = 0; b->next = bins[k]; if (bins[k]) bins[k]->back = b; bins[k] = b; }
-static void bin_out(Blk *b) { if (b->back) b->back->next = b->next; else bins[bin_of(b->size)] = b->next; if (b->next) b->next->back = b->back; }
-static void h_init(void) { memset(bins, 0, sizeof bins); Blk *b = (Blk *)area; b->prev = 0; b->size = HEAP_MAX - 32; h_end = area + b->size; Blk *e = (Blk *)h_end; e->prev = b->size; e->size = HEAD | 1; bin_in(b); }
-static void trim(Blk *b, u32 need) { u32 have = b->size & ~7u; if (have - need < 32) return; Blk *r = (Blk *)((u8 *)b + need); r->prev = need; r->size = have - need; b->size = need | (b->size & 1); Blk *x = after(r); if (!(x->size & 1)) { bin_out(x); r->size += x->size; x = after(r); } x->prev = r->size; bin_in(r); }
-static void *h_malloc(void *o, size_t n) {
-    (void)o; if (n > HEAP_MAX) return 0; u32 need = ((u32)n + HEAD + 7) & ~7u; if (need < 24) need = 24; if (sizeof(void *) == 8 && need < 32) need = 32;
-    if (!(++allocs & 255)) plat_heartbeat++;
-    for (int k = bin_of(need); k < 64; k++) { int tries = 0; for (Blk *b = bins[k]; b && tries < 64; b = b->next, tries++) if (b->size >= need) { bin_out(b); b->size |= 1; trim(b, need); return (u8 *)b + HEAD; } }
-    for (int k = bin_of(need); k < 64; k++) for (Blk *b = bins[k]; b; b = b->next) if (b->size >= need) { bin_out(b); b->size |= 1; trim(b, need); return (u8 *)b + HEAD; }   /* nearly full: look at all of them */
-    return 0;
-}
-static void h_free(void *o, void *p) {
-    (void)o; if (!p) return; Blk *b = (Blk *)((u8 *)p - HEAD); b->size &= ~1u; Blk *x = after(b); if (!(x->size & 1)) { bin_out(x); b->size += x->size; }
-    if (b->prev) { Blk *q = (Blk *)((u8 *)b - b->prev); if (!(q->size & 1)) { bin_out(q); q->size += b->size; b = q; } } after(b)->prev = b->size; bin_in(b);
-}
-static size_t h_size(const void *p) { return p ? (((const Blk *)((const u8 *)p - HEAD))->size & ~7u) - HEAD : 0; }
-static void *h_realloc(void *o, void *p, size_t n) {
-    if (!p) return h_malloc(o, n); if (!n) { h_free(o, p); return 0; } Blk *b = (Blk *)((u8 *)p - HEAD); u32 have = b->size & ~7u, need = ((u32)n + HEAD + 7) & ~7u; if (n > HEAP_MAX) return 0; if (need < 32) need = 32;
-    if (need <= have) { trim(b, need); return p; } Blk *x = after(b); if (!(x->size & 1) && have + x->size >= need) { bin_out(x); b->size = (have + x->size) | 1; after(b)->prev = b->size & ~7u; trim(b, need); return p; }
-    void *q = h_malloc(o, n); if (!q) return 0; memcpy(q, p, have - HEAD); h_free(o, p); return q;
-}
-#ifdef WEBJS_LIBC                                             /* for the tests: each block from malloc, so that overruns are caught */
-#include "webjs_libc.h"
-#endif
-/* (the engine decides when to tidy up by malloc_size) */
-static JSMallocState *msz;
-static void *m_malloc(JSMallocState *s, size_t n) { msz = s; void *p = h_malloc(s, n); if (p) s->malloc_size += h_size(p) + HEAD; return p; }
-static void m_free(JSMallocState *s, void *p) { if (p) { s->malloc_size -= h_size(p) + HEAD; h_free(s, p); } }
-static void *m_realloc(JSMallocState *s, void *p, size_t n) { size_t a = p ? h_size(p) + HEAD : 0; void *q = h_realloc(s, p, n); if (q) s->malloc_size += h_size(q) + HEAD - a; else if (!n) s->malloc_size -= a; return q; }
+#include "jsheap.h"
 
 /* ---- HTML -> a flat list for page.js: 1, tag, number of attributes, name, value...  0 (end)  2, text  3, comment ---- */
 typedef struct { JSValue *v; u32 n, max; int bad; } List;
@@ -165,7 +133,7 @@ static int private_host(const char *h) {                      /* the home networ
     if (!num) return 0; if (dots != 3) return 1; return d[0] == 0 || d[0] == 10 || d[0] == 127 || d[0] >= 224 || (d[0] == 192 && d[1] == 168) || (d[0] == 172 && d[1] >= 16 && d[1] < 32) || (d[0] == 169 && d[1] == 254) || (d[0] == 100 && d[1] >= 64 && d[1] < 128);
 }
 static struct { char url[300]; u32 off, len; } kept[KEEP_MAX]; static int nkept; static u32 kept_used;
-static u8 *kept_mem(u32 *room) { *room = area_n - HEAP_MAX - NET_MAX; return area + HEAP_MAX + NET_MAX; }
+static u8 *kept_mem(u32 *room) { *room = area_n - HEAP_MAX - NET_MAX - APPS_MAX; return area + HEAP_MAX + NET_MAX; }
 static void origin_of(char *o) { o[0] = 0; cat_(o, g_sec ? "https://" : "http://"); cat_(o, g_host); if (g_port != (g_sec ? 443 : 80)) { char t[8]; itoa_(g_port, t); cat_(o, ":"); cat_(o, t); } }
 /* 1: done (st, the data in net_buf); 0: not allowed or failed (why). script: a script file; cors: its answer may only be read if the other site says so */
 static int do_fetch(const char *method, const char *url, const char *head, const u8 *body, u32 blen, int script, int cors, char *final, int *st, u32 *len, const u8 **data, const char **why) {

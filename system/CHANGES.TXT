@@ -1,5 +1,15 @@
 Halcyon release notes
 
+1.6.0
+The Store: more programs for Halcyon.
+- Start > Apps > Store lists programs made for Halcyon. Tap one to read about it, then Get. It goes on the SD card, and into Start > Apps.
+- Six to begin with: Hungry Snake, Sum Tiles, To-Do, Pocket Piano, Dice and Coins, and Life Garden.
+- The Store shows when one of yours has an update, and can remove them. What they saved stays on the card.
+- START or HOME in one of these programs opens a menu: carry on, start again, or close.
+- Programs from the Store are kept apart from Halcyon: they can't use the internet or see your files, and one that goes wrong is stopped with a message.
+- Anyone can make one, in JavaScript: see docs/APPS.md on Halcyon's GitHub page.
+- The Store needs a New 3DS.
+
 1.5.0
 Google searches, and manga in Books.
 - Web: a search from Google's page now gives results. Google shows its own results only to the big browsers, so the search is made at DuckDuckGo, and Web lays the results out for this screen: title, address and a few lines each. Tapping one goes straight to the page.

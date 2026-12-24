@@ -71,6 +71,7 @@ const void *plat_sound_prepare(const void *pcm, h_u32 n) {
     if (!pool || pool_used + n > SND_POOL) return 0;
     u8 *d = pool + pool_used; memcpy(d, pcm, n); pool_used += (n + 31) & ~31u; flush(d, n); return d;
 }
+const void *plat_sound_slot(int k, const void *pcm, h_u32 n) { (void)k; (void)pcm; (void)n; return 0; }
 const void *plat_sound_scratch(const void *pcm, h_u32 n) { if (!scratch) return 0; if (n > SND_SCRATCH) n = SND_SCRATCH; memcpy(scratch, pcm, n); flush(scratch, n); return scratch; }
 void plat_sound_play(const void *pcm, h_u32 n, h_u32 rate, int vol) {
     static int k; if (!snd_ok || !pcm || !n) return;

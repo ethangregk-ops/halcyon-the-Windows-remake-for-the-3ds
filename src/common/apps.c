@@ -4165,7 +4165,7 @@ static void net_win_draw(int cx, int cy) {
 }
 static void net_win_press(int x, int y, int btn, int dbl) { nl_press(x, y + 16, btn, dbl); }
 static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, net_win_drag, nl_release, 0, 0, 0, net_win_scroll };
-extern const App app_chat, app_books, app_youtube;
+extern const App app_chat, app_books, app_youtube, app_store;
 extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update, app_themes;
 static const App app_pictures;
-const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update, &app_themes, &app_chat, &app_books, &app_youtube };
+const App *const apps[NAPPS] = { &app_system, &app_files, &app_reader, &app_abacus, &app_sketch, &app_sweeper, &app_web, &app_video, &app_network, &app_recycle, &app_music, &app_solitaire, &app_pinball, &app_recorder, &app_calendar, &app_pictures, &app_help, &app_welcome, &app_weather, &app_camera, &app_reversi, &app_news, &app_radio, &app_podcasts, &app_chess, &app_wiki, &app_maps, &app_update, &app_themes, &app_chat, &app_books, &app_youtube, &app_store };

@@ -21,6 +21,7 @@ void webjs_tap(int n);
 void webjs_type(int n, const char *value);   /* a field's new text (or a list's choice) */
 void webjs_state(WebJsState *s);        /* asking clears the requests in it */
 void webjs_close(void);
+u8  *webjs_apps(u32 *size);             /* the part of it that is kept for programs from the Store, or 0 */
 /* the platform */
 u8  *plat_js_area(u32 *size);           /* memory for it (8-byte aligned), or 0 */
 void plat_js_call(void (*f)(void *), void *arg);   /* on a stack of 1 MB */

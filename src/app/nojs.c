@@ -8,3 +8,7 @@ void webjs_tap(int n) { (void)n; }
 void webjs_type(int n, const char *v) { (void)n; (void)v; }
 void webjs_state(WebJsState *s) { memset(s, 0, sizeof *s); }
 void webjs_close(void) {}
+u8  *webjs_apps(u32 *n) { *n = 0; return 0; }
+#include "../common/hstore.h"
+void hst_open(void) {} void hst_draw(int x, int y) { (void)x; (void)y; } void hst_press(int x, int y) { (void)x; (void)y; } void hst_release(void) {} void hst_scroll(int d) { (void)d; }
+int  hst_count(void) { return 0; } const char *hst_name(int i) { (void)i; return ""; } void hst_icon(int i, int x, int y) { (void)i; (void)x; (void)y; } void hst_run(int i) { (void)i; }

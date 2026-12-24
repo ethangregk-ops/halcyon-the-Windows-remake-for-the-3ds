@@ -219,6 +219,7 @@ int plat_sd_write(u32 lba, u32 count, const void *buf) {
     if (!sd_img || fseek(sd_img, (long)lba * 512, SEEK_SET)) return -1;
     int ok = fwrite(buf, 512, count, sd_img) == count; fflush(sd_img); return ok ? 0 : -1; }
 const char *plat_sd_error(void) { return "LBA ? (simulated)"; }
+const void *plat_sound_slot(int k, const void *pcm, u32 bytes) { (void)k; (void)bytes; return pcm; }
 const void *plat_sound_scratch(const void *pcm, u32 bytes) { (void)bytes; return pcm; }
 static u8 sim_snd_area[8u << 20];
 void *plat_sound_area(u32 *size) { *size = sizeof sim_snd_area; return sim_snd_area; }

@@ -355,6 +355,10 @@ const void *plat_sound_prepare(const void *pcm, u32 bytes) {
     return d;
 }
 static u8 snd_scratch[256 * 1024] __attribute__((aligned(32)));
+const void *plat_sound_slot(int slot, const void *pcm, u32 bytes) {
+    if (bytes > 65536) bytes = 65536; memcpy(snd_scratch + slot * 65536, pcm, bytes);
+    __asm__ volatile("mcr p15, 0, %0, c7, c10, 0\n" "mcr p15, 0, %0, c7, c10, 4" :: "r"(0) : "memory"); return snd_scratch + slot * 65536;
+}
 const void *plat_sound_scratch(const void *pcm, u32 bytes) {
     if (bytes > sizeof snd_scratch) bytes = sizeof snd_scratch;
     memcpy(snd_scratch, pcm, bytes);

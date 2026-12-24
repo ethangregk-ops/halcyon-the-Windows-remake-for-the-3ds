@@ -57,6 +57,9 @@ $(B)/o11/svg.o: src/common/svg.c $(wildcard src/common/*.h) | $(B)
 $(B)/o11/webjs.o: src/common/webjs.c $(wildcard src/common/*.h) third_party/quickjs/quickjs.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
+$(B)/o11/hjs.o: src/common/hjs.c $(wildcard src/common/*.h) third_party/quickjs/quickjs.h | $(B)
+	@mkdir -p $(B)/o11
+	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<
 $(B)/o11/jlibc.o: src/arm11/jlibc.c src/common/bsod.h | $(B)
 	@mkdir -p $(B)/o11
 	$(CC) $(subst -mfloat-abi=soft,-mfloat-abi=softfp -mfpu=vfp,$(ARM11_CFLAGS)) -c -o $@ $<

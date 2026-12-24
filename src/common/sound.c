@@ -98,6 +98,10 @@ int sound_play_wav(const u8 *wav, u32 len) {
     plat_sound_play(p, bytes, rate, volume);
     return 1;
 }
+/* a short sound made up by a program (up to 32768 samples; four can play at once) */
+void sound_play_pcm(int slot, const s16 *pcm, u32 n, u32 rate, int vol) {
+    if (!enabled || !volume) return; const void *p = plat_sound_slot(slot & 3, pcm, n * 2 & ~3u); if (p) plat_sound_play(p, n * 2 & ~3u, rate, volume * vol / 100);
+}
 void sound_play(int id) {
     if (!enabled || id < 0 || id >= NSND || !snd[id].pcm) return;
     plat_sound_play(snd[id].pcm, snd[id].bytes, snd[id].rate, volume);

@@ -153,6 +153,7 @@ static u16 icon_col(char ch) {
     }
     return 0;
 }
+u16 gfx_icon_colour(char ch) { return icon_col(ch); }
 void gfx_icon(int x, int y, const char *const *art) {
     for (int j = 0; j < 16; j++)
         for (int i = 0; i < 16 && art[j][i]; i++)

@@ -11,7 +11,7 @@ MEMORY {
 SECTIONS {
     /* The engine for modern pages' scripts. It is loaded right after .fcode, into what is plat_heap later; main.c moves it to
      * its place when the console starts, if the console has that memory. Nothing in it may be called otherwise. */
-    .jcode  : AT(__fcode_end) { __jcode = .; page_scripts = .; *qjs/*.o(.text* .rodata* .data*) *jlibc.o(.text* .rodata* .data*) *webjs_page.o(.text* .rodata* .data*) *libm.a:*(.text* .rodata* .data*) . = ALIGN(32); __jcode_end = .; } > JCODE
+    .jcode  : AT(__fcode_end) { __jcode = .; page_scripts = .; *qjs/*.o(.text* .rodata* .data*) *jlibc.o(.text* .rodata* .data*) *webjs_page.o(.text* .rodata* .data*) *hjs.o(.text* .rodata* .data*) *hstore.o(.text* .rodata* .data*) *libm.a:*(.text* .rodata* .data*) . = ALIGN(32); __jcode_end = .; } > JCODE
     .text   : { *(.text.start) *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *webjs.o *x509.o *pk.o *roots.o *image.o *webp.o *svg.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *youtube.o *mp4.o *css.o *dom.o *books.o *manga.o *chat.o *music.o *text.o) .text*) } > AXI
     .rodata : { *(EXCLUDE_FILE(*apps.o *html.o *page.o *video.o *flv.o *js.o *webjs.o *x509.o *pk.o *roots.o *image.o *webp.o *svg.o *inflate.o *fat.o *icons.o *hsys.o *wpa.o *wififw.o *sound.o *chess.o *reversi.o *calendar.o *clocktools.o *news.o *weather.o *help.o *abacus.o *mail.o *radio.o *camera_app.o *wiki.o *maps.o *update.o *themes.o *youtube.o *mp4.o *css.o *dom.o *books.o *manga.o *chat.o *music.o *text.o) .rodata*) } > AXI
     .data   : { *(.data*) . = ALIGN(4); } > AXI

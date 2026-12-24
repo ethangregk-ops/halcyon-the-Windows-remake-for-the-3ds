@@ -9,6 +9,7 @@
 #define TITLE_H 13
 #define MENU_W 180
 #define ITEM_H 18
+#include "hstore.h"
 int app_left_out(int a); int update_has_new(void); void update_open_new(void); void update_bg_tick(void);
 #define TRAY_UPD (update_has_new() ? 15 : 0)     /* a newer Halcyon is out: its icon, first in the tray */
 #define TRAY_W (89 + TRAY_UPD)       /* the tray: sound, Wi-Fi, battery, clock */
@@ -318,14 +319,14 @@ static int on_btn(int a, int k, int x, int y) { Box b = win_btn(a, k); return in
  * the Wi-Fi's work, and the cameras and the microphone aren't in it yet. */
 int app_left_out(int a) {
 #ifdef HALCYON_APP
-    return a == APP_SOLITAIRE || a == APP_PINBALL || a == APP_SWEEPER || a == APP_REVERSI || a == APP_CHESS || a == APP_UPDATE || a == APP_CAMERA || a == APP_RECORDER;
+    return a == APP_SOLITAIRE || a == APP_PINBALL || a == APP_SWEEPER || a == APP_REVERSI || a == APP_CHESS || a == APP_UPDATE || a == APP_CAMERA || a == APP_RECORDER || a == APP_STORE;
 #else
     (void)a; return 0;
 #endif
 }
 /* the desktop's icons: your choice (SELECT adds or removes them), kept in LOOK.CFG as icons= */
 static const char *const app_key[NAPPS] = { "system", "files", "inbox", "abacus", "sketch", "sweeper", "web", "video",
-                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books", "youtube" };
+                                            "network", "recycle", "music", "solitaire", "pinball", "recorder", "calendar", "pictures", "help", "welcome", "weather", "camera", "reversi", "news", "radio", "podcasts", "chess", "wikipedia", "maps", "update", "themes", "chat", "books", "youtube", "store" };
 static const int desk_default[] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 static int desk_apps[NAPPS + 1] = { APP_SYSTEM, APP_NETWORK, APP_INBOX, APP_RECYCLE, APP_FILES, APP_WEB, -1 };
 #define DESK_ROWS 4                        /* icons per column on the desktop */
@@ -373,10 +374,11 @@ static void desk_toggle(int a) {
 static const int menu_items[] = { APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, -1, APP_HELP, 100 };
 #define NMENU 11
 #else
-static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, -1, APP_HELP, 100 };
-#define NMENU 13
+static const int menu_items[] = { APP_UPDATE, APP_SYSTEM, APP_FILES, APP_INBOX, APP_NETWORK, APP_WEB, -1, 200, 201, 202, 203, -1, APP_HELP, 100 };
+#define NMENU 14
 #endif
-static const char *const folder_name[3] = { "Accessories", "Entertainment", "Games" };
+static const char *const folder_name[4] = { "Accessories", "Entertainment", "Games", "Apps" };       /* Apps: the Store, and what came from it */
+#define APP_GOT 1000                                 /* what came from the Store: this and its number */
 #ifdef HALCYON_APP
 static const int folder_items[3][12] = { { APP_ABACUS, APP_SKETCH, APP_CALENDAR, APP_WEATHER, APP_WIKI, APP_MAPS, APP_BOOKS, APP_CHAT, APP_THEMES, -1 }, { APP_MUSIC, APP_RADIO, APP_PODCASTS, APP_NEWS, APP_VIDEO, APP_YOUTUBE, APP_PICTURES, -1 }, { -1 } };
 #else
@@ -396,7 +398,8 @@ static int menu_hit(int x, int y) {
     }
     return -1;
 }
-static int sub_n(int f) { int n = 0; while (n < 11 && folder_items[f][n] >= 0) n++; return n; }
+static int sub_n(int f) { if (f == 3) return 1 + store_menu_n(); int n = 0; while (n < 11 && folder_items[f][n] >= 0) n++; return n; }
+static int sub_item(int f, int i) { return f < 3 ? folder_items[f][i] : i ? APP_GOT + i - 1 : APP_STORE; }
 static void sub_rect(int *x, int *y, int *w, int *h) {
     int my = menu_y() + 3;
     for (int i = 0; i < NMENU; i++) { if (menu_items[i] == 200 + sub_open) break; my += menu_items[i] < 0 ? 6 : ITEM_H; }
@@ -417,7 +420,7 @@ static void menu_hover(int x, int y) {          /* the pointer moved over the me
     else if (menu_hot >= 0) sub_open = -1;
 }
 static int menu_hot_app(void) {                 /* the program the pointer is on, or -1 */
-    if (sub_open >= 0 && sub_hot >= 0) return folder_items[sub_open][sub_hot];
+    if (sub_open >= 0 && sub_hot >= 0) { int a = sub_item(sub_open, sub_hot); return a < NAPPS ? a : -1; }
     if (menu_hot >= 0 && menu_items[menu_hot] < NAPPS && menu_items[menu_hot] >= 0) return menu_items[menu_hot];
     return -1;
 }
@@ -675,7 +678,7 @@ static void press(int x, int y, int btn) {
     if (dlg_open) { if (btn == 0) dlg_hot = dlg_hit(x, y); return; }
     if (menu_open) {
         int s = sub_hit(x, y);
-        if (s >= 0 && btn == 0) { int a = folder_items[sub_open][s]; if (menu_pick) { desk_toggle(a); return; } menu_open = 0; sub_open = -1; ui_open(a, -1); return; }
+        if (s >= 0 && btn == 0) { int a = sub_item(sub_open, s); if (menu_pick) { if (a < NAPPS) desk_toggle(a); return; } menu_open = 0; sub_open = -1; if (a >= APP_GOT) store_menu_run(a - APP_GOT); else ui_open(a, -1); return; }
         if (s == -1) return;
         int h = menu_hit(x, y);
         if (h >= 0 && btn == 0) {
@@ -868,7 +871,7 @@ int ui_step(const Input *inp, u32 now_ms) {
     }
     u32 ev = plat_events();
     if (ev & EVT_POWER_HELD) { request_power(0); return 1; }          /* long press: shut down */
-    if (ev & EVT_HOME) { ui_home(); return 1; }
+    if (ev & EVT_HOME) { if (ui_full && ui_full->home && kb_open) kb_finish(0); else if (ui_full && ui_full->home && !dlg_open) { ui_full->home(); dirty = 1; } else ui_home(); return 1; }
     if (ev & (EVT_POWER_PRESS | EVT_LID_CLOSE)) {                     /* short press or lid: sleep */
         go_to_sleep();
         prev = inp->held | (inp->touch ? BTN_A : 0);                  /* ignore buttons held while waking */
@@ -1394,11 +1397,11 @@ static void draw_menu(void) {
         int sx, sy, sw, sh; sub_rect(&sx, &sy, &sw, &sh);
         panel(sx, sy, sw, sh);
         for (int i = 0; i < sub_n(sub_open); i++) {
-            int a = folder_items[sub_open][i], yy = sy + 3 + i * ITEM_H, h2 = sub_hot == i;
+            int a = sub_item(sub_open, i), yy = sy + 3 + i * ITEM_H, h2 = sub_hot == i;
             u16 hc = h2 ? hot_bar(sx + 3, yy, sw - 6, ITEM_H) : C_TEXT;
-            app_icon(a, sx + 6, yy + 1, 0);
-            gfx_text(sx + 26, yy + 5, apps[a]->name, hc);
-            if (desk_has(a)) gfx_fill(sx + sw - 9, yy + 8, 3, 3, h2 ? hc : C_SHADOW);
+            if (a >= APP_GOT) store_menu_icon(a - APP_GOT, sx + 6, yy + 1); else app_icon(a, sx + 6, yy + 1, 0);
+            gfx_clip(sx, yy, sw - 4, ITEM_H); gfx_text(sx + 26, yy + 5, a >= APP_GOT ? store_menu_name(a - APP_GOT) : apps[a]->name, hc); gfx_noclip();
+            if (a < NAPPS && desk_has(a)) gfx_fill(sx + sw - 9, yy + 8, 3, 3, h2 ? hc : C_SHADOW);
         }
     }
     if (menu_pick || menu_hot_app() >= 0) {      /* a hint above the menu */

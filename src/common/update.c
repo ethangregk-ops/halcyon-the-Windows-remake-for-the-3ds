@@ -27,7 +27,9 @@ void reader_open_text(const char *title, const char *text, u32 len);
 #define SIDE 100                                                  /* the list of links */
 #define PX (SIDE + 8)                                             /* the page */
 #define PW (UW - PX - 6)
+static void load_cfg(void);
 static char repo[100] = "ethangregk-ops/halcyon-the-Windows-remake-for-the-3ds";
+const char *update_repo(void) { load_cfg(); return repo; }      /* the Store is there too */
 static char latest[32], rel_name[64], firm_url[1024], status[128];
 static u32 firm_size, have, step_n;
 static int state, hot = -1;                                       /* 0 not looked, 1 up to date, 2 newer there, 3 installed, 4 failed, 5 working */

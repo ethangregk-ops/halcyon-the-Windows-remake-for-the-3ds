@@ -175,6 +175,15 @@ Reading manga: A goes on to the next part of the page, then to the next page, an
 
 Get books: free classics from Project Gutenberg. Tap one to put it in /Books, or Search for a title or an author. Books with copy protection can't be opened.
 
+# Store
+Start > Apps > Store has more programs for Halcyon, from its GitHub page (New 3DS only). Tap one to read about it, then Get. When it's here, Open starts it; it's in Start > Apps too. Update appears when there is a newer one, and Remove takes it off the SD card (what it saved stays).
+
+In a program: START or HOME opens a menu to carry on, start again or close.
+
+These programs can't use the internet or see your files. Each keeps its own save in /halcyon/appdata. If one stops with a message, that's a mistake in the program: Halcyon goes on.
+
+Making your own: they are small JavaScript files. The guide is docs/APPS.md on Halcyon's GitHub page. To try yours, put it in /halcyon/apps.
+
 # Chat
 Chat (Start > Accessories) joins IRC chat rooms. Choose a nickname and tap Connect, then a room from the list - or type its name under Room. Tap the box at the bottom to write. People shows who is there, Rooms finds another room (up to five at once), Leave leaves this one and Quit goes offline.
 

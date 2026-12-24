@@ -1,0 +1,32 @@
+# When a program in store/apps is added or changed on main: check them all and make the Store's list again.
+# It only reads the programs as text; it never runs them.
+name: Store list
+on:
+  push:
+    branches: [main]
+    paths: ['store/apps/**', 'tools/mkstore.py']
+  pull_request:
+    paths: ['store/apps/**']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: python3 -I tools/mkstore.py --check
+  list:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/mkstore.py
+      - run: |
+          git add store/index.txt
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Store: the list'
+          git push

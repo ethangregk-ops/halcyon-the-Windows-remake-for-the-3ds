@@ -1,4 +1,4 @@
-# Halcyon 1.5.0
+# Halcyon 1.6.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -45,6 +45,7 @@ games and more.
 
 **Programs**
 - **Media Player**: MP3, M4A, AAC and WAV; visualizations on the top screen, an 8-band equalizer, playlists, skins, album pictures; long files carry on where you stopped.
+- **Store** (New 3DS): more programs, made by anyone in JavaScript and kept apart from your files. [How to make one](docs/APPS.md).
 - **Books**: manga and comics (CBZ, ZIP or folders of pictures; right to left or left to right, with zoom), and EPUB and text books on both screens, with chapters, text sizes and night pages; free classics from Project Gutenberg.
 - Files (copy, rename, new folder, Recycle Bin), Pictures (slideshow, zoom, set as wallpaper), Sound Recorder, Camera (inner and outer, effects, self-timer, 640 x 480), Sketch, Abacus (scientific), and System > Clock (alarm, timer, stopwatch, world clocks).
 - Games: **Chess**, **Reversi**, **Solitaire**, **Pinball** and **Sweeper**, all with Halcyon's own artwork.
@@ -137,6 +138,7 @@ Layout:
     src/app/     an app edition of today's Halcyon (unfinished)
     system/      files packed into the firm (help, sounds, licence, settings)
     sdcard/      the halcyon folder for the SD card
+    store/       the Store's programs (store/apps) and its list
     tools/       font, sound and root-store generators, FIRM builder, tests
     sim/         the host simulator and its test programs
 
@@ -157,7 +159,7 @@ Used there: Wi-Fi, the web, Gmail, Google Calendar, radio and podcasts, maps, Wi
 Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - **minimp3** by lieff (public domain, CC0) for MP3.
 - The H.264 decoder is Halcyon's own. The standard's number tables in `src/common/h264_tables.h` were taken from **FFmpeg** (LGPL 2.1 or later).
-- **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). Its mathematics come from newlib's libm.
+- **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). It runs the Store's programs too. Its mathematics come from newlib's libm.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
 - **libctru** by devkitPro and others (zlib licence), in the demo and the app edition only: the bare-metal edition doesn't use it.
 - Mozilla's root certificate list, via certifi (MPL 2.0), for secure connections.
