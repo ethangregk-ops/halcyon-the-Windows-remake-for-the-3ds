@@ -1372,12 +1372,15 @@ static void clk_draw(int cx, int cy) {
 /* =============================== Network ============================== */
 #include "wififw.h"
 #include "net.h"
-#define NL_MAX 64
+#define NL_MAX 80
 static char nl_text[NL_MAX][44]; static u8 nl_ok[NL_MAX]; static int nl_n, nl_hot = -1, nl_ran, nl_on;
+static int nl_view, sv_sel = -1, sv_ask; static char sv_msg[48];   /* the list of saved networks is shown; the chosen one */
+static int nl_top = -1;                       /* the first line shown; -1: it follows the end */
 static s8 nl_net[NL_MAX];                    /* log row -> scan result index, or -1 */
 static int nl_sel = -1, nl_online; static char nl_ssid[33];
 static WifiInfo nl_info; static int nl_fw_ok;
 static void nl_log(int ok, const char *m) {
+    nl_view = 0; nl_top = -1;
     if (nl_n == NL_MAX) { for (int i = 1; i < NL_MAX; i++) { memcpy(nl_text[i - 1], nl_text[i], 44); nl_ok[i - 1] = nl_ok[i]; nl_net[i - 1] = nl_net[i]; } nl_n--; }
     nl_net[nl_n] = -1;
     int k = 0; while (m[k] && k < 43) { nl_text[nl_n][k] = m[k]; k++; } nl_text[nl_n][k] = 0;
@@ -1503,33 +1506,39 @@ static void nl_firmware(void) {
     if (nl_fw_ok) nl_info.stage = nl_fw_ok == 2 ? 9 : 8;
     sound_play(nl_fw_ok == 2 ? SND_TADA : nl_fw_ok ? SND_DING : SND_ERROR);
 }
-static WifiNet nets[32]; static int nets_n = -1;
+static WifiNet nets[48]; static int nets_n = -1;
+/* ---- saved networks, the last used first. They hold the network's key derived from the password (not the
+ * password itself), plus where the router was last seen. The first is in WIFI.CFG in /halcyon (or the
+ * card's root), just as it was when there was only one, so older versions still find it; the others
+ * are in WIFIMORE.CFG. */
+#define SV_MAX 10
+typedef struct { WifiNet net; char key[65]; } SavedNet;
+static SavedNet sv[SV_MAX]; static int nsv, sv_read;                /* sv_read: the card's list was read (or there's none yet) */
+static int sv_same(const WifiNet *a, const WifiNet *b) { return !mem_cmp(a->ssid, b->ssid, strlen_(a->ssid) + 1) && a->sec == b->sec; }
+static int sv_find(const WifiNet *n) { for (int i = 0; i < nsv; i++) if (sv_same(&sv[i].net, n)) return i; return -1; }
 static const char *sec_name(int s) { return s == SEC_WPA2 ? "WPA2" : s == SEC_WPA ? "WPA " : s == SEC_WEP ? "WEP " : "open"; }
 static void nl_scan(void) {
     nl_n = 0; nl_ran = 1; nl_chip_check();
     if (nl_info.stage < 9) { nl_log(1, "Starting the Wi-Fi firmware first..."); ui_draw_now(); nl_firmware(); if (nl_info.stage < 9) return; nl_n = 0; }
     nl_log(1, "Scanning (about 20 seconds)..."); ui_draw_now();
-    nets_n = plat_wifi_scan(nets, 32, nl_log);
+    nets_n = plat_wifi_scan(nets, 48, nl_log);
     if (nets_n < 0) { sound_play(SND_ERROR); return; }
-    char m[44]; itoa_(nets_n, m); cat_(m, nets_n == 1 ? " network found" : " networks found"); nl_log(nets_n > 0, m);
+    char m[44]; itoa_(nets_n, m); cat_(m, nets_n == 1 ? " network" : " networks"); cat_(m, !nets_n ? " found" : nsv ? ": tap one, Join (* = saved)" : ": tap one, then Join"); nl_log(nets_n > 0, m); int head = nl_n - 1;
     for (int i = 0; i < nets_n; i++) {
         char t[8]; m[0] = 0;
         int bars = nets[i].snr >= 40 ? 4 : nets[i].snr >= 28 ? 3 : nets[i].snr >= 16 ? 2 : 1;
         for (int k = 0; k < 4; k++) cat_(m, k < bars ? "|" : ".");
         cat_(m, " ch"); itoa_(nets[i].channel, t); if (nets[i].channel < 10) cat_(m, " "); cat_(m, t);
-        cat_(m, " "); cat_(m, sec_name(nets[i].sec)); cat_(m, " ");
+        cat_(m, " "); cat_(m, sec_name(nets[i].sec)); cat_(m, sv_find(&nets[i]) >= 0 ? "*" : " ");
         int k = strlen_(m); const char *s = nets[i].ssid[0] ? nets[i].ssid : "(hidden)";
         for (int j = 0; s[j] && k < 43; j++) m[k++] = s[j]; m[k] = 0;
         nl_log(1, m); nl_net[nl_n - 1] = (s8)i;
     }
-    nl_sel = -1;
-    if (nets_n > 0) nl_log(1, "Tap a network, then press Join.");
+    nl_sel = -1; sv_ask = 0;
+    nl_top = head;                                                  /* the strongest are the first: begin there */
     sound_play(nets_n > 0 ? SND_DING : SND_ERROR);
 }
 static char nl_pass[65];
-/* ---- saved network: WIFI.CFG in /halcyon (or the card's root). It holds the network key
- * derived from the password (not the password itself), plus where the router was last seen. */
-static struct { int have; WifiNet net; char key[65]; } saved;
 static int nl_forget_armed;
 static int nl_sd(void) {
     if (fat_mounted()) return 1;
@@ -1551,77 +1560,128 @@ int apps_sd(void) { return nl_sd(); }
 /* the card, for settings read once: without one it is looked for again, but not at every frame */
 int apps_sd_soon(void) { static u32 last; if (fat_mounted()) return 1; if (last && plat_ms() - last < 5000) return 0; last = plat_ms() | 1; return nl_sd(); }
 static int hexv(char c) { c |= 32; return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
-static void nl_load_saved(void) {
-    saved.have = 0;
-    if (!nl_sd()) return;
-    static char t[600]; u32 got = 0;
-    if (!fat_read("/halcyon/WIFI.CFG", t, sizeof t - 1, &got) && !fat_read("/WIFI.CFG", t, sizeof t - 1, &got)) return;
-    t[got] = 0;
-    WifiNet n; memset(&n, 0, sizeof n); n.sec = SEC_WPA2; n.grp = 4; n.ccmp = 1; char key[65] = "";
+static void sv_add(SavedNet *x) {                                   /* one from the file, if it's whole and new */
+    WifiNet *n = &x->net;
+    if (nsv >= SV_MAX || !n->ssid[0] || !n->channel || n->channel > 14 || (n->sec == SEC_WPA2 && strlen_(x->key) != 64) || sv_find(n) >= 0) return;
+    n->mhz = (u16)(n->channel == 14 ? 2484 : 2407 + 5 * n->channel); sv[nsv++] = *x;
+}
+static void sv_blank(SavedNet *x) { memset(x, 0, sizeof *x); x->net.sec = SEC_WPA2; x->net.grp = 4; x->net.ccmp = 1; }
+static void sv_parse(char *t) {                                     /* every "ssid=" begins another one */
+    static SavedNet x; sv_blank(&x); WifiNet *n = &x.net;
     for (char *l = t; *l;) {
         char *e = l; while (*e && *e != '\n') e++;
         char save = *e; *e = 0; if (e > l && e[-1] == '\r') e[-1] = 0;
         char *v = l; while (*v && *v != '=') v++;
         if (*v == '=' && l[0] != '#') {
             *v++ = 0;
-            if (!mem_cmp(l, "ssid", 5)) { int k = 0; while (v[k] && k < 32) { n.ssid[k] = v[k]; k++; } n.ssid[k] = 0; }
-            else if (!mem_cmp(l, "key", 4)) { int k = 0; while (v[k] && k < 64) { key[k] = v[k]; k++; } key[k] = 0; }
-            else if (!mem_cmp(l, "bssid", 6)) { for (int i = 0; i < 6 && hexv(v[2 * i]) >= 0 && hexv(v[2 * i + 1]) >= 0; i++) n.bssid[i] = (u8)(hexv(v[2 * i]) * 16 + hexv(v[2 * i + 1])); }
-            else if (!mem_cmp(l, "channel", 8)) { int c = 0; while (*v >= '0' && *v <= '9') c = c * 10 + (*v++ - '0'); n.channel = (u8)c; }
-            else if (!mem_cmp(l, "security", 9)) n.sec = (v[0] | 32) == 'o' ? SEC_OPEN : SEC_WPA2;
-            else if (!mem_cmp(l, "group", 6)) n.grp = (u8)(v[0] == '2' ? 2 : 4);
+            if (!mem_cmp(l, "ssid", 5)) { sv_add(&x); sv_blank(&x); int k = 0; while (v[k] && k < 32) { n->ssid[k] = v[k]; k++; } n->ssid[k] = 0; }
+            else if (!mem_cmp(l, "key", 4)) { int k = 0; while (v[k] && k < 64) { x.key[k] = v[k]; k++; } x.key[k] = 0; }
+            else if (!mem_cmp(l, "bssid", 6)) { for (int i = 0; i < 6 && hexv(v[2 * i]) >= 0 && hexv(v[2 * i + 1]) >= 0; i++) n->bssid[i] = (u8)(hexv(v[2 * i]) * 16 + hexv(v[2 * i + 1])); }
+            else if (!mem_cmp(l, "channel", 8)) { int c = 0; while (*v >= '0' && *v <= '9' && c < 100) c = c * 10 + (*v++ - '0'); n->channel = (u8)c; }
+            else if (!mem_cmp(l, "security", 9)) n->sec = (v[0] | 32) == 'o' ? SEC_OPEN : SEC_WPA2;
+            else if (!mem_cmp(l, "group", 6)) n->grp = (u8)(v[0] == '2' ? 2 : 4);
         }
         *e = save; l = *e ? e + 1 : e;
     }
-    if (!n.ssid[0] || !n.channel || n.channel > 14 || (n.sec == SEC_WPA2 && strlen_(key) != 64)) return;
-    n.mhz = (u16)(n.channel == 14 ? 2484 : 2407 + 5 * n.channel);
-    saved.net = n; memcpy(saved.key, key, 65); saved.have = 1;
+    sv_add(&x);
 }
-static int nl_write_cfg(const char *text) {
+static int sv_file(const char *name) {                              /* 0: it's there, but can't be read */
+    static char t[4096]; u32 got = 0; if (cfg_read(name, t, sizeof t - 1, &got)) { t[got] = 0; sv_parse(t); return 1; }
+    FatEnt e; char p[40] = "/halcyon/"; cat_(p, name); if (fat_stat(p, &e)) return 0; p[0] = '/'; p[1] = 0; cat_(p, name); return !fat_stat(p, &e);
+}
+static void nl_load_saved(void) {
+    nsv = 0; sv_sel = -1; sv_read = 0; if (!nl_sd()) return;
+    int a = sv_file("WIFI.CFG"), b = sv_file("WIFIMORE.CFG"); sv_read = a && b;
+}
+static int nl_write_cfg(const char *name, const char *text) {
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : (u16)(46 << 9 | 1 << 5 | 1);
     u16 ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
-    return fat_save(nl_cfg_dir(), "WIFI.CFG", text, (u32)strlen_(text), fd, ft);
+    return fat_save(nl_cfg_dir(), name, text, (u32)strlen_(text), fd, ft);
 }
-static void nl_save(const WifiNet *n) {
-    char key[65] = "";
-    if (n->sec == SEC_WPA2) { u8 k[32]; plat_wifi_key(k); for (int i = 0; i < 32; i++) { key[2 * i] = "0123456789abcdef"[k[i] >> 4]; key[2 * i + 1] = "0123456789abcdef"[k[i] & 15]; } key[64] = 0; }
-    if (saved.have && !mem_cmp(saved.net.ssid, n->ssid, 33) && !mem_cmp(saved.key, key, 65) && saved.net.channel == n->channel && !mem_cmp(saved.net.bssid, n->bssid, 6)) return;  /* unchanged */
-    if (!nl_sd()) { nl_log(0, "Could not save the network: no SD card"); return; }
-    static char t[512]; char num[8]; t[0] = 0;
-    cat_(t, "# Halcyon saved Wi-Fi network (joined by itself at start-up).\n# 'key' is made from your password - not the password itself - but it\n# still lets anyone join your network, so keep it private.\n# Delete this file, or press Forget in Network Neighborhood, to forget it.\n");
+static void sv_text(char *t, const SavedNet *x) {
+    const WifiNet *n = &x->net; char num[8];
     cat_(t, "ssid="); cat_(t, n->ssid); cat_(t, "\nsecurity="); cat_(t, n->sec == SEC_WPA2 ? "WPA2" : "open");
-    if (key[0]) { cat_(t, "\nkey="); cat_(t, key); }
+    if (n->sec == SEC_WPA2) { cat_(t, "\nkey="); cat_(t, x->key); }
     cat_(t, "\nbssid="); for (int i = 0; i < 6; i++) { char h[3] = { "0123456789ABCDEF"[n->bssid[i] >> 4], "0123456789ABCDEF"[n->bssid[i] & 15], 0 }; cat_(t, h); }
     cat_(t, "\nchannel="); itoa_(n->channel, num); cat_(t, num);
     cat_(t, "\ngroup="); itoa_(n->grp == 2 ? 2 : 4, num); cat_(t, num); cat_(t, "\n");
-    if (nl_write_cfg(t)) { nl_load_saved(); nl_log(1, "Saved: joins by itself at start-up"); }
-    else { char m[44] = "Could not save: "; cat_(m, fat_write_error()); nl_log(0, m); }
 }
-static void nl_forget(void) {
-    if (!nl_forget_armed) { nl_forget_armed = 1; nl_log(0, "Press Forget again to erase it"); return; }
-    nl_forget_armed = 0;
-    if (!nl_sd() || !nl_write_cfg("# Halcyon: no saved Wi-Fi network.\n")) { char m[44] = "Could not forget: "; cat_(m, fat_write_error()); nl_log(0, m); sound_play(SND_ERROR); return; }
-    saved.have = 0; nl_log(1, "Saved network forgotten"); sound_play(SND_DING);
+static int sv_write(void) {                                         /* the others first: cut off in between, one is there twice, none is lost */
+    static char t[4096]; t[0] = 0; FatEnt e; char p[40] = ""; cat_(p, nl_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "WIFIMORE.CFG");
+    if (nsv > 1 || fat_stat(p, &e)) {
+        cat_(t, "# Halcyon: your other saved Wi-Fi networks, the last used first (see WIFI.CFG). Keep this file private.\n");
+        for (int i = 1; i < nsv; i++) sv_text(t, &sv[i]);
+        if (!nl_write_cfg("WIFIMORE.CFG", t)) return 0;
+    }
+    t[0] = 0; if (!nsv) return nl_write_cfg("WIFI.CFG", "# Halcyon: no saved Wi-Fi network.\n");
+    cat_(t, "# Halcyon saved Wi-Fi network (joined by itself at start-up).\n# 'key' is made from your password - not the password itself - but it\n# still lets anyone join your network, so keep it private.\n# Delete this file, or press Forget in Network Neighborhood, to forget it.\n");
+    sv_text(t, &sv[0]); return nl_write_cfg("WIFI.CFG", t);
+}
+static void nl_save(const WifiNet *n) {                             /* joined: it becomes the first in the list */
+    static SavedNet x; memset(&x, 0, sizeof x); x.net = *n;
+    if (n->sec == SEC_WPA2) { u8 k[32]; plat_wifi_key(k); for (int i = 0; i < 32; i++) { x.key[2 * i] = "0123456789abcdef"[k[i] >> 4]; x.key[2 * i + 1] = "0123456789abcdef"[k[i] & 15]; } x.key[64] = 0; }
+    if (!sv_read) nl_load_saved();                                  /* (no card at start-up) */
+    if (nsv && sv_same(&sv[0].net, n) && !mem_cmp(sv[0].key, x.key, 65) && sv[0].net.channel == n->channel && !mem_cmp(sv[0].net.bssid, n->bssid, 6)) return;  /* unchanged */
+    if (!nl_sd()) { nl_log(0, "Could not save the network: no SD card"); return; }
+    if (!sv_read) { nl_log(0, "Not saved: the saved list can't be read"); return; }
+    int at = sv_find(n), known = at >= 0; char gone[33] = "";
+    if (!known) { if (nsv == SV_MAX) { memcpy(gone, sv[SV_MAX - 1].net.ssid, 33); at = SV_MAX - 1; } else at = nsv++; }
+    for (; at > 0; at--) sv[at] = sv[at - 1];
+    sv[0] = x; sv_sel = -1;
+    if (!sv_write()) { char m[44] = "Could not save: "; int k = strlen_(m); const char *w = fat_write_error(); while (*w && k < 43) m[k++] = *w++; m[k] = 0; nl_log(0, m); return; }
+    if (!known) { char m[44] = "Saved ("; itoa_(nsv, m + 7); cat_(m, " of 10): joins by itself"); nl_log(1, m); }
+    if (gone[0]) { char m[44] = "Forgot the oldest: "; int k = strlen_(m); for (int i = 0; gone[i] && k < 43; i++) m[k++] = gone[i]; m[k] = 0; nl_log(1, m); }
+}
+static void sv_say(const char *m) { int k = 0; for (; m[k] && k < 42; k++) sv_msg[k] = m[k]; sv_msg[k] = 0; }
+static void nl_forget(void) {                                       /* the chosen one in the list of saved networks */
+    if (nsv == 1) sv_sel = 0;
+    if (sv_sel < 0 || sv_sel >= nsv) { nl_forget_armed = 0; sv_say("Tap the one to forget first."); sound_play(SND_ERROR); return; }
+    if (!nl_forget_armed) { nl_forget_armed = 1; sv_say("Press Forget again to erase it."); return; }
+    nl_forget_armed = 0; if (!nl_sd() || !sv_read) { sv_say("Could not forget it: check the SD card."); sound_play(SND_ERROR); return; }
+    static SavedNet old; old = sv[sv_sel]; int at = sv_sel; nsv--; for (int i = at; i < nsv; i++) sv[i] = sv[i + 1];
+    if (!sv_write()) { for (int i = nsv; i > at; i--) sv[i] = sv[i - 1]; sv[at] = old; nsv++; char m[80] = "Not forgotten: "; cat_(m, fat_write_error()); sv_say(m); sound_play(SND_ERROR); return; }
+    sv_sel = -1; sv_say("Forgotten."); sound_play(SND_DING);
 }
 static void nl_do_connect(void);
-static void nl_join_saved(void) {
-    nl_n = 0; nl_ran = 1;
-    char m[44] = "Saved network: "; int k = strlen_(m); for (int i = 0; saved.net.ssid[i] && k < 43; i++) m[k++] = saved.net.ssid[i]; m[k] = 0; nl_log(1, m);
+static int nl_quiet;                                                /* no sound for one that fails: another is tried */
+static void nl_join_saved(const SavedNet *x) {
+    static SavedNet c; c = *x; nl_n = 0; nl_ran = 1;
+    char m[44] = "Saved network: "; int k = strlen_(m); for (int i = 0; c.net.ssid[i] && k < 43; i++) m[k++] = c.net.ssid[i]; m[k] = 0; nl_log(1, m);
     ui_draw_now(); nl_chip_check();
     if (nl_info.stage < 9) { nl_firmware(); if (nl_info.stage < 9) return; }
-    nets[0] = saved.net; nets_n = 1; nl_sel = 0;
-    memcpy(nl_pass, saved.key, 65);
+    nets[0] = c.net; nets_n = 1; nl_sel = 0;
+    memcpy(nl_pass, c.key, 65);
     nl_do_connect();
+}
+/* the one used last; if that doesn't work, your others that are nearby, the strongest first */
+static void nl_join_auto(int tell) {
+    if (!nsv) return;
+    static SavedNet c[3], first; int nc = 0; first = sv[0]; net_cfg.up = 0;
+    nl_quiet = nsv > 1; nl_join_saved(&first); nl_quiet = 0;
+    if (net_cfg.up || nsv < 2 || nl_info.stage < 9) return;
+    if (tell) { ui_notify("Looking for your other networks...", 1, 60000); }
+    nl_log(1, "Looking for your other networks..."); ui_draw_now();
+    int n = plat_wifi_scan_quick(nets, 48, nl_log); nl_sel = -1; nets_n = n;
+    for (int i = 0; i < n && nc < 3; i++) {
+        int j = sv_find(&nets[i]), dup = 0; if (j < 0 || sv_same(&sv[j].net, &first.net)) continue;
+        for (int k = 0; k < nc; k++) if (sv_same(&c[k].net, &nets[i])) dup = 1;
+        if (!dup) { c[nc].net = nets[i]; memcpy(c[nc].key, sv[j].key, 65); nc++; }
+    }
+    for (int i = 0; i < nc && !net_cfg.up; i++) {
+        if (tell) { char m[44] = "Joining "; cat_(m, c[i].net.ssid); m[36] = 0; cat_(m, "..."); ui_notify(m, 1, 60000); }
+        nl_quiet = i + 1 < nc; nl_join_saved(&c[i]); nl_quiet = 0;
+    }
+    if (!nc) { nl_log(0, "None of your networks is nearby"); sound_play(SND_ERROR); }
 }
 static void nl_do_connect(void) {
     WifiNet *n = &nets[nl_sel];          /* the join may update its channel */
     nl_chip_check(); if (nl_info.stage < 9) { nl_firmware(); if (nl_info.stage < 9) return; }
-    nl_n = 0;
+    nl_n = 0; net_cfg.up = 0;
     char m[44] = "Joining "; int k = strlen_(m); for (int i = 0; n->ssid[i] && k < 43; i++) m[k++] = n->ssid[i]; m[k] = 0; nl_log(1, m);
     ui_draw_now();
     int ok = plat_wifi_connect(n, nl_pass, nl_log);
-    nl_online = ok; if (ok) { memcpy(nl_ssid, n->ssid, 33); nl_info.stage = 10; }
+    nl_online = ok; if (ok) { memcpy(nl_ssid, n->ssid, 33); nl_info.stage = 10; } else if (nl_info.stage > 9) nl_info.stage = 9;
     if (ok) {                                    /* get an address, then check the path to the router */
         nl_log(1, "Requesting an IP address..."); ui_draw_now();
         if (net_dhcp(nl_log)) {
@@ -1630,7 +1690,7 @@ static void nl_do_connect(void) {
             nl_save(n);
         }
     }
-    sound_play(ok && net_cfg.up ? SND_TADA : ok ? SND_DING : SND_ERROR);
+    if (ok || !nl_quiet) sound_play(ok && net_cfg.up ? SND_TADA : ok ? SND_DING : SND_ERROR);
 }
 static void nl_pass_done(int ok) {
     if (!ok) { nl_log(0, "Join cancelled"); return; }
@@ -1638,12 +1698,20 @@ static void nl_pass_done(int ok) {
     nl_do_connect();
 }
 static void nl_join(void) {
-    if ((nl_sel < 0 || nl_sel >= nets_n) && saved.have) { nl_join_saved(); return; }
+    if (nl_view || !nl_n) { if (sv_sel >= 0 && sv_sel < nsv) { nl_join_saved(&sv[sv_sel]); return; } if (nsv) { nl_join_auto(0); return; } }
+    if ((nl_sel < 0 || nl_sel >= nets_n) && nsv) { nl_join_auto(0); return; }
     if (nl_sel < 0 || nl_sel >= nets_n) { nl_log(0, "Scan, then tap a network to select it."); sound_play(SND_ERROR); return; }
     const WifiNet *n = &nets[nl_sel];
     if (!n->ssid[0]) { nl_log(0, "Hidden networks are not supported yet"); sound_play(SND_ERROR); return; }
     if (n->sec == SEC_WEP || n->sec == SEC_WPA) { nl_log(0, "Only open and WPA2 (AES) networks for now"); sound_play(SND_ERROR); return; }
     if (n->sec == SEC_OPEN) { nl_pass[0] = 0; nl_do_connect(); return; }
+    int at = sv_find(n);
+    if (at >= 0 && !(sv_ask && nl_sel == sv_ask - 1)) {              /* you've been here before */
+        int me = nl_sel; memcpy(nl_pass, sv[at].key, 65); nl_do_connect(); sv_ask = 0;
+        if (!nl_online) { sv_ask = me + 1; nl_log(0, "New password? Press Join again to type it."); }
+        return;
+    }
+    sv_ask = 0;
     char t[40] = "Password: "; int k = strlen_(t); for (int i = 0; n->ssid[i] && k < 39; i++) t[k++] = n->ssid[i]; t[k] = 0;
     if (!nl_online || !nl_ssid[0] || strlen_(nl_pass) == 0 || strlen_(nl_pass) == 64) nl_pass[0] = 0;    /* keep the last password for a retry */
     ui_keyboard(t, nl_pass, 63, 1, nl_pass_done);
@@ -1654,6 +1722,13 @@ static void nl_show_log(void) {
     reader_open_text("Network log", chk, (u32)strlen_(chk));
 }
 #define NL_ROWS 13
+static int nl_first(void) { int most = nl_n > NL_ROWS ? nl_n - NL_ROWS : 0; return nl_top < 0 || nl_top > most ? most : nl_top; }
+static void nl_scroll(int d) { int t = nl_first() + d; if (t < 0) t = 0; nl_top = t; nl_top = nl_first(); }
+#define NL_SX 254                                                   /* the scrollbar: in the field, x and y as nl_draw's cy */
+#define NL_SY 27
+#define NL_SH (NL_ROWS * 10 + 2)
+static int nl_grab, nl_ly;                                          /* 1: the scrollbar's box is held, 2: the list */
+static int nl_box(void) { int most = nl_n - NL_ROWS; return 13 + (most > 0 ? (NL_SH - 26 - 14) * nl_first() / most : 0); }
 #ifdef HALCYON_APP
 static void nl_draw(int cx, int cy) {                           /* the 3DS's own system does the joining */
     gfx_icon_scaled(cx + 14, cy + 16, icon_network, 2); char t[44] = "Online"; gfx_text2x(cx + 62, cy + 18, net_cfg.up ? t : "Not online", C_TEXT);
@@ -1663,7 +1738,7 @@ static void nl_draw(int cx, int cy) {                           /* the 3DS's own
     gfx_text(cx + 16, cy + 94, "To choose a network: HOME Menu >", C_TEXT); gfx_text(cx + 16, cy + 106, "System Settings > Internet Settings.", C_TEXT);
     gfx_text(cx + 16, cy + 126, "Wi-Fi itself is switched on and off", C_SHADOW); gfx_text(cx + 16, cy + 136, "in the HOME Menu's settings (top left).", C_SHADOW);
 }
-static void nl_press(int x, int y, int btn, int dbl) { (void)x; (void)y; (void)btn; (void)dbl; (void)nl_stage; (void)nl_probe; (void)nl_scan; (void)nl_join; (void)nl_forget; (void)nl_show_log; }
+static void nl_press(int x, int y, int btn, int dbl) { (void)x; (void)y; (void)btn; (void)dbl; (void)nl_stage; (void)nl_probe; (void)nl_scan; (void)nl_join; (void)nl_forget; (void)nl_show_log; (void)sv_sel; (void)nl_view; }
 #else
 static void nl_draw(int cx, int cy) {                           /* Network Neighborhood (drawn 16 px lower, as it was under System's tabs) */
     int bcy = cy; cy += 16;
@@ -1677,8 +1752,14 @@ static void nl_draw(int cx, int cy) {                           /* Network Neigh
         gfx_fill(bx, cy + 6, 13, 10, c); gfx_bevel(bx, cy + 6, 13, 10, 1);
     }
     field(cx + 2, cy + 26, 266, NL_ROWS * 10 + 4, C_PAPER);
-    int first = nl_n > NL_ROWS ? nl_n - NL_ROWS : 0;
-    for (int i = first; i < nl_n; i++) {
+    int first = nl_first(), list = nsv && (nl_view || !nl_n), bar = !list && nl_n > NL_ROWS;
+    if (bar) {
+        int sx = cx + NL_SX, sy = cy + NL_SY; gfx_fill(sx, sy, 13, NL_SH, C_LIGHT);
+        gfx_button(sx, sy, 13, 13, nl_hot == 6, ""); gfx_button(sx, sy + NL_SH - 13, 13, 13, nl_hot == 7, "");
+        for (int i = 0; i < 4; i++) { gfx_hline(sx + 6 - i, sy + 4 + i, 2 * i + 1, C_TEXT); gfx_hline(sx + 6 - i, sy + NL_SH - 5 - i, 2 * i + 1, C_TEXT); }
+        gfx_button(sx, sy + nl_box(), 13, 14, 0, ""); gfx_clip(cx + 3, bcy + 16, NL_SX - 4, 180);
+    }
+    if (!list) for (int i = first; i < nl_n && i < first + NL_ROWS; i++) {
         int y = cy + 30 + (i - first) * 10;
         if (nl_ok[i]) { gfx_line(cx + 6, y + 4, cx + 8, y + 6, RGB(40, 140, 60)); gfx_line(cx + 8, y + 6, cx + 12, y + 1, RGB(40, 140, 60)); }
         else { gfx_line(cx + 6, y + 1, cx + 11, y + 6, RGB(200, 50, 40)); gfx_line(cx + 11, y + 1, cx + 6, y + 6, RGB(200, 50, 40)); }
@@ -1686,9 +1767,19 @@ static void nl_draw(int cx, int cy) {                           /* Network Neigh
         if (sel) gfx_fill(cx + 14, y - 1, 252, 10, C_SEL);
         gfx_text(cx + 16, y, nl_text[i], sel ? C_WHITE : C_TEXT);
     }
-    if (!nl_n && saved.have) { char m[44] = "Saved: "; cat_(m, saved.net.ssid); gfx_text(cx + 8, cy + 32, m, C_TEXT); gfx_text(cx + 8, cy + 44, "Join: connect to it.", C_SHADOW); gfx_text(cx + 8, cy + 56, "Scan: pick another network.", C_SHADOW); gfx_text(cx + 8, cy + 68, "Forget: erase the saved network.", C_SHADOW); }
+    if (bar) { gfx_noclip(); gfx_clip(cx, bcy + 16, 270, 180); }
+    if (list) {
+        char m[44] = "Saved networks: "; itoa_(nsv, m + 16); cat_(m, " of 10"); gfx_text(cx + 8, cy + 30, m, C_SHADOW);
+        for (int i = 0; i < nsv; i++) {
+            int y = cy + 42 + i * 10, on = net_cfg.up && nl_online && !mem_cmp(nl_ssid, sv[i].net.ssid, strlen_(nl_ssid) + 1);
+            if (i == sv_sel) gfx_fill(cx + 4, y - 1, 262, 10, C_SEL);
+            gfx_text(cx + 8, y, sv[i].net.ssid, i == sv_sel ? C_WHITE : C_TEXT);
+            const char *w = on ? "online" : sv[i].net.sec == SEC_OPEN ? "open" : "WPA2"; gfx_text(cx + 262 - gfx_textw(w), y, w, i == sv_sel ? C_WHITE : on ? RGB(40, 130, 60) : C_SHADOW);
+        }
+        gfx_text(cx + 8, cy + 148, sv_msg[0] ? sv_msg : sv_sel >= 0 ? "Join connects to it, Forget erases it." : "Tap one, or Join for the best one here.", C_SHADOW);
+    }
     else if (!nl_n) { gfx_text(cx + 8, cy + 32, "Probe: bring up the Wi-Fi chip.", C_SHADOW); gfx_text(cx + 8, cy + 44, "Firmware: load it from the SD card.", C_SHADOW); gfx_text(cx + 8, cy + 56, "Scan: list nearby Wi-Fi networks.", C_SHADOW); gfx_text(cx + 8, cy + 68, "Join: connect to the selected one.", C_SHADOW); }
-    gfx_button(cx + 2, bcy + 178, 40, 16, nl_hot == 0, saved.have ? "Forget" : "Probe");
+    gfx_button(cx + 2, bcy + 178, 40, 16, nl_hot == 0, list ? "Forget" : nsv ? "Saved" : "Probe");
     gfx_button(cx + 45, bcy + 178, 54, 16, nl_hot == 2, "Firmware");
     gfx_button(cx + 102, bcy + 178, 36, 16, nl_hot == 4, "Scan");
     gfx_button(cx + 141, bcy + 178, 34, 16, nl_hot == 5, "Join");
@@ -1698,15 +1789,29 @@ static void nl_draw(int cx, int cy) {                           /* Network Neigh
 }
 static void nl_press(int x, int y, int btn, int dbl) {
     (void)btn; (void)dbl;
+    int list = nsv && (nl_view || !nl_n);
+    if (list && in(x, y, 2, 42, 266, NL_ROWS * 10 + 4)) {      /* a saved network */
+        int row = (y - 57) / 10; nl_forget_armed = 0; sv_msg[0] = 0;
+        if (y >= 57 && row < nsv) { sv_sel = row; if (dbl) nl_join(); } else sv_sel = -1;
+        return;
+    }
+    nl_grab = 0; nl_ly = y;
+    if (nl_n > NL_ROWS && in(x, y, NL_SX - 2, 16 + NL_SY, 16, NL_SH)) {
+        int yy = y - 16 - NL_SY, by = nl_box();
+        if (yy < 13) { nl_hot = 6; nl_scroll(-3); } else if (yy >= NL_SH - 13) { nl_hot = 7; nl_scroll(3); }
+        else if (yy >= by && yy < by + 14) nl_grab = 1; else nl_scroll(yy < by ? 1 - NL_ROWS : NL_ROWS - 1);
+        return;
+    }
     if (in(x, y, 14, 44, 252, NL_ROWS * 10)) {              /* tap a scan result to select it */
-        int first = nl_n > NL_ROWS ? nl_n - NL_ROWS : 0, row = first + (y - 46) / 10;
+        int row = nl_first() + (y - 46) / 10; nl_grab = 2;
         if (row >= 0 && row < nl_n && nl_net[row] >= 0) { nl_sel = nl_net[row]; if (dbl) nl_join(); }
         return;
     }
     if (in(x, y, 102, 178, 36, 16)) { nl_hot = 4; ui_draw_now(); nl_scan(); return; }
     if (in(x, y, 141, 178, 34, 16)) { nl_hot = 5; nl_join(); return; }
     if (!in(x, y, 2, 178, 40, 16)) nl_forget_armed = 0;
-    if (in(x, y, 2, 178, 40, 16) && saved.have) { nl_hot = 0; nl_forget(); return; }
+    if (in(x, y, 2, 178, 40, 16) && list) { nl_hot = 0; nl_forget(); return; }
+    if (in(x, y, 2, 178, 40, 16) && nsv) { nl_hot = 0; sound_play(SND_CLICK); nl_view = 1; sv_sel = -1; sv_msg[0] = 0; return; }
     if (in(x, y, 2, 178, 40, 16)) {
         nl_hot = 0; nl_n = 0; nl_ran = 1; ui_draw_now();
         int ok = nl_probe();
@@ -1716,7 +1821,14 @@ static void nl_press(int x, int y, int btn, int dbl) {
     else if (in(x, y, 211, 178, 30, 16)) { nl_hot = 3; nl_show_log(); }
 }
 #endif
-static void nl_release(void) { nl_hot = -1; }
+static void nl_release(void) { nl_hot = -1; nl_grab = 0; }
+static void nl_drag(int x, int y) {
+    (void)x; if (nl_n <= NL_ROWS || !nl_grab) return;
+    if (nl_grab == 1) { int most = nl_n - NL_ROWS, t = (y - 16 - NL_SY - 13 - 7) * most / (NL_SH - 26 - 14); nl_top = t < 0 ? 0 : t > most ? most : t; ui_dirty(); }
+    else { int l = (nl_ly - y) / 10; if (l) { nl_scroll(l); nl_ly -= l * 10; ui_dirty(); } }
+}
+static void net_win_drag(int x, int y) { nl_drag(x, y + 16); }
+static void net_win_scroll(int dx, int dy) { static int acc; (void)dx; if (nl_view) return; acc += dy; int l = acc / 10; if (l) { nl_scroll(l); acc -= l * 10; ui_dirty(); } }
 /* After sleeping: if the router let go of us (or Wi-Fi was switched off for sleep), rejoin quietly. */
 void video_wake(void);
 void apps_wake(void) {
@@ -1725,10 +1837,10 @@ void apps_wake(void) {
     net_cfg.up = 0; nl_online = 0;
     if (!plat_wifi_ready()) { nl_info.stage = 0; nl_on = 0; nl_fw_ok = 0; }   /* switched off for sleep: start the chip again */
     else if (nl_info.stage > 9) nl_info.stage = 9;
-    if (!saved.have) { ui_notify("Wi-Fi disconnected while asleep", 0, 6000); return; }
-    char m[44] = "Rejoining "; cat_(m, saved.net.ssid); m[36] = 0; cat_(m, "...");
+    if (!nsv) { ui_notify("Wi-Fi disconnected while asleep", 0, 6000); return; }
+    char m[44] = "Rejoining "; cat_(m, sv[0].net.ssid); m[36] = 0; cat_(m, "...");
     ui_notify(m, 1, 60000); ui_draw_now();
-    nl_join_saved();
+    nl_join_auto(1);
     if (net_cfg.up) { char a[44] = "Online again: "; char ip[16]; ip_str(net_cfg.ip, ip); cat_(a, ip); ui_notify(a, 1, 4000); }
     else ui_notify("Wi-Fi didn't reconnect (see Network Neighborhood)", 0, 8000);
     ui_dirty();
@@ -1741,10 +1853,10 @@ void music_settings(void);
 void apps_early(void) { look_load(); music_settings(); if (fat_mounted()) { rb_load(); apps_icons(); } }
 void apps_boot(void) {
     nl_load_saved();
-    if (!saved.have) return;
-    char m[44] = "Joining "; cat_(m, saved.net.ssid); m[36] = 0; cat_(m, "...");
+    if (!nsv) return;
+    char m[44] = "Joining "; cat_(m, sv[0].net.ssid); m[36] = 0; cat_(m, "...");
     ui_notify(m, 1, 60000); ui_draw_now();
-    nl_join_saved();                                  /* quietly: the details stay in Network's log */
+    nl_join_auto(1);                                  /* quietly: the details stay in Network's log */
     if (net_cfg.up) { char a[44] = "Online: "; char ip[16]; ip_str(net_cfg.ip, ip); cat_(a, ip); ui_notify(a, 1, 4000); }
     else ui_notify("Wi-Fi didn't connect (see Network Neighborhood)", 0, 8000);
     ui_dirty();
@@ -3772,7 +3884,7 @@ static void net_win_draw(int cx, int cy) {
     gfx_noclip();
 }
 static void net_win_press(int x, int y, int btn, int dbl) { nl_press(x, y + 16, btn, dbl); }
-static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, 0, nl_release, 0 };
+static const App app_network = { "Network Neighborhood", icon_network, 270, NET_H, 0, net_win_draw, net_win_press, net_win_drag, nl_release, 0, 0, 0, net_win_scroll };
 extern const App app_chat, app_books, app_youtube;
 extern const App app_music, app_solitaire, app_pinball, app_recorder, app_calendar, app_help, app_welcome, app_weather, app_camera, app_reversi, app_abacus, app_news, app_radio, app_podcasts, app_chess, app_wiki, app_maps, app_update, app_themes;
 static const App app_pictures;

@@ -66,6 +66,7 @@ typedef struct { char ssid[33]; u8 bssid[6]; u8 channel, snr, sec; s8 rssi; u16 
 void plat_wifi_key(u8 out[32]);   /* the network key (PMK) of the last WPA2 join */
 int  plat_wifi_connect(WifiNet *net, const char *pass, void (*log)(int ok, const char *msg));   /* 1 = connected */
 int  plat_wifi_scan(WifiNet *out, int max, void (*log)(int ok, const char *msg));   /* count, or -1 */
+int  plat_wifi_scan_quick(WifiNet *out, int max, void (*log)(int ok, const char *msg));   /* one pass, not two; strongest first */
 /* Network frames (Ethernet-style: destination MAC, EtherType, payload) */
 void plat_net_mac(u8 mac[6]);
 int  plat_net_send(const u8 dst[6], u16 type, const u8 *payload, u16 n);

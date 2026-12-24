@@ -93,12 +93,12 @@ A quick way to try Halcyon without starting the console with it: `release/halcyo
 - Everything newer (Web, email, video, radio, Wi-Fi...) is in `halcyon.firm`.
 
 ## First start
-- **Wi-Fi:** open Network Neighborhood (or System > Network), choose your network and type its password. Halcyon saves the network key in `SD:/halcyon/WIFI.CFG` (never the password itself) and joins it by itself next time.
+- **Wi-Fi:** open Network Neighborhood (or System > Network), choose your network and type its password. Halcyon remembers up to 10 networks (their keys, never the passwords) in `SD:/halcyon/WIFI.CFG` and `WIFIMORE.CFG`, and joins the one that is there by itself next time.
 - **Clock:** set the date and time in System > Clock (secure websites need it).
 - **Email:** in Inbox, tap Mail > Account. For Gmail without an app password, open `SD:/halcyon/GMAIL-SETUP.HTML` on a computer: it walks you through a free Google sign-in key, and can include your Google Calendar.
 - **Help** (Start > Help) explains every program, and the Welcome window shows tips.
 
-Keep your SD card private: `WIFI.CFG`, `MAIL.CFG` and `COOKIES.TXT` hold your sign-ins.
+Keep your SD card private: `WIFI.CFG`, `WIFIMORE.CFG`, `MAIL.CFG` and `COOKIES.TXT` hold your sign-ins.
 
 ## Controls
 | Input | Action |

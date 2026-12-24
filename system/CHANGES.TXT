@@ -3,6 +3,8 @@ Halcyon release notes
 1.3.0
 - Halcyon Update > Older versions: if something goes wrong after an update, Go back puts the version you had before in its place again. It's still on the SD card, so no internet is needed, and you can change your mind the same way.
 - The same page lists every Halcyon on GitHub, with its date, size and notes. Any of them can be downloaded and installed.
+- Wi-Fi: Halcyon remembers up to 10 networks. At start-up and after sleep it joins the one used last or, if that isn't there, another of yours that is nearby. Network Neighborhood > Saved lists them.
+- Wi-Fi: the list of networks scrolls (scrollbar, stylus or C-stick) and begins with the strongest. Where there are very many, the strongest 48 are kept; before, a strong one could be left out.
 
 1.2.1
 Nothing new in this one: all of Halcyon was read through and tested again, and what was wrong or slow was put right.

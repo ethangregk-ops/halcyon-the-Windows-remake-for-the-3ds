@@ -135,7 +135,11 @@ News, blogs, wikis and documentation work best. Big sites such as video sites, s
 # Wi-Fi
 Open Network Neighborhood (or System) to join Wi-Fi. Tap Scan, choose your network and type its password.
 
-Halcyon remembers the network in WIFI.CFG. It keeps a key made from your password, not the password itself, and joins again by itself next time.
+The list begins with the strongest network. If it's long, scroll with the bar on the right, the stylus or the C-stick.
+
+Halcyon remembers up to 10 networks, in WIFI.CFG and WIFIMORE.CFG. It keeps a key made from your password, not the password itself. When it starts or wakes up, it joins the one you used last. If that isn't there, it looks for your other ones nearby.
+
+Tap Saved to see them. Tap one, then Join to use it or Forget to erase it. In a scan, your saved networks have a *, and Join doesn't ask for the password. If the password has changed, press Join again to type the new one. An 11th network takes the place of the one you haven't used for longest.
 
 Halcyon uses WPA2 or open networks.
 
@@ -331,7 +335,8 @@ Windows off the screen: press HOME twice, or maximise and restore the window.
 These are in /halcyon on the SD card (or the card's top folder):
 
 LOOK.CFG       your look and settings
-WIFI.CFG       your Wi-Fi network
+WIFI.CFG       the Wi-Fi network used last
+WIFIMORE.CFG   your other Wi-Fi networks
 MAIL.CFG       your email account (with its password)
 BOOKMARK.TXT   Web's bookmarks
 COOKIES.TXT    web cookies (private)

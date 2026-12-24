@@ -186,6 +186,8 @@ int plat_wifi_connect(WifiNet *n, const char *p, void (*log)(int, const char *))
     log(1, "Network key derived (sim)"); log(1, "Associated with the access point (sim)");
     if (n->sec == SEC_WPA2 && strlen(p) < 8) { log(0, "Router rejected the key: check the password"); return 0; }
     log(1, "Key exchange 1/4 -> sent 2/4 (sim)"); log(1, "Key exchange 3/4 -> sent 4/4 (sim)"); log(1, "CONNECTED (simulated)"); return 1; }
+int plat_wifi_scan(WifiNet *o, int max, void (*log)(int, const char *));
+int plat_wifi_scan_quick(WifiNet *o, int max, void (*log)(int, const char *)) { return plat_wifi_scan(o, max, log); }
 int plat_wifi_scan(WifiNet *o, int max, void (*log)(int, const char *)) {
     static const struct { const char *n; u8 ch, snr, sec; } f[] = { {"Lakeside-5", 6, 52, SEC_WPA2}, {"Cafe Guest", 1, 38, SEC_OPEN},
         {"Halcyon Test", 11, 31, SEC_WPA2}, {"", 6, 22, SEC_WPA2}, {"old-router", 3, 14, SEC_WEP} };

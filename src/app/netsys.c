@@ -92,5 +92,6 @@ int  plat_wifi_connected(void) { return net_cfg.up; }
 int  plat_wifi_ready(void) { return net_cfg.up; }
 void plat_wifi_key(h_u8 k[32]) { memset(k, 0, 32); }
 int  plat_wifi_connect(WifiNet *n, const char *p, void (*log)(int, const char *)) { (void)n; (void)p; (void)log; return 0; }
+int  plat_wifi_scan_quick(WifiNet *o, int m, void (*log)(int, const char *)) { (void)o; (void)m; (void)log; return -1; }
 int  plat_wifi_scan(WifiNet *o, int m, void (*log)(int, const char *)) { (void)o; (void)m; (void)log; return -1; }
 int  plat_wifi_upload(const void *f, void (*log)(int, const char *)) { (void)f; (void)log; return 0; }

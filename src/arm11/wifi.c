@@ -621,7 +621,9 @@ static void add_bss(const u8 *d, u16 n) {
     w.channel = mhz == 2484 ? 14 : mhz >= 2412 && mhz < 2484 ? (u8)((mhz - 2407) / 5) : mhz > 5000 ? (u8)((mhz - 5000) / 5) : 0;
     for (int i = 0; i < scan_n; i++)                          /* same access point seen again */
         if (!memcmp_(scan_out[i].bssid, w.bssid, 6)) { if (snr > scan_out[i].snr) { scan_out[i].snr = snr; scan_out[i].rssi = rssi; } if (!scan_out[i].ssid[0]) memcpy(scan_out[i].ssid, w.ssid, 33); return; }
-    if (scan_n < scan_max) scan_out[scan_n++] = w;
+    if (scan_n < scan_max) { scan_out[scan_n++] = w; return; }
+    int low = 0; for (int i = 1; i < scan_n; i++) if (scan_out[i].snr < scan_out[low].snr) low = i;      /* full: the weakest goes */
+    if (scan_n && w.snr > scan_out[low].snr) scan_out[low] = w;
 }
 /* read and dispatch incoming packets for up to ms milliseconds (or until scan complete) */
 static void pump(u32 ms, int stop_on_scan_done, void (*log)(int, const char *)) {
@@ -750,11 +752,15 @@ static const char *reason_text(u8 r) {
     return "unknown";
 }
 
+static WifiNet found[48]; static int found_n; static u32 found_at;      /* the last quick look around */
+int wifi_scan_quick(WifiNet *out, int max, void (*log)(int, const char *)) {
+    if (!found_at || plat_ms() - found_at > 4000) return scan_internal(out, max, 1, log);
+    int k = found_n < max ? found_n : max; if (k > 0) memcpy(out, found, (u32)k * sizeof *out); return k;      /* a join has just looked */
+}
 /* Find the access point again (it may have changed channel). Updates n; 1 = found. */
 static int rescan_for(WifiNet *n, void (*log)(int, const char *)) {
-    static WifiNet found[24];
     LOG(1, put(line, "Looking for the network again..."));
-    int k = scan_internal(found, 24, 1, log);
+    int k = scan_internal(found, 48, 1, log); found_n = k; found_at = plat_ms() | 1;
     int best = -1;
     for (int i = 0; i < k; i++) if (!memcmp_(found[i].bssid, n->bssid, 6)) best = i;               /* same router */
     if (best < 0) for (int i = 0; i < k; i++)                                                        /* same name */

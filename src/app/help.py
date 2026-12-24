@@ -20,5 +20,5 @@ line('If Halcyon doesn\'t start on a New 3DS','')
 line('Windows off the screen','Windows off the screen: maximise and restore the window from the taskbar.')
 line('PINBALL.HI',''); 
 i=t.index('# Wi-Fi\n'); j=t.index('\n# ',i); t=t[:i]+'# Wi-Fi\nThe 3DS joins Wi-Fi itself for the app edition: choose the network in HOME Menu > System Settings > Internet Settings. Network Neighborhood shows whether you are online.\n'+t[j:]
-line('WIFI.CFG','')
+line('WIFI.CFG',''); line('WIFIMORE.CFG','')
 open(out+'/HELP.TXT','w',encoding='latin-1',newline='').write(t.replace('\n',nl))

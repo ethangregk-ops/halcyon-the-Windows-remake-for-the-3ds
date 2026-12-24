@@ -550,6 +550,8 @@ int plat_net_recv(u8 s[6], u16 *t, u8 *b, u16 m, u16 *n, u32 to) { return wifi_n
 int plat_wifi_connect(WifiNet *n, const char *p, void (*log)(int, const char *)) { return wifi_connect(n, p, log); }
 void wifi_pmk(u8 out[32]);
 void plat_wifi_key(u8 out[32]) { wifi_pmk(out); }
+int wifi_scan_quick(WifiNet *out, int max, void (*log)(int, const char *));
+int plat_wifi_scan_quick(WifiNet *out, int max, void (*log)(int, const char *)) { return wifi_scan_quick(out, max, log); }
 int plat_wifi_scan(WifiNet *out, int max, void (*log)(int, const char *)) { return wifi_scan(out, max, log); }
 int plat_wifi_upload(const void *fw, void (*log)(int, const char *)) { return wifi_fw_upload((const WifiFw *)fw, log); }
 
