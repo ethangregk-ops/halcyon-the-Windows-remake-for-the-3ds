@@ -1,5 +1,13 @@
 Halcyon release notes
 
+1.5.0
+Google searches, and manga in Books.
+- Web: a search from Google's page now gives results. Google shows its own results only to the big browsers, so the search is made at DuckDuckGo, and Web lays the results out for this screen: title, address and a few lines each. Tapping one goes straight to the page.
+- The Search button does the same while the proxies are off (Setup). With them on it asks FrogFind, as before.
+- Books opens manga and comics: CBZ and ZIP files, EPUBs made of pictures, and folders of pictures (a folder for each chapter, if you like).
+- The top screen shows the page close up, and the bottom one shows all of it, to move around in. Right to left or left to right, three sizes, and your page is remembered. Long strips (webtoons) work too.
+- A link to a CBZ or EPUB file in Web is saved in /Books, whatever its size, and opened. If the line drops, it carries on where it was.
+
 1.4.1
 - Fixed: Web could stop with a blue screen on pages with scripts, such as Google's search results. (Scripts that went through a text letter by letter read a wrong place in memory. 1.2.0 to 1.4.0 have this fault as well.)
 

@@ -38,6 +38,7 @@ int  ui_step(const Input *in, u32 now_ms);   /* returns 1 if a redraw is needed 
 void ui_render(void);
 void ui_open(int app, int arg);
 void ui_close(int app);
+extern int ui_hold;                               /* a program in full screen needs the shared memory: Web waits */
 /* the clipboard: text copied in Inbox or Web, pasted in notes and any keyboard field */
 void ui_clip_set(const char *text, u32 n);
 const char *ui_clip_get(u32 *n);
@@ -96,7 +97,7 @@ typedef struct { u8 wall, desk, accent, face, text, label, clock12; char user[24
 /* screen savers (saver.c) */
 int saver_on(void); void saver_begin(void); void saver_end(void); void saver_draw(void); u32 saver_wait_ms(void);
 int saver_count(void); const char *saver_choice_name(int i); int saver_choice_of(const char *saved); void saver_set_choice(int i); const char *saver_wait_name(void); void saver_scan(void);   /* audio: 0 automatic, 1 speakers, 2 headphones */
-#define HALCYON_VER "1.4.1"
+#define HALCYON_VER "1.5.0"
 void post_run(void);                            /* the hardware check before the startup screen */   /* boot/shut: pictures for those screens */
 void ui_draw_boot(int pct);                     /* the startup screen (default or the chosen picture) */
 const u16 *apps_screen(int shutdown, int fresh); /* the chosen startup/shutdown picture, 400x240, or 0 */

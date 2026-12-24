@@ -132,6 +132,8 @@ Halcyon keeps the last six pages in memory, so Back is instant.
 
 Read shows just the article and its pictures, without menus, notices and adverts. Tap it again for the whole page. It stays on while you follow links. A page without an article is shown whole.
 
+Searching: type in Google's page, or tap Search. Google shows its results only to the big browsers, so Halcyon gets them from DuckDuckGo instead. It may ask now and then whether you are a person. While the proxies are on, Search asks FrogFind.
+
 Home is Protoweb's start page while the proxies are on (see Setup), and Google while they are off. To use another page, open it, then tap Setup > Use the page I was on.
 
 Scripts: some modern pages are empty until their scripts (JavaScript) have run. On a New 3DS, Halcyon runs them when a page needs it. That can take a while: hold B to stop and see what there is so far. In Setup, choose When needed, Always (more buttons work, but pages open more slowly) or Never. An Old 3DS doesn't have the memory for this.
@@ -163,9 +165,13 @@ Album pictures come from the file, or from cover.jpg or folder.jpg next to it.
 Your own skins: a text file in /halcyon/skins with two lines, name=My skin and colors= with ten colours as RRGGBB, commas between: body top, body bottom, edge, display, display text, dim text, button top, button bottom, button marks, bars. Use - to keep one of Halcyon's.
 
 # Books
-Books (Start > Accessories) reads EPUB and TXT files from /Books on the SD card. The first time a book opens takes a moment.
+Books (Start > Accessories) reads EPUB and TXT files, and manga and comics (CBZ), from /Books on the SD card. The first time a book opens takes a moment.
 
 Reading: tap the right side of the bottom screen for the next page and the left side to go back (or L and R, the D-pad or the Circle Pad). Tap the middle, or press X, for the menu: text size, paper colour, the bar to move through the book, and its chapters. B closes the book. Your page is remembered.
+
+Manga and comics: put CBZ or ZIP files in /Books, or a folder of pictures (JPG, PNG, WebP, GIF), with a folder in it for each chapter if you like. CBR files have to be turned into CBZ on a computer first. The files can also come from the internet: open a link to a CBZ or EPUB file in Web, and it is saved in /Books and opened (hold B to stop).
+
+Reading manga: A goes on to the next part of the page, then to the next page, and Y goes back. L, R and the D-pad's left and right turn whole pages. The Circle Pad moves around the page, and so does the stylus on the small page. X changes the size. Tap Right to left for books that are read left to right. The bar at the top right jumps to a page. B closes it.
 
 Get books: free classics from Project Gutenberg. Tap one to put it in /Books, or Search for a title or an author. Books with copy protection can't be opened.
 

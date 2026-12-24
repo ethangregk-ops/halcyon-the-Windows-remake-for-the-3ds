@@ -133,7 +133,7 @@ static int ext_is(const char *name, const char *const *list) {
 }
 static const char *const text_ext[] = { "TXT", "INI", "MD", "LOG", "CFG", "CSV", "JSON", "XML", "HTM", "HTML", "C", "H", "S", "PY", "VER", 0 };
 static const char *const wav_ext[] = { "WAV", 0 };
-int books_open_file(const char *path); static const char *const epub_ext[] = { "EPUB", 0 };
+int books_open_file(const char *path); static const char *const epub_ext[] = { "EPUB", "CBZ", "CBR", 0 };
 static const char *const mp3_ext[] = { "MP3", "M4A", "M4B", "AAC", 0 };
 static const char *const pic_ext[] = { "PNG", "JPG", "JPEG", "GIF", "WEBP", 0 };
 
@@ -2073,7 +2073,7 @@ static int web_page_w(void);
 static void br_show_web(int keep_scroll);
 static void br_show(const char *text, u32 len, void (*link)(int), const PagePic *(*gp)(int), int mode);
 static void web_cookies_sync(int load);
-static void px_load(void);
+static void px_load(void); static int px_is_on(void);
 static int web_download(const char *url, const u8 *data, u32 len);
 void pictures_hide(void);
 void reader_release(const char *buf);
@@ -2346,6 +2346,46 @@ static u32 web_letters(const u8 *p, u32 n) {
 }
 static void web_alert(const char *al) { if (!al[0]) return; char m[60]; int k = 0; for (; al[k] && al[k] != '\n' && k < 59; k++) m[k] = al[k]; m[k] = 0; ui_notify(m, 1, 6000); sound_play(SND_DING); }
 static int same_site(const char *a, const char *b) { char h1[96], h2[96]; static char pt[WURL]; u16 p1, p2; int s1 = url_split(a, h1, sizeof h1, &p1, pt, sizeof pt), s2 = url_split(b, h2, sizeof h2, &p2, pt, sizeof pt); return s1 && s1 == s2 && p1 == p2 && !mem_cmp(h1, h2, strlen_(h1) + 1); }
+/* Google's results page only opens for the big browsers (a program in it checks). The same search at DuckDuckGo, whose plain page is made for
+ * browsers like this one; 1: u was changed. Other links to Google's search (pictures, maps...) stay as they are. */
+#define DDG_URL "https://html.duckduckgo.com/html/?q="
+static int google_search(char *u) {
+    const char *h = u; if (!mem_cmp(h, "https://", 8)) h += 8; else if (!mem_cmp(h, "http://", 7)) h += 7; else return 0;
+    if (!mem_cmp(h, "www.", 4)) h += 4; if (mem_cmp(h, "google.", 7)) return 0; while (*h && *h != '/' && *h != '?') h++; if (mem_cmp(h, "/search?", 8)) return 0;
+    for (const char *p = h + 7; *p && *p != '#'; p++) if ((*p == '?' || *p == '&') && p[1] == 'q' && p[2] == '=' && p[3] && p[3] != '&') {
+        static char n[WURL]; n[0] = 0; cat_(n, DDG_URL); int k = strlen_(n); for (p += 3; *p && *p != '&' && *p != '#' && k < WURL - 1; p++) n[k++] = *p; n[k] = 0; web_copy(u, n); return 1; }
+    return 0;
+}
+static int is_book_url(const char *u) {                      /* a link to a .cbz or .epub */
+    if (mem_cmp(u, "http", 4)) return 0; const char *h = u + 4; while (*h && *h != '/') h++; while (*h == '/') h++; while (*h && *h != '/') h++; if (!*h) return 0; int n = 0; while (h[n] && h[n] != '?' && h[n] != '#') n++; const char *e = h + n;
+    return (n > 4 && e[-4] == '.' && (e[-3] | 32) == 'c' && (e[-2] | 32) == 'b' && (e[-1] | 32) == 'z') || (n > 5 && e[-5] == '.' && (e[-4] | 32) == 'e' && (e[-3] | 32) == 'p' && (e[-2] | 32) == 'u' && (e[-1] | 32) == 'b');
+}
+/* DuckDuckGo's results, laid out for this screen (its own look needs three times the room): what was found, and its Next button.
+ * p: the page, changed in place; its new length (the same page when it isn't a list of results) */
+static const char *in_page(const char *p, const char *e, const char *what) { int n = strlen_(what); for (; p + n <= e; p++) if (*p == *what && !mem_cmp(p, what, n)) return p; return 0; }
+static u32 results_page(u8 *b, u32 n, u32 max) {
+    u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); const char *p = (const char *)b, *e = p + n, *q, *z; int found = 0; u32 room = max < (2u << 20) ? max : 2u << 20;
+    #define PUT(s_) do { const char *t_ = s_; while (*t_ && k < room) o[k++] = *t_++; } while (0)
+    #define PUTN(a_, b_) do { for (const char *t_ = a_; t_ < (b_) && k < room; t_++) o[k++] = *t_; } while (0)
+    PUT("<html><head>"); if ((q = in_page(p, e, "<title>")) && (z = in_page(q, e, "</title>"))) PUTN(q, z + 8); PUT("</head><body><form action=\"/html/\" method=\"get\">");
+    if ((q = in_page(p, e, "<input name=\"q\"")) && (z = in_page(q, e, "value=\"")) && (q = in_page(z + 7, e, "\""))) { PUT("<input type=\"text\" name=\"q\" size=\"24\" placeholder=\"Search\" "); PUTN(z, q + 1); PUT(">"); } else return n;
+    PUT(" <input type=\"submit\" value=\"Search\"></form><small>Results from DuckDuckGo</small>");
+    for (q = p; (q = in_page(q, e, "class=\"result__a\" href=\"")) != 0;) {
+        const char *next = in_page(q + 24, e, "class=\"result__a\""), *u = q + 24, *ue = in_page(u, e, "\""), *t = ue ? in_page(ue, e, ">") : 0, *te = t ? in_page(t, e, "</a>") : 0; if (!te) break; if (!next) next = e;
+        const char *back = q; while (back > p && q - back < 700 && mem_cmp(back, "<div class=\"result ", 19)) back--; int ad = in_page(back, q, "result--ad") != 0;
+        PUT("<p>"); if (ad) PUT("<small>Ad</small> "); PUT("<a href=\""); PUTN(u, ue); PUT("\"><b>"); PUTN(t + 1, te); PUT("</b></a>"); found++;
+        if ((u = in_page(te, next, "class=\"result__url\"")) && (t = in_page(u, next, ">")) && (te = in_page(t, next, "</a>"))) { t++; while (t < te && (u8)*t <= 32) t++; while (te > t && (u8)te[-1] <= 32) te--; PUT("<br><small><font color=\"#207020\">"); PUTN(t, te); PUT("</font></small>"); }
+        if ((u = in_page(ue, next, "class=\"result__snippet\"")) && (t = in_page(u, next, ">")) && (te = in_page(t, next, "</a>"))) { PUT("<br>"); PUTN(t + 1, te); }
+        PUT("</p>"); q = ue;
+    }
+    if (!found) return n;                                       /* nothing found, or a question from the site: as it is */
+    if ((q = in_page(p, e, "id=\"zero_click_abstract\">")) && (z = in_page(q, e, "</div>"))) { PUT("<p>"); int img = 0; for (q += 25; q < z && k < room; q++) { if (!mem_cmp(q, "<img", 4)) img = 1; if (!img) o[k++] = *q; else if (*q == '>') img = 0; } PUT("</p>"); }
+    for (q = p; (q = in_page(q, e, "class=\"nav-link\"")) != 0; q = z) { if (!(z = in_page(q, e, "</form>"))) break; if ((q = in_page(q, z, "<form"))) PUTN(q, z + 7); }
+    PUT("</body></html>"); if (k >= room) return n; memcpy(b, o, k); return k;
+    #undef PUT
+    #undef PUTN
+}
+int books_download(const char *url);
 static int web_open1(const char *url_in, int add_history);
 static int web_open(const char *url_in, int add_history) {
     static char u[WURL]; web_next[0] = 0; int r = web_open1(url_in, add_history);
@@ -2375,6 +2415,8 @@ static int web_open1(const char *url_in, int add_history) {
     else web_copy(u, url);
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
+    { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, "Google needs a big browser: DuckDuckGo"); } }
+    if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
     int st = 0, hop_sec = 0; u32 len = 0, fell_back = 0, from_cache = 0;
@@ -2443,6 +2485,8 @@ fetched:
     { static const char wait[] = "Loading..."; page_load(wait, sizeof wait - 1, 0, web_page_w()); }   /* the old layout must not meet the new text */
     web_video[0] = 0; web_video_other = 0;
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
+    if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
+    if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
     static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); copy_n(web_src_req, http_last_request, sizeof web_src_req); copy_n(web_src_hdr, http_last_headers, sizeof web_src_hdr); }   /* fetching the styles and scripts changes these */
     web_live = 0; tb_live = -1; webjs_close(); int ran = 0; web_js_count = 0;
@@ -2760,6 +2804,9 @@ static void web_follow(int n) {
     if (html_links[n - 1][0] == '#') { s32 at = html_anchor(html_links[n - 1] + 1); if (at >= 0 && page_goto((u32)at)) ui_dirty(); else web_log(0, "That place isn't on this page"); return; }
     char u[WURL]; int via = url_resolve(web_base[0] ? web_base : web_cur, html_links[n - 1], u, sizeof u);
     { int k = strlen_(web_cur); if (u[k] == '#' && !mem_cmp(u, web_cur, k)) { s32 at = html_anchor(u + k + 1); if (at >= 0 && page_goto((u32)at)) ui_dirty(); return; } }
+    { const char *dd = "https://duckduckgo.com/l/?uddg="; int k = strlen_(dd);                    /* its results go through a page of its own: straight there instead */
+      if (!mem_cmp(u, dd, k)) { static char d[WURL]; int o = 0; for (const char *q = u + k; *q && *q != '&' && o < WURL - 1; q++) { if (*q == '%' && q[1] && q[2]) { int a = q[1] <= '9' ? q[1] - '0' : (q[1] | 32) - 'a' + 10, b = q[2] <= '9' ? q[2] - '0' : (q[2] | 32) - 'a' + 10; d[o++] = (char)((a & 15) << 4 | (b & 15)); q += 2; } else d[o++] = *q; } d[o] = 0;
+          int bad = 0; for (int i = 0; i < o; i++) if ((u8)d[i] <= 32) bad = 1; if (!bad && (!mem_cmp(d, "https://", 8) || !mem_cmp(d, "http://", 7))) web_copy(u, d); } }
     { const char *rd = "http://frogfind.com/read.php?a="; int k = strlen_(rd);                 /* a search result: straight to the page, not FrogFind's copy */
       if (web_styles && !mem_cmp(u, rd, k)) { char d[WURL]; int o = 0; for (const char *q = u + k; *q && *q != '&' && o < WURL - 1; q++) { if (*q == '%' && q[1] && q[2]) { int a, b; a = (q[1] >= '0' && q[1] <= '9') ? q[1] - '0' : (q[1] | 32) - 'a' + 10; b = (q[2] >= '0' && q[2] <= '9') ? q[2] - '0' : (q[2] | 32) - 'a' + 10; d[o++] = (char)((a & 15) << 4 | (b & 15)); q += 2; } else d[o++] = *q; } d[o] = 0;
           if (!mem_cmp(d, "https://", 8)) { web_copy(u, d); via = 3; } } }
@@ -2770,7 +2817,7 @@ static void web_follow(int n) {
 static void web_url_done(int ok) { if (ok) web_open(web_url, 1); }
 static void web_search_done(int ok) {
     if (!ok || !web_query[0]) return;
-    char q[640], u[WURL] = "http://frogfind.com/?q="; url_encode(web_query, q, sizeof q); cat_(u, q);
+    px_load(); char q[640], u[WURL] = ""; cat_(u, px_is_on() ? "http://frogfind.com/?q=" : DDG_URL); url_encode(web_query, q, sizeof q); cat_(u, q);
     web_open(u, 1);
 }
 void web_test_open(const char *u, int back);   /* for the simulator's tests */
@@ -2789,7 +2836,7 @@ static char bm_url[BM_MAX][200], bm_title[BM_MAX][60]; static int bm_n = -1;
 static char *cfg_mem(void) { u32 hs; return (char *)plat_heap(&hs) + (11u << 20) + (512u << 10); }      /* a settings file being read or written */
 #define cfg_text cfg_mem()
 static void bm_defaults(void) {
-    static const char *const d[][2] = { {"http://frogfind.com/", "FrogFind (search)"}, {"https://en.m.wikipedia.org/", "Wikipedia"},
+    static const char *const d[][2] = { {"https://html.duckduckgo.com/html/", "DuckDuckGo (search)"}, {"http://frogfind.com/", "FrogFind (search)"}, {"https://en.m.wikipedia.org/", "Wikipedia"},
         {"https://lite.cnn.com/", "CNN Lite (news)"}, {"https://text.npr.org/", "NPR text (news)"}, {"http://68k.news/", "68k.news (headlines)"} };
     bm_n = 0;
     for (unsigned i = 0; i < sizeof d / sizeof *d; i++) { web_copy(bm_url[bm_n], d[i][0]); int k = 0; for (; d[i][1][k]; k++) bm_title[bm_n][k] = d[i][1][k]; bm_title[bm_n][k] = 0; bm_n++; }
@@ -3079,6 +3126,7 @@ static char web_home[WURL];                                      /* the home pag
 static const char *home_url(void);                              /* the person's own; else Protoweb's start page with the proxies on, Google without */
 static struct { int loaded, on; char primary[100], secondary[100]; } pxc = { 0, 1, "wayback.protoweb.org:7851", "wayback2.protoweb.org:7851" };   /* Protoweb, on by default */
 #define px_page br_buf
+static int px_is_on(void) { return pxc.on; }
 static const char *home_url(void) { return web_home[0] ? web_home : pxc.on ? HOME_URL : GOOGLE_URL; }
 static void px_apply(void) { http_proxy_set(pxc.on, pxc.primary, pxc.secondary); }
 static void px_load(void) {

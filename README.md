@@ -1,4 +1,4 @@
-# Halcyon 1.4.1
+# Halcyon 1.5.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -45,7 +45,7 @@ games and more.
 
 **Programs**
 - **Media Player**: MP3, M4A, AAC and WAV; visualizations on the top screen, an 8-band equalizer, playlists, skins, album pictures; long files carry on where you stopped.
-- **Books**: EPUB and text books on both screens, with chapters, text sizes and night pages; free classics from Project Gutenberg.
+- **Books**: manga and comics (CBZ, ZIP or folders of pictures; right to left or left to right, with zoom), and EPUB and text books on both screens, with chapters, text sizes and night pages; free classics from Project Gutenberg.
 - Files (copy, rename, new folder, Recycle Bin), Pictures (slideshow, zoom, set as wallpaper), Sound Recorder, Camera (inner and outer, effects, self-timer, 640 x 480), Sketch, Abacus (scientific), and System > Clock (alarm, timer, stopwatch, world clocks).
 - Games: **Chess**, **Reversi**, **Solitaire**, **Pinball** and **Sweeper**, all with Halcyon's own artwork.
 - **Help** with topics and Find, and a Welcome window with tips.

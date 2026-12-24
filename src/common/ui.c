@@ -832,7 +832,8 @@ static void move_cursor(int nx, int ny, u32 held) {
 }
 
 int ui_full_touch;                                /* the press a full-screen program gets: 1 the stylus, 0 the A button */
-void ui_fullscreen(const UiFull *f) { ui_full = f; capture = -1; drag_win = -1; menu_open = 0; dirty = 1; }
+int ui_hold;
+void ui_fullscreen(const UiFull *f) { if (!f) ui_hold = 0; ui_full = f; capture = -1; drag_win = -1; menu_open = 0; dirty = 1; }
 void apps_boot(void);
 void apps_wake(void);
 static void go_to_sleep(void) {                       /* what plays is paused first (the sound hardware goes quiet) and can be carried on afterwards */
@@ -895,7 +896,7 @@ int ui_step(const Input *inp, u32 now_ms) {
         prev = fh;
         if (ui_full && ui_full->keys) ui_full->keys(fd, fh, inp->cx, inp->cy);
         dirty = 1;
-        if (ui_idle && !fh && !kb_open) ui_idle();
+        if (ui_idle && !fh && !kb_open && !ui_hold) ui_idle();
         goto tick;
     }
     u32 held = inp->held;
@@ -1009,7 +1010,7 @@ tick:;
                 }
             }
         }
-        for (int a = 0; a < NAPPS; a++) if (win[a].open && apps[a]->tick) apps[a]->tick();
+        for (int a = 0; a < NAPPS; a++) if (win[a].open && apps[a]->tick && !(ui_hold && a == APP_WEB)) apps[a]->tick();
     }
     int d = (dirty ? 1 : 0) | (dirty_top ? 2 : 0); dirty = 0; dirty_top = 0; return d;   /* 2: the top screen's picture (alone: only that is drawn) */
 }

@@ -9,6 +9,8 @@
 #include "net.h"
 #include "inflate.h"
 #include "sound.h"
+#include "manga.h"
+#include "bsod.h"
 
 int apps_sd(void); void fat_now(u16 *fd, u16 *ft); const char *apps_cfg_dir(void);
 int update_get(const char *url, u8 *b, u32 max, u32 *n, void (*tick)(u32 have));
@@ -17,7 +19,8 @@ int update_get(const char *url, u8 *b, u32 max, u32 *n, void (*tick)(u32 have));
 #define HDR 16384u
 #define NCHAP 330
 typedef struct { char name[64]; u32 size; } Book;
-#define NBOOK 120
+#define NBOOK 200
+#define IS_DIR 0xFFFFFFFFu                                   /* a folder of pictures (its size) */
 static Book bk[NBOOK]; static int nbk, scanned, top_, tab, hot = -1, sel_ = -1; static char status[80];
 static void copy(char *o, const char *s, int max) { int k = 0; for (; s[k] && k < max - 1; k++) o[k] = s[k]; o[k] = 0; }
 static u32 entity(const char *s, int n) {                      /* what's between & and ; */
@@ -35,9 +38,9 @@ static struct { u32 at, len; char name[64]; } ps[NPOS]; static int nps, ps_ok; s
 static u32 num(const char **p) { u32 v = 0; while (**p >= '0' && **p <= '9') v = v * 10 + (u32)(*(*p)++ - '0'); return v; }
 static void ps_load(void) {
     if (ps_ok || !apps_sd_soon()) return; ps_ok = 1; static char t[NPOS * 90]; u32 got = 0; char p[40] = ""; cat_(p, apps_cfg_dir()); if (p[1]) cat_(p, "/"); cat_(p, "BOOKPOS.TXT"); if (!apps_sd() || !fat_read(p, t, sizeof t - 1, &got)) return; t[got] = 0;
-    for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; const char *q = l; if (!mem_cmp(l, "look ", 5)) { q = l + 5; size_ = (int)(num(&q) % 3); if (*q) q++; paper = (int)(num(&q) % 3); } else if (nps < NPOS) { u32 a = num(&q), n; if (*q == '|') { q++; n = num(&q); if (*q == '|') { ps[nps].at = a; ps[nps].len = n; copy(ps[nps++].name, q + 1, 64); } } } *e = sv; l = *e ? e + 1 : e; }
+    for (char *l = t; *l;) { char *e = l; while (*e && *e != '\n') e++; char sv = *e; *e = 0; const char *q = l; if (!mem_cmp(l, "look ", 5)) { q = l + 5; size_ = (int)(num(&q) % 3); if (*q) q++; paper = (int)(num(&q) % 3); if (*q == ' ') { q++; manga_zoom = (int)(num(&q) % 3); if (*q) q++; manga_rtl = (int)(num(&q) & 1); } } else if (nps < NPOS) { u32 a = num(&q), n; if (*q == '|') { q++; n = num(&q); if (*q == '|') { ps[nps].at = a; ps[nps].len = n; copy(ps[nps++].name, q + 1, 64); } } } *e = sv; l = *e ? e + 1 : e; }
 }
-static void ps_save(void) { static char t[NPOS * 90]; char n[12]; t[0] = 0; cat_(t, "look "); itoa_(size_, n); cat_(t, n); cat_(t, " "); itoa_(paper, n); cat_(t, n); cat_(t, "\n"); for (int i = 0; i < nps; i++) { itoa_((int)ps[i].at, n); cat_(t, n); cat_(t, "|"); itoa_((int)ps[i].len, n); cat_(t, n); cat_(t, "|"); cat_(t, ps[i].name); cat_(t, "\n"); } u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "BOOKPOS.TXT", t, (u32)strlen_(t), fd, ft); }
+static void ps_save(void) { static char t[NPOS * 90]; char n[12]; t[0] = 0; cat_(t, "look "); itoa_(size_, n); cat_(t, n); cat_(t, " "); itoa_(paper, n); cat_(t, n); cat_(t, " "); itoa_(manga_zoom, n); cat_(t, n); cat_(t, manga_rtl ? " 1\n" : " 0\n"); for (int i = 0; i < nps; i++) { itoa_((int)ps[i].at, n); cat_(t, n); cat_(t, "|"); itoa_((int)ps[i].len, n); cat_(t, n); cat_(t, "|"); cat_(t, ps[i].name); cat_(t, "\n"); } u16 fd, ft; fat_now(&fd, &ft); if (apps_sd()) fat_save(apps_cfg_dir(), "BOOKPOS.TXT", t, (u32)strlen_(t), fd, ft); }
 static int ps_find(const char *n) { ps_load(); for (int i = 0; i < nps; i++) if (same(ps[i].name, n)) return i; return -1; }
 static void ps_set(const char *n, u32 at, u32 len) { int i = ps_find(n); if (i < 0) { if (nps == NPOS) { for (int j = 1; j < NPOS; j++) ps[j - 1] = ps[j]; nps--; } i = nps++; copy(ps[i].name, n, 64); } ps[i].at = at; ps[i].len = len; ps_save(); }
 
@@ -63,6 +66,9 @@ static u8 *zip_get(const char *name, u32 *n) {                /* unpacked at 56 
     }
     return 0;
 }
+
+/* how many pictures the open ZIP has (an EPUB of nothing else is a manga) */
+static int zip_pics(void) { int k = 0; const u8 *p = cdir, *e = cdir + cd_n; for (int i = 0; i < zn && p + 46 <= e && g32(p) == 0x02014b50; i++) { int l = (int)g16(p + 28); const char *n = (const char *)p + 46; if (p + 46 + l <= e && l > 4 && (!mem_cmp(n + l - 4, ".jpg", 4) || !mem_cmp(n + l - 4, ".png", 4) || !mem_cmp(n + l - 4, "jpeg", 4) || !mem_cmp(n + l - 4, "webp", 4))) k++; p += 46 + l + (int)g16(p + 30) + (int)g16(p + 32); } return k; }
 
 /* ---- to plain text: paragraphs end with \n; \001 starts a heading, \004 a line that isn't indented, \f a new page ---- */
 typedef struct { char magic[4]; u32 src, len, nch; char title[80], author[64]; } Head;
@@ -231,13 +237,20 @@ static void f_keys(u32 d, u32 held, int cx, int cy) {
     if (d & (BTN_X | BTN_START)) menu = !menu; if (d & BTN_B) { if (menu) menu = 0; else shut(); } (void)held;
 }
 static const UiFull full = { f_draw, f_press, f_drag, f_release, f_keys };
+static void manga_closed(int page_, int pages) { ps_set(bname, (u32)page_, (u32)pages); }
+static int manga_file(const char *path, int dir) {           /* 1: open */
+    say("Opening..."); if (!dir && !zip_open(path)) { say(ext(path, ".cbz") ? "This isn't a proper CBZ file" : "This isn't a proper ZIP file"); sound_play(SND_ERROR); return 0; }
+    int i = ps_find(bname); const char *why = manga_open(path, dir, cdir, cd_n, zn, i >= 0 ? (int)ps[i].at - 1 : 0, manga_closed); if (why) { say(why); sound_play(SND_ERROR); return 0; } status[0] = 0; return 1;
+}
 int books_open_file(const char *path) {
     const char *b = path; for (const char *p = path; *p; p++) if (*p == '/') b = p + 1; copy(bname, b, 64); FatEnt fe; status[0] = 0;
     if (!apps_sd() || !fat_stat(path, &fe)) { say("Can't find that book"); return 0; }
+    if (fe.dir || ext(path, ".cbz") || ext(path, ".zip")) return manga_file(path, fe.dir); if (ext(path, ".cbr")) { say("CBR files can't be opened: turn it into CBZ first"); sound_play(SND_ERROR); return 0; }
     copy(cache, "/halcyon/books/", 60); { static const char hx[] = "0123456789ABCDEF"; u32 h = hash(path); int k = strlen_(cache); for (int i = 28; i >= 0; i -= 4) cache[k++] = hx[h >> i & 15]; cache[k] = 0; cat_(cache, ".HBK"); }
     out_ = area(62); if (!out_) return 0; u32 got = 0, size; int ok = fat_read_at(cache, 0, out_, HDR, &got, &size) && got == HDR && !mem_cmp(out_, "HBK2", 4) && ((Head *)out_)->src == fe.size && size == HDR + ((Head *)out_)->len && ((Head *)out_)->nch <= NCHAP;
     if (!ok) {
         say("Opening it for the first time..."); memset(&hd, 0, sizeof hd); memset(out_, 0, HDR); chp = (Chap *)(out_ + 256); txt = out_ + HDR; on = 0; const char *why = ext(path, ".epub") ? epub(path) : plain(path);
+        if (ext(path, ".epub") && zn && cdir) { int k = zip_pics(); if (k >= 5 && (why ? !same(why, "This book is copy-protected") : on < (u32)k * 60)) return manga_file(path, 0); }
         if (why) { say(why); sound_play(SND_ERROR); return 0; }
         memcpy(hd.magic, "HBK2", 4); hd.src = fe.size; hd.len = on; memcpy(out_, &hd, sizeof hd); FatEnt x; u16 fd, ft; fat_now(&fd, &ft); if (!fat_stat("/halcyon", &x)) fat_mkdir("/", "halcyon", fd, ft); if (!fat_stat("/halcyon/books", &x)) fat_mkdir("/halcyon", "books", fd, ft);
         if (!fat_save("/halcyon/books", cache + 15, out_, HDR + on, fd, ft)) { char m[80] = "Not opened: "; cat_(m, fat_write_error()); say(m); sound_play(SND_ERROR); return 0; }
@@ -248,8 +261,9 @@ int books_open_file(const char *path) {
 
 /* ---- the shelf ---- */
 static void scan(void) {
-    scanned = 1; nbk = 0; top_ = 0; sel_ = -1; static FatEnt e[600]; int n = apps_sd() ? fat_list("/Books", e, 600) : 0;
-    for (int i = 0; i < n && nbk < NBOOK; i++) if (!e[i].dir && e[i].name[0] != '.' && (ext(e[i].name, ".epub") || ext(e[i].name, ".txt"))) { copy(bk[nbk].name, e[i].name, 64); bk[nbk++].size = e[i].size; }
+    scanned = 1; nbk = 0; top_ = 0; sel_ = -1; FatEnt *e = (FatEnt *)(void *)area(16); int n = apps_sd() ? fat_list("/Books", e, 600) : 0;
+    for (int i = 0; i < n && nbk < NBOOK; i++) if (!e[i].dir && e[i].name[0] != '.' && (ext(e[i].name, ".epub") || ext(e[i].name, ".txt") || ext(e[i].name, ".cbz") || ext(e[i].name, ".zip") || ext(e[i].name, ".cbr"))) { copy(bk[nbk].name, e[i].name, 64); bk[nbk++].size = e[i].size; }
+        else if (e[i].dir && e[i].name[0] != '.') { char p[80] = "/Books/"; cat_(p, e[i].name); if (manga_is_folder(p)) { copy(bk[nbk].name, e[i].name, 64); bk[nbk++].size = IS_DIR; } }
 }
 /* free classics (Project Gutenberg's numbers); a search shows others */
 typedef struct { u32 id; char t[72], a[40]; } Find; static Find fd_[60]; static int nfd, searched; static char query[60];
@@ -285,6 +299,36 @@ static void fetch(int i) {
     u16 fd, ft; fat_now(&fd, &ft); if (!fat_stat("/Books", &x)) fat_mkdir("/", "Books", fd, ft); if (!fat_save("/Books", nm, b, n, fd, ft)) { char m[80] = "Not saved: "; cat_(m, fat_write_error()); say(m); sound_play(SND_ERROR); return; }
     scan(); sound_play(SND_DING); books_open_file(p);
 }
+/* a link to a book or manga in Web: saved to /Books a piece at a time (any size), then opened. B stops. */
+int books_download(const char *url) {
+    ui_open(APP_BOOKS, 0); if (!need_net()) return 0; if (!apps_sd()) { say("Put an SD card in first"); sound_play(SND_ERROR); return 0; }
+    static char u[1024], path[1024], nm[64]; int e = 0, s, k = 0; copy(u, url, 1024); while (u[e] && u[e] != '?' && u[e] != '#') e++; s = e; while (s && u[s - 1] != '/') s--; int dot = e; while (dot > s && u[dot] != '.') dot--;
+    for (int i = s; i < dot && k < 54; i++) { int c = (u8)u[i]; if (c == '%' && i + 2 < dot) { int a = lo(u[i + 1]), b = lo(u[i + 2]); a = a >= 'a' ? a - 'a' + 10 : a - '0'; b = b >= 'a' ? b - 'a' + 10 : b - '0'; c = (a & 15) << 4 | (b & 15); i += 2; } if (c == '+') c = ' '; if (c < 32 || c > 126 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '-'; nm[k++] = (char)c; }
+    while (k && (nm[k - 1] == ' ' || nm[k - 1] == '.')) k--; if (!k) nm[k++] = 'B'; nm[k] = 0; for (int i = dot; i < e && k < 60; i++) nm[k++] = (char)lo(u[i]); nm[k] = 0;
+    static char done[80], part[80]; copy(done, "/Books/", 80); cat_(done, nm); copy(part, "/Books/", 80); cat_(part, "getting.part"); FatEnt x; if (fat_stat(done, &x)) return books_open_file(done);
+    u16 fd, ft; fat_now(&fd, &ft); if (!fat_stat("/Books", &x)) fat_mkdir("/", "Books", fd, ft); if (!fat_save("/Books", "getting.part", "", 0, fd, ft)) { char m[80] = "Not saved: "; cat_(m, fat_write_error()); say(m); sound_play(SND_ERROR); return 0; }
+    say("Getting it..."); http_stream_take(); u8 *b = area(16); u32 got = 0, fill = 0, total = 0, drawn = 0, last = plat_ms(); int st = 0, tries = 0, ok = 0; const char *why = 0;
+    while (!ok && !why) {
+        for (int hop = 0; hop < 8; hop++) {                  /* connect (again: from where it was) */
+            char host[100]; const char *q = u; int sec = 0, port = 80; st = 0; if (!mem_cmp(q, "https://", 8)) { sec = 1; port = 443; q += 8; } else if (!mem_cmp(q, "http://", 7)) q += 7; else break;
+            k = 0; while (*q && *q != '/' && *q != ':' && k < 99) host[k++] = *q++; host[k] = 0; if (*q == ':') { q++; port = (int)num(&q); } k = 0; if (*q != '/') path[k++] = '/'; while (*q && *q != '#' && k < 1023) path[k++] = *q++; path[k] = 0;
+            st = http_stream_open2(host, (u16)port, path, got + fill, sec, 0); if (st < 300 || st >= 400 || !http_location[0]) break;
+            http_stream_close(); static char t[1024]; t[0] = 0; if (http_location[0] == '/') { cat_(t, sec ? "https:" : "http:"); if (http_location[1] != '/') { cat_(t, "//"); cat_(t, host); } } k = strlen_(t); for (int i = 0; http_location[i] && k < 1023; i++) t[k++] = http_location[i]; t[k] = 0; copy(u, t, 1024); st = 0;
+        }
+        if (st != 206 && !(st == 200 && !(got + fill))) { http_stream_close(); if (st <= 0 && ++tries < 5) continue; why = st == 404 ? "The site doesn't have that file" : st <= 0 ? "The connection was lost" : "The site didn't give the file"; break; }
+        if (http_stream_total) total = http_stream_total; last = plat_ms();
+        for (;;) {
+            int r = http_stream_read(b + fill, (1u << 20) - fill > 16384 ? 16384 : (1u << 20) - fill, 50); plat_heartbeat++; if (r > 0) { fill += (u32)r; last = plat_ms(); tries = 0; }
+            int end = r == 0 && (!total || got + fill >= total); if (fill == 1u << 20 || (end && fill)) { if (!fat_append(part, b, fill)) { why = fat_write_error(); break; } got += fill; fill = 0; }
+            if (end) { ok = 1; break; } if (r == 0 || r == -1 || plat_ms() - last > 20000) { http_stream_close(); if (++tries >= 5) why = "The connection was lost"; break; }
+            if (plat_buttons() & BTN_B) { why = "Stopped"; break; }
+            if (plat_ms() - drawn > 300) { char m[80] = "", n[12]; drawn = plat_ms(); u32 h = (got + fill) / 104858; itoa_((int)(h / 10), n); cat_(m, n); cat_(m, "."); itoa_((int)(h % 10), n); cat_(m, n); if (total) { cat_(m, " of "); itoa_((int)((total + 524288) >> 20), n); cat_(m, n); } cat_(m, " MB (B stops): "); k = strlen_(m); copy(m + k, nm, 80 - k); say(m); }
+        }
+    }
+    http_stream_close(); if (!why) { u8 h[4]; u32 g = 0, z; if (got < 100 || !fat_read_at(part, 0, h, 4, &g, &z) || (h[0] != 'P' && !ext(nm, ".txt"))) why = "The site sent something else, not a book"; else if (!fat_rename(part, nm)) why = "Saved, but it couldn't be renamed"; }
+    if (why) { char m[80] = "Not saved: "; k = strlen_(m); copy(m + k, why, 80 - k); if (fat_stat(part, &x)) fat_erase(part, 0); say(m); sound_play(SND_ERROR); return 0; }
+    tab = 0; scan(); sound_play(SND_DING); return books_open_file(done);
+}
 static void b_draw(int cx, int cy) {
     gfx_fill(cx, cy, BW, BH, C_FACE); gfx_button(cx + 2, cy + 2, 76, 16, tab == 0, "My books"); gfx_button(cx + 80, cy + 2, 76, 16, tab == 1, "Get books"); if (tab) gfx_button(cx + 198, cy + 2, 52, 16, hot == 1, "Search"); gfx_button(cx + 252, cy + 2, 50, 16, hot == 2, tab ? "Classics" : "Rescan");
     int n = tab ? nfd : nbk; gfx_fill(cx + 2, cy + 21, BW - 18, 159, C_PAPER); gfx_bevel(cx + 2, cy + 21, BW - 18, 159, 1);
@@ -292,10 +336,10 @@ static void b_draw(int cx, int cy) {
         int k = top_ + i, y = cy + 24 + i * 22; gfx_clip(cx + 4, y, BW - 22, 22); if (hot == 10 + i) gfx_fill(cx + 4, y - 1, BW - 22, 21, C_SEL); u16 a = hot == 10 + i ? C_WHITE : C_TEXT; char t[80];
         static const u16 sp[5] = { RGB(150,50,44), RGB(40,92,140), RGB(44,120,76), RGB(150,110,40), RGB(100,60,130) }; u16 c = sp[hash(tab ? fd_[k].t : bk[k].name) % 5]; gfx_fill(cx + 7, y, 12, 18, c); gfx_vline(cx + 9, y, 18, gfx_mix(c, C_BLACK, 12)); gfx_fill(cx + 12, y + 4, 5, 2, gfx_mix(c, C_WHITE, 20)); gfx_hline(cx + 8, y + 17, 11, RGB(236,232,216));
         if (tab) { gfx_text(cx + 25, y + 1, fd_[k].t, a); gfx_text(cx + 25, y + 11, fd_[k].a, hot == 10 + i ? a : C_SHADOW); }
-        else { copy(t, bk[k].name, 64); int L = strlen_(t); while (L && t[L] != '.') L--; if (L) t[L] = 0; gfx_text(cx + 25, y + 1, t, a); int q = ps_find(bk[k].name); char m[30] = ""; if (q < 0 || !ps[q].len) cat_(m, "Not started"); else { int pc = (int)((unsigned long long)ps[q].at * 100 / ps[q].len); itoa_(pc, m); cat_(m, "% read"); gfx_fill(cx + 110, y + 13, 100, 4, gfx_mix(C_PAPER, C_TEXT, 6)); gfx_fill(cx + 110, y + 13, pc, 4, C_SEL); } gfx_text(cx + 25, y + 11, m, hot == 10 + i ? a : C_SHADOW); }
+        else { copy(t, bk[k].name, 64); int L = strlen_(t); while (L && t[L] != '.') L--; if (L && bk[k].size != IS_DIR) t[L] = 0; gfx_text(cx + 25, y + 1, t, a); int q = ps_find(bk[k].name); char m[30] = ""; if (q < 0 || !ps[q].len) cat_(m, "Not started"); else { int pc = (int)((unsigned long long)ps[q].at * 100 / ps[q].len); itoa_(pc, m); cat_(m, "% read"); gfx_fill(cx + 110, y + 13, 100, 4, gfx_mix(C_PAPER, C_TEXT, 6)); gfx_fill(cx + 110, y + 13, pc, 4, C_SEL); } gfx_text(cx + 25, y + 11, m, hot == 10 + i ? a : C_SHADOW); }
         gfx_noclip();
     }
-    if (!n) { gfx_text(cx + 10, cy + 30, tab ? "Tap Search to look for a book." : "No books yet. Tap Get books, or copy EPUB", C_SHADOW); if (!tab) gfx_text(cx + 10, cy + 42, "or TXT files to /Books on the SD card.", C_SHADOW); }
+    if (!n) { gfx_text(cx + 10, cy + 30, tab ? "Tap Search to look for a book." : "No books yet. Tap Get books, or copy EPUB, TXT", C_SHADOW); if (!tab) gfx_text(cx + 10, cy + 42, "or CBZ (manga) files to /Books on the SD card.", C_SHADOW); }
     int sx = cx + BW - 14; gfx_button(sx, cy + 21, 12, 79, 0, 0); gfx_button(sx, cy + 100, 12, 80, 0, 0); for (int k = 0; k < 4; k++) { gfx_hline(sx + 6 - k, cy + 58 + k, 2 * k + 1, C_TEXT); gfx_hline(sx + 6 - k, cy + 142 - k, 2 * k + 1, C_TEXT); }
     gfx_clip(cx + 4, cy + 182, BW - 8, 13); gfx_text(cx + 6, cy + 185, status[0] ? status : tab ? searched ? "Found at Project Gutenberg" : "Free classics from Project Gutenberg" : "In a book: tap a side to turn, the middle: menu", C_SHADOW); gfx_noclip();
 }
