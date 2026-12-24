@@ -5,4 +5,6 @@
 #include "gfx.h"
 u32 site_startpage(const char *in, u32 n, const char *query, char *o, u32 max);
 int site_reddit_url(char *u);                    /* old.reddit.com only gives small browsers an error: the regular site instead. 1: changed */
+u32 site_reddit(const char *url, const char *in, u32 n, char *o, u32 max);
+int site_reddit_empty(const char *url, const char *in, u32 n);
 #endif

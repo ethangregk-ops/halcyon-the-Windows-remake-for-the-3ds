@@ -2392,7 +2392,8 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
 /* pages laid out again for this screen (sites.c) */
 static u32 site_pages(const char *u, u8 *b, u32 n, u32 max) {
     u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); if (max > (3u << 20)) max = 3u << 20;
-    if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
+    if (!mem_cmp(u, "https://www.reddit.com/", 23)) k = site_reddit(u, (const char *)b, n, o, max);
+    else if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
         static char w[300]; int j = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;      /* what was asked, for the box */
         if (*q) for (q += 6; *q && *q != '&' && *q != '#' && j < 290; q++) { int c = (u8)*q; if (c == '+') c = ' '; else if (c == '%' && q[1] && q[2]) { int v = 0; for (int z = 1; z < 3; z++) { int h = q[z] | 32; v = v * 16 + (h >= 'a' ? h - 'a' + 10 : h - '0'); } c = v & 255; q += 2; }
             if (c == '"' || c == '<' || c == '&') { const char *s = c == '"' ? "&quot;" : c == '<' ? "&lt;" : "&amp;"; while (*s) w[j++] = *s++; } else if (c >= 32) w[j++] = (char)c; }
@@ -2510,6 +2511,7 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
     if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
+    if (st == 200 && web_redirects < 4 && site_reddit_empty(u, (const char *)web_buf, len)) return web_go_on("https://www.reddit.com/r/popular/", add_history, "Opening Reddit's popular posts...");
     if (st == 200) { len = site_pages(u, web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
     { u32 was = len; len = sp_puzzle(u, web_buf, len, sizeof web_buf - 1); if (len != was) { web_buf[len] = 0; st = 200; web_log(0, "Startpage wants a bigger browser"); } }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);

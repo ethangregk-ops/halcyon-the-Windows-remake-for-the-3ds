@@ -22,19 +22,25 @@ static int has(const char *t, const char *te, const char *name, const char *word
     for (; v + n <= z; v++) if (at_(v, z, word) && ((u8)v[-1] <= 32 || v[-1] == '"' || v[-1] == '\'') && (v + n == z || (u8)v[n] <= 32)) return 1; return 0;
 }
 static int is_tag(const char *p, const char *e, const char *t) { int n = len_(t); return p + n + 1 < e && *p == '<' && at_(p + 1, e, t) && !((p[n + 1] >= 'a' && p[n + 1] <= 'z') || (p[n + 1] >= '0' && p[n + 1] <= '9') || p[n + 1] == '-'); }
-/* the words between a and b, without the tags */
-static void words(const char *a, const char *b) {
-    static const char *const drop[] = { "script", "style", "svg", 0 };
+/* what's between a and b. all 0: only its words (tags become nothing); 1: simple tags too, without their attributes, but for links' */
+static void inner(const char *a, const char *b, int all) {
+    static const char *const drop[] = { "script", "style", "svg", "form", "iframe", "button", "noscript", 0 }, *const keep[] = { "p", "a", "b", "strong", "i", "em", "ul", "ol", "li", "blockquote", "pre", "code", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th", "del", "sup", 0 };
     while (a < b) {
         if (*a != '<') { putn(a, a + 1); a++; continue; }
-        const char *te = tag_end(a, b); if (!te) return; int k; for (k = 0; drop[k]; k++) if (is_tag(a, b, drop[k])) break;
-        if (drop[k] && te[-1] != '/') { char w[14] = "</"; int n = 2; for (const char *q = drop[k]; *q; q++) w[n++] = *q; w[n] = 0; const char *z = find(te, b, w); te = z ? tag_end(z, b) : 0; if (!te) return; }
+        const char *te = tag_end(a, b); if (!te) return; int k;
+        for (k = 0; drop[k]; k++) if (is_tag(a, b, drop[k])) break;
+        if (drop[k]) { char w[14] = "</"; int n = 2; for (const char *q = drop[k]; *q; q++) w[n++] = *q; w[n] = 0; const char *z = te[-1] == '/' ? 0 : find(te, b, w); const char *ze = z ? tag_end(z, b) : te; if (!ze) return; a = ze + 1; continue; }
+        if (all) {
+            int close = a + 1 < b && a[1] == '/';
+            for (k = 0; keep[k]; k++) if (close ? (at_(a + 2, b, keep[k]) && a + 2 + len_(keep[k]) == te) : is_tag(a, b, keep[k])) break;
+            if (keep[k]) { put(close ? "</" : "<"); put(keep[k]); if (!close && k == 1) { const char *z, *v = attr(a, te, "href", &z); if (v) { put(" href=\""); putn(v, z); put("\""); } } put(">"); }
+        }
         a = te + 1;
     }
 }
 static void head(const char *title) {
     put("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width\"><title>"); put(title);
-    put("</title><style>body{background:#fff;color:#202124}a{color:#1a0dab;text-decoration:none}p,h2{margin:0}.r{margin:10px 0 0}.t{font-weight:bold}.u{color:#207020;font-size:13px}.s{color:#5f6368;font-size:13px}</style></head><body>");
+    put("</title><style>body{background:#fff;color:#202124}a{color:#1a0dab;text-decoration:none}p,h2{margin:0}.r{margin:10px 0 0}.t{font-weight:bold}.u{color:#207020;font-size:13px}.s{color:#5f6368;font-size:13px}.c{border-left:2px solid #c0c8d4;padding-left:8px;margin:8px 0 0}</style></head><body>");
 }
 
 /* =============================== Startpage =============================== */
@@ -48,13 +54,13 @@ u32 site_startpage(const char *in, u32 n, const char *query, char *o, u32 max) {
         const char *z = find(te, e, "</a>"); if (!z) break;
         int same = last && hz - h == laste - last; for (const char *x = h, *y = last; same && x < hz; x++, y++) if (*x != *y) same = 0;
         p = z; if (same) continue;
-        u32 back = on; put("<div class=\"r\"><p class=\"t\"><a href=\""); putn(h, hz); put("\">"); u32 t0 = on; words(te + 1, z); { int seen = 0; for (u32 i = t0; i < on; i++) if ((u8)O[i] > 32) { seen = 1; break; } if (!seen) { on = back; continue; } }
+        u32 back = on; put("<div class=\"r\"><p class=\"t\"><a href=\""); putn(h, hz); put("\">"); u32 t0 = on; inner(te + 1, z, 0); { int seen = 0; for (u32 i = t0; i < on; i++) if ((u8)O[i] > 32) { seen = 1; break; } if (!seen) { on = back; continue; } }
         put("</a></p><p class=\"u\">"); { const char *s = find(h, hz, "://"), *q = s ? s + 3 : h; if (at_(q, hz, "www.")) q += 4; const char *w = q; while (w < hz && *w != '?' && *w != '#' && w - q < 60) w++; if (w > q && w[-1] == '/') w--; putn(q, w); } put("</p>");
         const char *next = find(z, e, "result-link"); if (!next) next = e;
         for (const char *d = z; (d = find(d, next, "description")) != 0; d += 11) {
             const char *b = d; int m = 0; while (b > z && *b != '<' && m < 600) b--, m++; const char *be = tag_end(b, next); if (*b != '<' || b[1] == '/' || !be || be < d || !has(b, be, "class", "description")) continue;
             const char *f = is_tag(b, next, "p") ? find(be, next, "</p>") : is_tag(b, next, "div") ? find(be, next, "</div>") : is_tag(b, next, "span") ? find(be, next, "</span>") : 0; if (!f) continue;
-            put("<p>"); words(be + 1, f); put("</p>"); break;
+            put("<p>"); inner(be + 1, f, 0); put("</p>"); break;
         }
         put("</div>"); last = h; laste = hz; found++;
     }
@@ -74,4 +80,61 @@ int site_reddit_url(char *u) {
     static const char old[] = "https://old.reddit.com"; int n = len_(u), k = sizeof old - 1;
     if (!at_(u, u + n, old) || (u[k] && u[k] != '/' && u[k] != '?' && u[k] != '#')) return 0;
     u[8] = u[9] = u[10] = 'w'; return 1;                     /* the same length */
+}
+/* the next element whose name is t (a whole word: "shreddit-post" isn't "shreddit-post-flair") */
+static const char *elem(const char *p, const char *e, const char *t) { for (p++; (p = find(p, e, t)) != 0; p++) if (p[-1] == '<' && is_tag(p - 1, e, t)) return p - 1; return 0; }
+/* the element that has attribute name=value (or, part: a value that holds this): its insides, up to the end tag that belongs to it */
+static const char *holder(const char *p, const char *e, const char *name, const char *value, int part, const char **end) {
+    for (const char *q = p; (q = find(q, e, value)) != 0; q++) {
+        const char *t = q; int k = 0; while (t > p && *t != '<' && k < 900) t--, k++; const char *te = tag_end(t, e), *z, *v; if (*t != '<' || t[1] == '/' || !te || te < q || !(v = attr(t, te, name, &z)) || q < v || q >= z || (!part && (q != v || z - v != len_(value)))) continue;
+        char w[24]; int n = 0; for (const char *c = t + 1; n < 23 && c < te && (u8)*c > 32 && *c != '/'; c++) w[n++] = *c; w[n] = 0; int deep = 1;
+        for (const char *c = te + 1; c < e; c++) if (*c == '<') { if (is_tag(c, e, w)) deep++; else if (c + 2 + n < e && c[1] == '/' && at_(c + 2, e, w) && (c[2 + n] == '>' || (u8)c[2 + n] <= 32) && !--deep) { *end = c; return te + 1; } }
+        *end = e; return te + 1;
+    }
+    return 0;
+}
+static int num_of(const char *t, const char *te, const char *name) { const char *z, *v = attr(t, te, name, &z); int n = 0; if (v) for (; v < z && *v >= '0' && *v <= '9' && n < 100000; v++) n = n * 10 + *v - '0'; return n; }
+static void count(const char *t, const char *te, const char *name, const char *one, const char *many) { const char *z, *v = attr(t, te, name, &z); if (!v || v == z) return; putn(v, z); put(z - v == 1 && *v == '1' ? one : many); }
+static int bare(const char *t, const char *te, const char *name) { for (const char *p = t; (p = find(p, te, name)) != 0; p++) { char c = p[len_(name)]; if ((u8)p[-1] <= 32 && (c == '>' || c == '=' || (u8)c <= 32)) return 1; } return 0; }
+/* The regular site keeps what it knows of a post in <shreddit-post ...>'s attributes, and a comment's in <shreddit-comment ...>'s. url: the page's address */
+u32 site_reddit(const char *url, const char *in, u32 n, char *o, u32 max) {
+    const char *e = in + n, *p = in, *z, *v, *ue = url + len_(url); int posts = 0, comments = 0, thread = find(url, ue, "/comments/") != 0; O = o; on = 0; omax = max;
+    head("Reddit"); put("<form action=\"https://www.reddit.com/search/\" method=\"get\"><a href=\"https://www.reddit.com/r/popular/\"><b>Reddit</b></a> <input type=\"text\" name=\"q\" placeholder=\"Search Reddit\"> <input type=\"submit\" value=\"Search\"></form>");
+    { const char *t = find(in, e, "<title"), *te = t ? tag_end(t, e) : 0, *x = te ? find(te, e, "</title>") : 0; if (x) { put("<p class=\"s\">"); inner(te + 1, x, 0); put("</p>"); } }
+    while ((p = elem(p, e, "shreddit-post")) != 0 && posts < 100) {
+        const char *te = tag_end(p, e); if (!te) break; const char *next = elem(te, e, "shreddit-post"); if (!next) next = e; { const char *c = elem(te, next, "shreddit-comment"); if (c) next = c; }
+        const char *lz = 0, *link = attr(p, te, "permalink", &lz), *tz, *t = attr(p, te, "post-title", &tz); if (!t || t == tz || !link) { p = te; continue; }
+        put("<div class=\"r\">"); if ((v = attr(p, te, "subreddit-prefixed-name", &z)) != 0) { put("<p class=\"s\"><a href=\"/"); putn(v, z); put("/\">"); putn(v, z); put("</a></p>"); }
+        put("<p class=\"t\"><a href=\""); putn(link, lz); put("\">"); for (const char *q = t; q < tz; q++) if (*q == '<') put("&lt;"); else putn(q, q + 1); put("</a></p>");
+        if (!bare(p, te, "nsfw") && !bare(p, te, "spoiler")) {      /* its picture: the page's own smaller copy */
+            for (const char *q = te; (q = find(q, next, "<img")) != 0; q++) { const char *ie = tag_end(q, next), *sz, *s; if (!ie) break; if ((s = attr(q, ie, "src", &sz)) != 0 && find(s, sz, "preview.redd.it/")) { put("<p><a href=\""); putn(link, lz); put("\"><img width=\"400\" src=\""); putn(s, sz); put("\"></a></p>"); break; } q = ie; } }
+        { const char *b, *m = holder(te, next, "slot", "text-body", 0, &b); if (!m) m = holder(te, next, "id", "-post-rtjson-content", 1, &b); if (m) { if (thread) inner(m, b, 1); else { put("<p>"); u32 at = on; inner(m, b, 0); if (on > at + 240) { on = at + 240; while (on > at && ((u8)O[on] & 0xC0) == 0x80) on--; for (u32 k = on; k > at && k + 9 > on; k--) if (O[k - 1] == '&') { on = k - 1; break; } put("..."); } put("</p>"); } } }
+        put("<p class=\"s\">"); count(p, te, "score", " point | ", " points | "); put("<a href=\""); putn(link, lz); put("\">"); { u32 at = on; count(p, te, "comment-count", " comment", " comments"); if (on == at) put("Comments"); } put("</a>");
+        if ((v = attr(p, te, "content-href", &z)) != 0 && (at_(v, z, "http://") || at_(v, z, "https://")) && !at_(v, z, "https://www.reddit.com/") && !find(v, z, "redd.it")) { const char *h = find(v, z, "://"); h += 3; const char *he = h; while (he < z && *he != '/') he++; put(" | <a href=\""); putn(v, z); put("\">"); putn(h, he); put("</a>"); }
+        put("</p></div>"); posts++; p = te;
+    }
+    for (p = in; (p = elem(p, e, "shreddit-comment")) != 0 && comments < 400; ) {
+        const char *te = tag_end(p, e); if (!te) break; const char *next = elem(te, e, "shreddit-comment"); if (!next) next = e;
+        const char *b, *m = holder(te, next, "slot", "comment", 0, &b); if (!m) m = holder(te, next, "id", "-rtjson-content", 1, &b); if (!m) { p = te; continue; }
+        int d = num_of(p, te, "depth"); if (d > 4) d = 4; for (int k = 0; k <= d; k++) put("<div class=\"c\">");
+        put("<p class=\"s\"><b>"); if ((v = attr(p, te, "author", &z)) != 0 && z > v) putn(v, z); else put("[deleted]"); put("</b> "); { const char *sz, *s = attr(p, te, "score", &sz); if (s && sz > s) { put("| "); count(p, te, "score", " point", " points"); } } put("</p>"); inner(m, b, 1);
+        for (int k = 0; k <= d; k++) put("</div>"); comments++; p = te;
+    }
+    if (!posts && !comments) {                               /* a search's results: links to posts */
+        const char *last = 0, *lastz = 0; if (!find(url, ue, "/search")) return 0;
+        for (p = in; (p = find(p, e, "<a ")) != 0 && posts < 100; ) {
+            const char *te = tag_end(p, e), *hz, *h; if (!te) break; const char *x = find(te, e, "</a>"); if (!x) break; h = attr(p, te, "href", &hz); const char *a = p; p = te;
+            if (!h || !find(h, hz, "/comments/")) continue; int same = last && lastz - last == hz - h; for (const char *q = h, *y = last; same && q < hz; q++, y++) if (*q != *y) same = 0; if (same) continue;
+            u32 back = on; put("<div class=\"r\"><p class=\"t\"><a href=\""); putn(h, hz); put("\">"); u32 at = on; if ((v = attr(a, te, "aria-label", &z)) != 0 && z > v) putn(v, z); else inner(te + 1, x, 0);
+            int seen = 0; for (u32 k = at; k < on; k++) seen += (u8)O[k] > 32; if (seen < 4) { on = back; continue; } put("</a></p>");
+            const char *r = find(h, hz, "/r/"); if (r) { const char *re = r + 3; while (re < hz && *re != '/') re++; put("<p class=\"s\">"); putn(r + 1, re); put("</p>"); } put("</div>"); last = h; lastz = hz; posts++;
+        }
+        if (!posts) return 0;
+    } else if (thread && !comments && !find(in, e, "comment-count=\"0\"")) return 0;      /* its comments aren't in a form known here: the page as it is */
+    for (p = in; (p = elem(p, e, "faceplate-partial")) != 0; p++) {      /* where the page gets its next posts */
+        const char *te = tag_end(p, e); if (!te) break; if ((v = attr(p, te, "src", &z)) != 0 && (find(v, z, "more-posts") || find(v, z, "-feed"))) { put("<p class=\"r\"><a href=\""); putn(v, z); put("\"><b>More posts</b></a></p>"); break; } }
+    put("</body></html>"); return on >= omax ? 0 : on;
+}
+int site_reddit_empty(const char *url, const char *in, u32 n) {      /* the front page, without any posts in it */
+    const char *h = "https://www.reddit.com"; int k = len_(h); return at_(url, url + len_(url), h) && (!url[k] || (url[k] == '/' && (!url[k + 1] || url[k + 1] == '?'))) && find(in, in + n, "<shreddit-app") && !elem(in, in + n, "shreddit-post");
 }

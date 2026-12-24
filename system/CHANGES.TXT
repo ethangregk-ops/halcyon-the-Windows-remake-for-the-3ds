@@ -1,5 +1,9 @@
 Halcyon release notes
 
+1.9.4
+- Web: Reddit no longer comes up empty. Halcyon takes the posts out of its pages and lays them out for this screen: picture, points, comments and replies, search results, and a link to more posts.
+- When Reddit's front page has no posts in it, the popular ones open instead.
+
 1.9.3
 - Web: Reddit works after all. 1.9.2 said it doesn't, and showed a note first; reddit.com now opens right away. Its older site, old.reddit.com, only gives an error here, so links to that open the regular one too.
 - Web: OK after typing now does what Enter does on a computer: on many sites the search box has no button, so nothing could be sent before.
