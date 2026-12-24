@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.9.5
+- Web: on Reddit, Hot, New, Top and Rising are at the top and the bottom of the posts. They replace More posts, which Reddit blocks.
+
 1.9.4
 - Web: Reddit no longer comes up empty. Halcyon takes the posts out of its pages and lays them out for this screen: picture, points, comments and replies, search results, and a link to more posts.
 - When Reddit's front page has no posts in it, the popular ones open instead.
