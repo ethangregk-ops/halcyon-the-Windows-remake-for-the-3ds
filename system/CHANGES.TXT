@@ -1,5 +1,9 @@
 Halcyon release notes
 
+1.9.3
+- Web: Reddit is back. 1.9.2 said it doesn't work, but it had only had a bad moment. Its addresses open at old.reddit.com, Reddit's own older site, with posts and comments laid out for this screen.
+- When the older site has a problem, Halcyon goes on to the new one by itself.
+
 1.9.2
 - Web: Reddit turns small browsers away, on its old site too, so 1.9.1's way in didn't work. Halcyon now says so plainly, and "Try it anyway" opens the real page.
 
