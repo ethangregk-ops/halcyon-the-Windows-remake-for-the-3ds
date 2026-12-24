@@ -1,4 +1,4 @@
-# Halcyon 1.8.0
+# Halcyon 1.8.1
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a

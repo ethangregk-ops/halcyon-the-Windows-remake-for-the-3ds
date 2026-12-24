@@ -31,4 +31,33 @@ for pt, lh, base in SIZES:
                 if c == 109: m_fix = (len(tables), end)      # an m stands as close as an n
             tables += struct.pack("<IbbBB", at | min(adv, 255) << 24, x, y, gw, gh)
         o, end = m_fix; v, = struct.unpack("<I", tables[o:o + 4]); tables = tables[:o] + struct.pack("<I", (v & 0xFFFFFF) | (end + n_gap) << 24) + tables[o + 4:]
+
+# No two letters may touch: every pair is laid side by side, row by row, and a side that is too close to others is moved out by a point.
+def spread(tables):
+    t = bytearray(tables); moved = 0; al = [k for k, c in enumerate(CPS) if chr(c).isalpha() and c not in (0xAA, 0xBA)]
+    for tab in range(10):
+        pt = SIZES[tab // 2][0]; lo = tab * (2 + 224 * 8) + 2; g = {}
+        for k in al:
+            v, x, y, w, h = struct.unpack("<IbbBB", t[lo + k * 8:lo + k * 8 + 8]); at, adv = (v & 0xFFFFFF) - head, v >> 24; L, R = {}, {}
+            for j in range(h):
+                row = [bits[at + (j * w + i) // 2] >> (0 if (j * w + i) & 1 else 4) & 15 for i in range(w)]; ink = [i for i in range(w) if row[i] > 6]
+                if ink: L[y - j] = x + ink[0]; R[y - j] = adv - (x + ink[-1] + 1)
+            g[k] = [L, R, 0, 0]
+        rows = range(-pt, pt * 2); INF = 99
+        Lp = [[g[k][0].get(r, INF) for r in rows] for k in al]; Rp = [[g[k][1].get(r, INF) for r in rows] for k in al]
+        def near(a, b): return min(map(int.__add__, Rp[a], Lp[b]))
+        gap = [[near(a, b) for b in range(len(al))] for a in range(len(al))]; dl, dr = [0] * len(al), [0] * len(al)
+        while True:
+            bad = [(a, b) for a in range(len(al)) for b in range(len(al)) if gap[a][b] + dr[a] + dl[b] < 1]
+            if not bad: break
+            nr, nl = [0] * len(al), [0] * len(al)
+            for a, b in bad: nr[a] += 1; nl[b] += 1
+            m = max(nr + nl); k = (nr + nl).index(m); moved += 1
+            if k < len(al): dr[k] += 1
+            else: dl[k - len(al)] += 1
+        for n, k in enumerate(al):
+            v, x, y, w, h = struct.unpack("<IbbBB", t[lo + k * 8:lo + k * 8 + 8]); t[lo + k * 8:lo + k * 8 + 8] = struct.pack("<IbbBB", (v & 0xFFFFFF) | min(255, (v >> 24) + dl[n] + dr[n]) << 24, x + dl[n], y, w, h)
+        print(pt, "bold " if tab & 1 else "plain", "moved:", " ".join(chr(CPS[k]) + ("<" * dl[n]) + (">" * dr[n]) for n, k in enumerate(al) if (dl[n] or dr[n]) and CPS[k] < 128))
+    return bytes(t)
+tables = spread(tables)
 open(OUT, "wb").write(b"HFN1" + tables + bits); print(len(tables) + len(bits) + 4, "bytes")

@@ -1,5 +1,9 @@
 Halcyon release notes
 
+1.8.1
+- Web: after a search from Google's page, the line at the top says "Searching with DuckDuckGo..." while it loads. It used to sound like an error.
+- Web: the smooth letters no longer run into each other ("ea" was the worst). Every pair of letters now has a gap, in all sizes and in bold.
+
 1.8.0
 Modern web pages look like they should.
 - Web: modern pages have smooth letters of real widths, bold and in five sizes, instead of the pixel ones. More words fit on a line. Setup > Smooth letters turns them off. Old pages keep the pixel letters.

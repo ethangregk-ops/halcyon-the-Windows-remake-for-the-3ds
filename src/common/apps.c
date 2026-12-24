@@ -2415,7 +2415,7 @@ static int web_open1(const char *url_in, int add_history) {
     else web_copy(u, url);
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
-    { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, "Google needs a big browser: DuckDuckGo"); } }
+    { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, "Searching with DuckDuckGo..."); } }
     if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
