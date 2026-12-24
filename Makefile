@@ -11,7 +11,9 @@ GEN     := $(B)/font_data.c $(B)/hsys.bin.c $(B)/webjs_page.c
 # QuickJS (MIT licence), for the scripts of modern pages
 QJS     := quickjs dtoa cutils libregexp libunicode
 QJS_DEF := -DHALCYON -D_GNU_SOURCE '-DCONFIG_VERSION="halcyon"' -w
-CFLAGS_COMMON := -O2 -Wall -Wno-misleading-indentation -ffreestanding -fno-builtin -nostdlib \
+# (the two -f: here a uint32_t is a long, and QuickJS among others reads one through an int pointer; without them the compiler
+# drops such writes, and a page's script that went through a text letter by letter stopped Halcyon)
+CFLAGS_COMMON := -O2 -fno-strict-aliasing -fwrapv -Wall -Wno-misleading-indentation -ffreestanding -fno-builtin -nostdlib \
                  -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-exceptions -Isrc/common
 ARM11_CFLAGS := $(CFLAGS_COMMON) -marm -march=armv6k -mtune=mpcore -mfloat-abi=soft -mno-unaligned-access $(EXTRA_CFLAGS)
 ARM9_CFLAGS  := $(CFLAGS_COMMON) -marm -march=armv5te -mtune=arm946e-s

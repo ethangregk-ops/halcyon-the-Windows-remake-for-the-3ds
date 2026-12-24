@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.4.1
+- Fixed: Web could stop with a blue screen on pages with scripts, such as Google's search results. (Scripts that went through a text letter by letter read a wrong place in memory. 1.2.0 to 1.4.0 have this fault as well.)
+
 1.4.0
 A better web browser.
 - Tabs: up to four pages open at once. Tap the number next to < to see them, or hold a link to open it in a new tab.
