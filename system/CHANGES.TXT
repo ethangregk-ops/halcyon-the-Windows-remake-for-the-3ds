@@ -1,11 +1,9 @@
 Halcyon release notes
 
-1.9.7
-- Web: Reddit has its own look again. If a page of it comes out blank, Halcyon shows its posts as a simple list instead. Setup > Reddit can always use the list.
-- While a page's colours and shapes are still coming, the line at the top says "loading...".
-
 1.9.6
-- Web: Reddit gives only a few posts at a time. Next posts, under them, asks for the following ones; Top has Today, Week, Month, Year and All time.
+- Web: Reddit has its own look again. If a page of it comes out blank, Halcyon shows its posts as a simple list instead. Setup > Reddit can always use the list.
+- Reddit gives only a few posts at a time. In the simple list, Next posts asks for the following ones, and Top has Today, Week, Month, Year and All time.
+- While a page's colours and shapes are still coming, the line at the top says "loading...".
 
 1.9.5
 - Web: on Reddit, Hot, New, Top and Rising are at the top and the bottom of the posts. They replace More posts, which Reddit blocks.
