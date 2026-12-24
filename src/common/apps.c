@@ -2390,9 +2390,17 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
     #undef PUTN
 }
 /* pages laid out again for this screen (sites.c) */
+static int reddit_simple;                                    /* Setup: Reddit in its own look (0) or as a simple list (1) */
+static char reddit_plain[WURL];                              /* this page of Reddit's came out blank: the simple list for it */
+static int reddit_as_list(const char *u) { return !mem_cmp(u, "https://www.reddit.com/", 23) && (reddit_simple || !mem_cmp(u, reddit_plain, strlen_(u) + 1)); }
+static int reddit_blank(void) {                              /* only its top bar is there */
+    if (html_nlinks >= 8 || mem_cmp(web_cur, "https://www.reddit.com/", 23) || web_reader || reddit_as_list(web_cur)) return 0;
+    if (!mem_cmp(web_cur + 23, "login", 5) || !mem_cmp(web_cur + 23, "account", 7) || !mem_cmp(web_cur + 23, "register", 8)) return 0;
+    web_copy(reddit_plain, web_cur); return 1;
+}
 static u32 site_pages(const char *u, u8 *b, u32 n, u32 max) {
     u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); if (max > (3u << 20)) max = 3u << 20;
-    if (!mem_cmp(u, "https://www.reddit.com/", 23)) k = site_reddit(u, (const char *)b, n, o, max);
+    if (reddit_as_list(u)) k = site_reddit(u, (const char *)b, n, o, max);
     else if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
         static char w[300]; int j = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;      /* what was asked, for the box */
         if (*q) for (q += 6; *q && *q != '&' && *q != '#' && j < 290; q++) { int c = (u8)*q; if (c == '+') c = ' '; else if (c == '%' && q[1] && q[2]) { int v = 0; for (int z = 1; z < 3; z++) { int h = q[z] | 32; v = v * 16 + (h >= 'a' ? h - 'a' + 10 : h - '0'); } c = v & 255; q += 2; }
@@ -2511,7 +2519,7 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
     if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
-    if (st == 200 && web_redirects < 4 && site_reddit_empty(u, (const char *)web_buf, len)) return web_go_on("https://www.reddit.com/r/popular/", add_history, "Opening Reddit's popular posts...");
+    if (st == 200 && web_redirects < 4 && reddit_as_list(u) && site_reddit_empty(u, (const char *)web_buf, len)) return web_go_on("https://www.reddit.com/r/popular/", add_history, "Opening Reddit's popular posts...");
     if (st == 200) { len = site_pages(u, web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
     { u32 was = len; len = sp_puzzle(u, web_buf, len, sizeof web_buf - 1); if (len != was) { web_buf[len] = 0; st = 200; web_log(0, "Startpage wants a bigger browser"); } }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
@@ -2578,6 +2586,7 @@ fetched:
     if (web_reader) { m[0] = 0; cat_(m, web_reader_on ? "Reader view" : "No article here: showing the page"); }
     else if (web_reader_on) { m[0] = 0; cat_(m, "Only the article could be read"); }
     else if (web_js_count && (!web_modern || ran)) { cat_(m, ", "); itoa_(web_js_count, t); cat_(m, t); cat_(m, web_js_count == 1 ? " script" : " scripts"); }
+    if (sq_n && st == 200 && strlen_(m) < 30) cat_(m, ", loading...");      /* its styles are still to come */
     web_log(st == 200, m);
     if (hop_sec) {                                   /* keep who vouched for the site in view, above the result */
         const char *n = cert; int k = 0;
@@ -2592,6 +2601,7 @@ fetched:
     br_show_web(0);
     sound_play(st == 200 ? SND_DING : SND_ERROR);
     web_time.show = plat_ms() - web_time.t0; if (st == 200) hist_note();
+    if (st == 200 && !sq_n && web_redirects < 4 && reddit_blank()) return web_go_on(reddit_plain, 0, "It came out blank: a simple list");
     web_load_pictures();
     if (web_frag[0]) { s32 at = html_anchor(web_frag); if (at >= 0 && page_goto((u32)at)) web_frag_at = page_scroll_pos(); }
     if (st == 200 && html_onload && !web_modern) web_js(html_js + html_onload - 1);   /* <body onload="..."> */
@@ -2650,7 +2660,7 @@ static void web_pic_step(void) {
     if (sq_n) {                                                /* its styles first */
         if (sq_at < sq_n) { static char u[WURL]; web_copy(u, sq[sq_at++]); sj.t0 = plat_ms(); web_busy = 1; sh_fetch(u, u, 0); web_busy = 0; ui_dirty(); return; }
         if (br_mode || page_selected() || pg_down) { ui_idle_quiet = 1; return; }      /* not under someone's finger */
-        sq_n = 0; if (!web_touched && sj.got) web_restyle(); wait_len = 0; { char m[44] = "Ready, ", t[8]; itoa_(html_nlinks, t); cat_(m, t); cat_(m, " links"); web_log(1, m); } web_load_pictures(); return;
+        sq_n = 0; if (!web_touched && sj.got) web_restyle(); wait_len = 0; if (reddit_blank()) { static char ru[WURL]; web_copy(ru, reddit_plain); web_log(1, "It came out blank: a simple list"); web_open(ru, 0); return; } { char m[44] = "Ready, ", t[8]; itoa_(html_nlinks, t); cat_(m, t); cat_(m, " links"); web_log(1, m); } web_load_pictures(); return;
     }
     #define SEEN(i_) (pj.seen[(i_) >> 3] >> ((i_) & 7) & 1)
     int took = 0;                                              /* the ones written into the page: many at a time */
@@ -3182,7 +3192,7 @@ static void px_load(void) {
             else if (!mem_cmp(l, "primary=", 8)) copy_n(pxc.primary, l + 8, 100);
             else if (!mem_cmp(l, "secondary=", 10)) copy_n(pxc.secondary, l + 10, 100);
             else if (!mem_cmp(l, "styles=", 7)) web_styles = l[7] != '0'; else if (!mem_cmp(l, "scripts=", 8)) web_scripting = l[8] == '0' ? 0 : l[8] == '2' ? 2 : 1; else if (!mem_cmp(l, "home=", 5)) copy_n(web_home, l + 5, 200);
-            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0'; else if (!mem_cmp(l, "smooth=", 7)) web_smooth = l[7] != '0'; else if (!mem_cmp(l, "search=", 7)) web_engine = l[7] == '1';
+            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0'; else if (!mem_cmp(l, "smooth=", 7)) web_smooth = l[7] != '0'; else if (!mem_cmp(l, "search=", 7)) web_engine = l[7] == '1'; else if (!mem_cmp(l, "reddit=", 7)) reddit_simple = l[7] == '1';
             *e = sv; l = *e ? e + 1 : e;
         }
         pxc.primary[99] = pxc.secondary[99] = 0;
@@ -3192,7 +3202,7 @@ static void px_load(void) {
 static void px_save(void) {
     static char t[900]; t[0] = 0;
     cat_(t, "# Halcyon web proxies (address:port). The secondary is used if the primary can't be reached.\n");
-    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=", "\nsmooth=", "\nsearch=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep, web_smooth, web_engine }; for (int i = 0; i < 6; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
+    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=", "\nsmooth=", "\nsearch=", "\nreddit=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep, web_smooth, web_engine, reddit_simple }; for (int i = 0; i < 7; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : 0, ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
     if (!nl_sd() || !fat_save(nl_cfg_dir(), "PROXY.CFG", t, (u32)strlen_(t), fd, ft)) web_log(0, "Settings not saved (SD card?)");
@@ -3210,6 +3220,7 @@ static void px_tap(int n) {
     else if (n >= 11 && n <= 13) { web_letters_size = n - 11; px_save(); web_log(1, n == 11 ? "Small text" : n == 13 ? "Large text" : "Normal text"); px_show(); }
     else if (n == 14) { hi_on = !hi_on; px_save(); web_log(1, hi_on ? "History on" : "History off"); px_show(); }
     else if (n >= 15 && n <= 17) { web_begin = n - 15; px_save(); web_log(1, n == 15 ? "Web asks where to begin" : n == 16 ? "Web begins at the home page" : "Web begins at the last page"); px_show(); }
+    else if (n == 23 || n == 24) { reddit_simple = n - 23; reddit_plain[0] = 0; px_save(); web_log(1, reddit_simple ? "Reddit: a simple list" : "Reddit: its own look"); px_show(); }
     else if (n == 21 || n == 22) { web_engine = n - 21; px_save(); web_log(1, web_engine ? "Searches go to Startpage" : "Searches go to DuckDuckGo"); px_show(); }
     else if (n == 20) { web_smooth = !web_smooth; px_save(); web_log(1, web_smooth ? "Smooth letters on modern pages" : "Pixel letters everywhere"); px_show(); }
     else if (n == 18) { web_keep = !web_keep; px_save(); web_log(1, web_keep ? "Pictures and styles are kept" : "Nothing new is kept"); px_show(); }
@@ -3223,6 +3234,7 @@ static void px_show(void) {
     px_page[0] = 0;
     cat_(px_page, "\x01Setup\x02\n\n\x03Text size\x04\n"); px_pick(web_letters_size == 0, "Small", 11); px_pick(web_letters_size == 1, "Normal", 12); px_pick(web_letters_size == 2, "Large", 13); cat_(px_page, "\n\x05"); cat_(px_page, web_smooth ? "[x] Smooth letters on modern pages" : "[ ] Smooth letters on modern pages"); cat_(px_page, "\x06" "20\x06\n");
     cat_(px_page, "\n\n\x03Searches\x04\n"); px_pick(web_engine == 0, "DuckDuckGo", 21); px_pick(web_engine == 1, "Startpage", 22); cat_(px_page, "\nStartpage has many of Google's results. With DuckDuckGo and the proxies on, the Search button asks FrogFind.");
+    cat_(px_page, "\n\n\x03Reddit\x04\n"); px_pick(reddit_simple == 0, "Its own look", 23); px_pick(reddit_simple == 1, "Simple list (faster)", 24);
     cat_(px_page, "\n\n\x03When Web opens\x04\n"); px_pick(web_begin == 0, "Ask", 15); px_pick(web_begin == 1, "Home", 16); px_pick(web_begin == 2, "Last page", 17);
     cat_(px_page, "\n\x05"); cat_(px_page, hi_on ? "[x] Keep a history" : "[ ] Keep a history"); cat_(px_page, "\x06" "14\x06  (Marks > History shows and clears it)\n\n");
     cat_(px_page, "\x03Loading\x04\n\x05"); cat_(px_page, web_keep ? "[x] Keep pictures and styles on the SD card" : "[ ] Keep pictures and styles on the SD card"); cat_(px_page, "\x06" "18\x06\nFor a week, so a site you visit again opens faster. \x05" "Delete them\x06" "19\x06\n");
