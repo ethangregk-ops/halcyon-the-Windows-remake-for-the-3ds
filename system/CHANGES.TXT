@@ -1,5 +1,9 @@
 Halcyon release notes
 
+1.3.0
+- Halcyon Update > Older versions: if something goes wrong after an update, Go back puts the version you had before in its place again. It's still on the SD card, so no internet is needed, and you can change your mind the same way.
+- The same page lists every Halcyon on GitHub, with its date, size and notes. Any of them can be downloaded and installed.
+
 1.2.1
 Nothing new in this one: all of Halcyon was read through and tested again, and what was wrong or slow was put right.
 - YouTube and Video: 360p plays much better. When a picture took too long, Halcyon could work on several before it showed one, so the picture nearly stood still; now each one goes on the screen as soon as it is ready.

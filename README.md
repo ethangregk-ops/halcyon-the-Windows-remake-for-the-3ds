@@ -1,4 +1,4 @@
-# Halcyon 1.2.1
+# Halcyon 1.3.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -29,7 +29,7 @@ games and more.
 - **Themes**: complete looks in one tap, from classic grey to blurred glass or brushed silver with a dock. Save your own and share them.
 - Make it yours: wallpapers (or your own picture), colours, title bars, your own icons, sounds, startup and shutdown pictures, screen savers (including animated GIFs) and brightness.
 - Sleep with the lid or POWER, battery warnings, screenshots, and a freeze catcher that names a stuck program.
-- **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub (keeping the old one), and lets you know once a day if there is one.
+- **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub, goes back to the one you had before (even without internet) or to any older release, and lets you know once a day if there is one.
 
 **Internet** (Wi-Fi, WPA2)
 - **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP), forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.

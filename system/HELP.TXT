@@ -312,7 +312,9 @@ Update alerts: once a day, when you're online and haven't touched anything for a
 
 Update history lists what you've installed (it's kept in UPDATE.LOG).
 
-Your old Halcyon is kept next to the new one as halcyon.firm.bak. To go back, rename it to halcyon.firm on a computer (or in GodMode9). Your settings, notes and other files aren't touched.
+Older versions: if something goes wrong after an update, go back here. The version you had before is still on the SD card: tap Go back, then Restart now. No internet is needed, and the one you leave is kept, so you can return to it. Below it is every version on GitHub: tap one to read its notes or to download and install it. Your files stay, but an older version may forget choices for newer things. Versions before 1.0.1 have no Halcyon Update.
+
+If Halcyon doesn't start at all after an update: the version before it is next to it as halcyon.firm.bak. On a computer (or in GodMode9), delete halcyon.firm and rename halcyon.firm.bak to halcyon.firm.
 
 A file /halcyon/UPDATE.CFG with a line "repo=owner/name" makes Halcyon Update look in another GitHub repository (a fork).
 
