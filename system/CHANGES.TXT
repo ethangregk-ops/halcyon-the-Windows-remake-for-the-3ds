@@ -1,5 +1,8 @@
 Halcyon release notes
 
+1.9.2
+- Web: Reddit turns small browsers away, on its old site too, so 1.9.1's way in didn't work. Halcyon now says so plainly, and "Try it anyway" opens the real page.
+
 1.9.1
 - Web: Startpage's results are laid out for this screen, right at the top: title, address and a few lines each. No side menu to scroll past.
 - Web: Reddit works. Its new pages need a bigger browser, so Halcyon opens old.reddit.com, Reddit's own older site, and lays out the posts and comments for this screen.

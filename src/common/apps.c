@@ -2392,8 +2392,7 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
 /* pages laid out again for this screen (sites.c) */
 static u32 site_pages(const char *u, u8 *b, u32 n, u32 max) {
     u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); if (max > (3u << 20)) max = 3u << 20;
-    if (!mem_cmp(u, "https://old.reddit.com/", 23)) k = site_reddit((const char *)b, n, o, max);
-    else if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
+    if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
         static char w[300]; int j = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;      /* what was asked, for the box */
         if (*q) for (q += 6; *q && *q != '&' && *q != '#' && j < 290; q++) { int c = (u8)*q; if (c == '+') c = ' '; else if (c == '%' && q[1] && q[2]) { int v = 0; for (int z = 1; z < 3; z++) { int h = q[z] | 32; v = v * 16 + (h >= 'a' ? h - 'a' + 10 : h - '0'); } c = v & 255; q += 2; }
             if (c == '"' || c == '<' || c == '&') { const char *s = c == '"' ? "&quot;" : c == '<' ? "&lt;" : "&amp;"; while (*s) w[j++] = *s++; } else if (c >= 32) w[j++] = (char)c; }
@@ -2416,7 +2415,9 @@ static int web_open(const char *url_in, int add_history) {
     web_redirects = 0; return r;
 }
 static int web_go_on(const char *u, int hist, const char *why) { web_log(1, why); web_copy(web_next, u); web_next_hist = hist; return 1; }
+static int web_anyway;                                       /* "Try it anyway" was tapped: until Halcyon restarts */
 static int web_open1(const char *url_in, int add_history) {
+    if (!mem_cmp(url_in, "halcyon:anyway/", 15)) { static char t[WURL]; web_copy(t, url_in + 15); web_anyway = 1; web_copy(web_url, t); return web_open1(t, add_history); }
     { const char *p = url_in; while (*p == ' ') p++;              /* javascript: typed in the address bar runs here */
       char low[12]; int k = 0; for (; k < 11 && p[k]; k++) low[k] = (char)(p[k] >= 'A' && p[k] <= 'Z' ? p[k] + 32 : p[k]); low[k] = 0;
       if (!mem_cmp(low, "javascript:", 11)) {
@@ -2439,11 +2440,11 @@ static int web_open1(const char *url_in, int add_history) {
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
     { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, web_engine == 1 ? "Searching with Startpage..." : "Searching with DuckDuckGo..."); } }
-    if (!web_post && site_reddit_url(u, WURL)) { web_copy(url, u); web_copy(web_url, u); }                 /* the new one's posts come by scripts too big for here */
     if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
     int st = 0, hop_sec = 0; u32 len = 0, fell_back = 0, from_cache = 0;
+    { if (!web_anyway && !web_post && site_is_reddit(u) && (len = site_reddit_note(u, (char *)web_buf, sizeof web_buf - 1)) != 0) { web_buf[len] = 0; st = 200; from_cache = 1; http_ctype[0] = 0; url_split(u, host, sizeof host, &port, path, sizeof path); goto fetched; } }
     if (!add_history && !web_post && wc_get(u, u, &len, &hop_sec)) { st = 200; from_cache = 1; url_split(u, host, sizeof host, &port, path, sizeof path); web_log(1, "From memory (no download)"); goto fetched; }
     for (int hop = 0; hop < 7; hop++) {
         int sec = url_split(u, host, sizeof host, &port, path, sizeof path);
@@ -2475,7 +2476,7 @@ static int web_open1(const char *url_in, int add_history) {
         if (st >= 300 && st < 400 && http_location[0] && hop < 5) {
             char nu[WURL]; int via = url_resolve(u, http_location, nu, sizeof nu); web_cut_frag(nu);
             web_log(1, via == 3 ? "Redirect (HTTPS)..." : "Redirect...");
-            { int was_old = !mem_cmp(u, "https://old.reddit.com", 22); web_copy(u, nu); if (!was_old) site_reddit_url(u, WURL); } continue;
+            web_copy(u, nu); continue;
         }
         break;
     }
