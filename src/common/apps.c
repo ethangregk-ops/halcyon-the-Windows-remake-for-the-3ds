@@ -2349,11 +2349,14 @@ static int same_site(const char *a, const char *b) { char h1[96], h2[96]; static
 /* Google's results page only opens for the big browsers (a program in it checks). The same search at DuckDuckGo, whose plain page is made for
  * browsers like this one; 1: u was changed. Other links to Google's search (pictures, maps...) stay as they are. */
 #define DDG_URL "https://html.duckduckgo.com/html/?q="
+#define SP_URL "https://www.startpage.com/do/dsearch?cat=web&pl=opensearch&query="
+static int web_engine;                                       /* Setup: who does the searches. 0 DuckDuckGo, 1 Startpage */
+static const char *search_url(void) { return web_engine == 1 ? SP_URL : DDG_URL; }
 static int google_search(char *u) {
     const char *h = u; if (!mem_cmp(h, "https://", 8)) h += 8; else if (!mem_cmp(h, "http://", 7)) h += 7; else return 0;
     if (!mem_cmp(h, "www.", 4)) h += 4; if (mem_cmp(h, "google.", 7)) return 0; while (*h && *h != '/' && *h != '?') h++; if (mem_cmp(h, "/search?", 8)) return 0;
     for (const char *p = h + 7; *p && *p != '#'; p++) if ((*p == '?' || *p == '&') && p[1] == 'q' && p[2] == '=' && p[3] && p[3] != '&') {
-        static char n[WURL]; n[0] = 0; cat_(n, DDG_URL); int k = strlen_(n); for (p += 3; *p && *p != '&' && *p != '#' && k < WURL - 1; p++) n[k++] = *p; n[k] = 0; web_copy(u, n); return 1; }
+        static char n[WURL]; n[0] = 0; cat_(n, search_url()); int k = strlen_(n); for (p += 3; *p && *p != '&' && *p != '#' && k < WURL - 1; p++) n[k++] = *p; n[k] = 0; web_copy(u, n); return 1; }
     return 0;
 }
 static int is_book_url(const char *u) {                      /* a link to a .cbz or .epub */
@@ -2385,6 +2388,14 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
     #undef PUT
     #undef PUTN
 }
+/* Startpage may first set the browser a puzzle, to keep robots out, that needs a bigger browser. Halcyon says so, and offers the same search at DuckDuckGo. */
+static u32 sp_puzzle(const char *u, u8 *b, u32 n, u32 max) {
+    if (mem_cmp(u, "https://www.startpage.com/", 26) || !in_page((const char *)b, (const char *)b + n, "anubis_challenge")) return n;
+    static char o[WURL + 700]; o[0] = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;
+    cat_(o, "<html><head><title>Startpage</title></head><body><h3>Startpage wants a bigger browser</h3><p>It checks that you aren't a robot with a puzzle that Halcyon can't run, so it shows no results here.</p>");
+    if (*q) { cat_(o, "<p><a href=\"" DDG_URL); int k = strlen_(o); for (q += 6; *q && *q != '&' && *q != '#' && *q != '"' && *q != '<' && k < (int)sizeof o - 200; q++) o[k++] = *q; o[k] = 0; cat_(o, "\"><b>Search with DuckDuckGo instead</b></a></p>"); }
+    cat_(o, "<p>To always use DuckDuckGo: Setup > Searches.</p></body></html>"); u32 m = (u32)strlen_(o); if (m > max) return n; memcpy(b, o, m); return m;
+}
 int books_download(const char *url);
 static int web_open1(const char *url_in, int add_history);
 static int web_open(const char *url_in, int add_history) {
@@ -2415,7 +2426,7 @@ static int web_open1(const char *url_in, int add_history) {
     else web_copy(u, url);
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
-    { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, "Searching with DuckDuckGo..."); } }
+    { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, web_engine == 1 ? "Searching with Startpage..." : "Searching with DuckDuckGo..."); } }
     if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
@@ -2487,6 +2498,7 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
     if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
+    { u32 was = len; len = sp_puzzle(u, web_buf, len, sizeof web_buf - 1); if (len != was) { web_buf[len] = 0; st = 200; web_log(0, "Startpage wants a bigger browser"); } }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
     static char cert[44], ctype[64]; { const char *n = tls_cert_note(); int k = 0; while (n[k] && k < 43) { cert[k] = n[k]; k++; } cert[k] = 0; copy_n(ctype, http_ctype, 64); copy_n(web_src_req, http_last_request, sizeof web_src_req); copy_n(web_src_hdr, http_last_headers, sizeof web_src_hdr); }   /* fetching the styles and scripts changes these */
     web_live = 0; tb_live = -1; webjs_close(); int ran = 0; web_js_count = 0;
@@ -2817,7 +2829,7 @@ static void web_follow(int n) {
 static void web_url_done(int ok) { if (ok) web_open(web_url, 1); }
 static void web_search_done(int ok) {
     if (!ok || !web_query[0]) return;
-    px_load(); char q[640], u[WURL] = ""; cat_(u, px_is_on() ? "http://frogfind.com/?q=" : DDG_URL); url_encode(web_query, q, sizeof q); cat_(u, q);
+    px_load(); char q[640], u[WURL] = ""; cat_(u, px_is_on() && !web_engine ? "http://frogfind.com/?q=" : search_url()); url_encode(web_query, q, sizeof q); cat_(u, q);
     web_open(u, 1);
 }
 void web_test_open(const char *u, int back);   /* for the simulator's tests */
@@ -2836,7 +2848,7 @@ static char bm_url[BM_MAX][200], bm_title[BM_MAX][60]; static int bm_n = -1;
 static char *cfg_mem(void) { u32 hs; return (char *)plat_heap(&hs) + (11u << 20) + (512u << 10); }      /* a settings file being read or written */
 #define cfg_text cfg_mem()
 static void bm_defaults(void) {
-    static const char *const d[][2] = { {"https://html.duckduckgo.com/html/", "DuckDuckGo (search)"}, {"http://frogfind.com/", "FrogFind (search)"}, {"https://en.m.wikipedia.org/", "Wikipedia"},
+    static const char *const d[][2] = { {"https://html.duckduckgo.com/html/", "DuckDuckGo (search)"}, {"https://www.startpage.com/", "Startpage (search)"}, {"http://frogfind.com/", "FrogFind (search)"}, {"https://en.m.wikipedia.org/", "Wikipedia"},
         {"https://lite.cnn.com/", "CNN Lite (news)"}, {"https://text.npr.org/", "NPR text (news)"}, {"http://68k.news/", "68k.news (headlines)"} };
     bm_n = 0;
     for (unsigned i = 0; i < sizeof d / sizeof *d; i++) { web_copy(bm_url[bm_n], d[i][0]); int k = 0; for (; d[i][1][k]; k++) bm_title[bm_n][k] = d[i][1][k]; bm_title[bm_n][k] = 0; bm_n++; }
@@ -3142,7 +3154,7 @@ static void px_load(void) {
             else if (!mem_cmp(l, "primary=", 8)) copy_n(pxc.primary, l + 8, 100);
             else if (!mem_cmp(l, "secondary=", 10)) copy_n(pxc.secondary, l + 10, 100);
             else if (!mem_cmp(l, "styles=", 7)) web_styles = l[7] != '0'; else if (!mem_cmp(l, "scripts=", 8)) web_scripting = l[8] == '0' ? 0 : l[8] == '2' ? 2 : 1; else if (!mem_cmp(l, "home=", 5)) copy_n(web_home, l + 5, 200);
-            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0'; else if (!mem_cmp(l, "smooth=", 7)) web_smooth = l[7] != '0';
+            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0'; else if (!mem_cmp(l, "smooth=", 7)) web_smooth = l[7] != '0'; else if (!mem_cmp(l, "search=", 7)) web_engine = l[7] == '1';
             *e = sv; l = *e ? e + 1 : e;
         }
         pxc.primary[99] = pxc.secondary[99] = 0;
@@ -3152,7 +3164,7 @@ static void px_load(void) {
 static void px_save(void) {
     static char t[900]; t[0] = 0;
     cat_(t, "# Halcyon web proxies (address:port). The secondary is used if the primary can't be reached.\n");
-    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=", "\nsmooth=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep, web_smooth }; for (int i = 0; i < 5; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
+    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=", "\nsmooth=", "\nsearch=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep, web_smooth, web_engine }; for (int i = 0; i < 6; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : 0, ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
     if (!nl_sd() || !fat_save(nl_cfg_dir(), "PROXY.CFG", t, (u32)strlen_(t), fd, ft)) web_log(0, "Settings not saved (SD card?)");
@@ -3170,6 +3182,7 @@ static void px_tap(int n) {
     else if (n >= 11 && n <= 13) { web_letters_size = n - 11; px_save(); web_log(1, n == 11 ? "Small text" : n == 13 ? "Large text" : "Normal text"); px_show(); }
     else if (n == 14) { hi_on = !hi_on; px_save(); web_log(1, hi_on ? "History on" : "History off"); px_show(); }
     else if (n >= 15 && n <= 17) { web_begin = n - 15; px_save(); web_log(1, n == 15 ? "Web asks where to begin" : n == 16 ? "Web begins at the home page" : "Web begins at the last page"); px_show(); }
+    else if (n == 21 || n == 22) { web_engine = n - 21; px_save(); web_log(1, web_engine ? "Searches go to Startpage" : "Searches go to DuckDuckGo"); px_show(); }
     else if (n == 20) { web_smooth = !web_smooth; px_save(); web_log(1, web_smooth ? "Smooth letters on modern pages" : "Pixel letters everywhere"); px_show(); }
     else if (n == 18) { web_keep = !web_keep; px_save(); web_log(1, web_keep ? "Pictures and styles are kept" : "Nothing new is kept"); px_show(); }
     else if (n == 19) { FatEnt e; int ok = nl_sd() && (!fat_stat("/halcyon/CACHE", &e) || fat_erase("/halcyon/CACHE", 0)); sc_ready = 0; web_log(ok, ok ? "Kept pictures and styles deleted" : "Couldn't delete them (SD card?)"); px_show(); }
@@ -3181,6 +3194,7 @@ static void px_show(void) {
     px_load(); int keep_at = br_mode == 3 ? page_scroll_pos() : 0;
     px_page[0] = 0;
     cat_(px_page, "\x01Setup\x02\n\n\x03Text size\x04\n"); px_pick(web_letters_size == 0, "Small", 11); px_pick(web_letters_size == 1, "Normal", 12); px_pick(web_letters_size == 2, "Large", 13); cat_(px_page, "\n\x05"); cat_(px_page, web_smooth ? "[x] Smooth letters on modern pages" : "[ ] Smooth letters on modern pages"); cat_(px_page, "\x06" "20\x06\n");
+    cat_(px_page, "\n\n\x03Searches\x04\n"); px_pick(web_engine == 0, "DuckDuckGo", 21); px_pick(web_engine == 1, "Startpage", 22); cat_(px_page, "\nStartpage has many of Google's results. With DuckDuckGo and the proxies on, the Search button asks FrogFind.");
     cat_(px_page, "\n\n\x03When Web opens\x04\n"); px_pick(web_begin == 0, "Ask", 15); px_pick(web_begin == 1, "Home", 16); px_pick(web_begin == 2, "Last page", 17);
     cat_(px_page, "\n\x05"); cat_(px_page, hi_on ? "[x] Keep a history" : "[ ] Keep a history"); cat_(px_page, "\x06" "14\x06  (Marks > History shows and clears it)\n\n");
     cat_(px_page, "\x03Loading\x04\n\x05"); cat_(px_page, web_keep ? "[x] Keep pictures and styles on the SD card" : "[ ] Keep pictures and styles on the SD card"); cat_(px_page, "\x06" "18\x06\nFor a week, so a site you visit again opens faster. \x05" "Delete them\x06" "19\x06\n");

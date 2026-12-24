@@ -1,5 +1,9 @@
 Halcyon release notes
 
+1.9.0
+- Web: Setup > Searches chooses who does your searches: DuckDuckGo, as before, or Startpage, which has many of Google's results.
+- Startpage sometimes wants a bigger browser. Halcyon then says so, and offers the same search at DuckDuckGo.
+
 1.8.1
 - Web: after a search from Google's page, the line at the top says "Searching with DuckDuckGo..." while it loads. It used to sound like an error.
 - Web: the smooth letters no longer run into each other ("ea" was the worst). Every pair of letters now has a gap, in all sizes and in bold.

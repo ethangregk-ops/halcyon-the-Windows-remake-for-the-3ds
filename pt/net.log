@@ -1,0 +1,35 @@
+    1 DHCP discover
+    1 DHCP discover (retry)
+    1 Offer 192.168.1.57 from 192.168.1.1
+    1 Address 192.168.1.57/24
+    1 Router 192.168.1.1  DNS 192.168.1.1
+    1 Lease 1440 minutes
+    1 Router MAC A0:B1:C2:D3:E4:F5
+    1 Reply from 192.168.1.1: 6 ms
+    1 Reply from 192.168.1.1: 3 ms
+    1 Reply from 192.168.1.1: 3 ms
+    1 Reply from 192.168.1.1: 3 ms
+    1 Ping: 4/4 replies, avg 3 ms
+DHCP 1: IP checksum valid                          PASS
+DHCP 1: UDP checksum valid                         PASS
+DHCP 1: broadcast, ports 68->67                    PASS
+DHCP 1: chaddr and client id                       PASS
+DHCP 1: IP checksum valid                          PASS
+DHCP 1: UDP checksum valid                         PASS
+DHCP 1: broadcast, ports 68->67                    PASS
+DHCP 1: chaddr and client id                       PASS
+DHCP discover retried after silence                PASS
+DHCP 3: IP checksum valid                          PASS
+DHCP 3: UDP checksum valid                         PASS
+DHCP 3: broadcast, ports 68->67                    PASS
+DHCP 3: chaddr and client id                       PASS
+DHCP request asks for the offered address          PASS
+gratuitous ARP announces the new address           PASS
+ARP request for the router is well formed          PASS
+ping 1: checksums valid, sent to router MAC        PASS
+client answers ARP for its address                 PASS
+ping 2: checksums valid, sent to router MAC        PASS
+ping 3: checksums valid, sent to router MAC        PASS
+ping 4: checksums valid, sent to router MAC        PASS
+client configured with the offered address         PASS
+4 of 4 pings answered                              PASS

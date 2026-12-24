@@ -1,0 +1,16 @@
+msg1 accepted (returns 1)          PASS
+msg2 key info 0x010A               PASS
+msg2 echoes replay counter         PASS
+msg2 carries SNonce                PASS
+msg2 MIC valid (same PMK/PTK)      PASS
+msg2 RSN IE (CCMP/PSK)             PASS
+msg3 accepted (returns 2)          PASS
+msg4 key info 0x030A               PASS
+msg4 MIC valid                     PASS
+TK matches AP                      PASS
+GTK unwrapped correctly            PASS
+GTK index 1, RSC copied            PASS
+saved hex key: msg2 MIC valid      PASS
+saved hex key: handshake completes PASS
+saved hex key, upper case          PASS
+wrong password -> MIC rejected     PASS

@@ -1,0 +1,7 @@
+ok   Baseline, index at the end - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 1966 ms, last sound 1997 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+ok   Main, B pictures, index at the front - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 1967 ms, last sound 1997 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+ok   Main without CABAC - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 1967 ms, last sound 1997 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+ok   High, 8x8, slices, matrices, in parts - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 2033 ms, last sound 2063 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+ok   High, as YouTube cuts it - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 2032 ms, last sound 2063 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+ok   odd size, constrained intra - 60 pictures, 88 sound frames, 32340 sound bytes, 0 bad; last picture 1967 ms, last sound 1997 ms; pictures match; ffprobe 88 sound; damaged: rc 0
+6/6 MP4 files match FFmpeg

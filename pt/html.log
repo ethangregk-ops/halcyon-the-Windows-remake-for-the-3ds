@@ -1,0 +1,55 @@
+---- text ----
+Welcome
+
+Fish <3 the water. See about us[1] or elsewhere[2].
+
+- secure[3]
+- top
+- js[4]
+- two[5]
+Café ok now
+next line
+
+
+--------------
+title extracted                                PASS
+5 links (skips #; javascript: kept for scripts) PASS
+javascript: link keeps its code                PASS
+its code                                       PASS
+link 1 href                                    PASS
+link 2 href (&amp; decoded, uppercase tag)     PASS
+link 5 href (unquoted)                         PASS
+resolve absolute path                          PASS
+resolve relative path                          PASS
+resolve relative from a query URL              PASS
+resolve query-only, keeps port                 PASS
+https link kept as https (direct TLS)          PASS
+  ...and is flagged secure (3)                 PASS
+relative link on an https page                 PASS
+protocol-relative                              PASS
+url_encode                                     PASS
+url_split                                      PASS
+url_split bare host                            PASS
+url_split https                                PASS
+numeric entities and UTF-8 to the font         PASS
+Windows letters, named entities, Polish and Czech PASS
+adjacent links separated                       PASS
+forms: 2 forms, 10 fields                      PASS
+forms: GET action                              PASS
+forms: methods                                 PASS
+forms: text box shown with value               PASS
+forms: checkbox checked                        PASS
+forms: radio, second checked                   PASS
+forms: select takes the selected option        PASS
+forms: submit button                           PASS
+forms: password hidden                         PASS
+forms: <button> wraps its text                 PASS
+forms: type=button ignored, link after         PASS
+forms: link->field map                         PASS
+forms: long text shows its end                 PASS
+forms: list shows its choice, not its options  PASS
+forms: list options captured                   PASS
+forms: fields spaced from text                 PASS
+meta refresh found                             PASS
+frameset: frames listed, main chosen           PASS
+frameset: frames shown as links                PASS

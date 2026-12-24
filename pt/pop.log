@@ -1,0 +1,26 @@
+wrong password refused, server's reason shown    PASS  LOG 0 Sign-in refused: [AUTH] Username and password not accepted.
+signed in, 6 messages listed newest first        PASS  ['6', '5', '4', '3', '2', '1']
+From shortened to the name                       PASS  Bob Q
+=?UTF-8?B?...?= subject decoded                  PASS  Café menu - today
+=?iso-8859-1?Q?...?= name decoded                PASS  Renée
+folded subject unfolded                          PASS  Multipart MIME test
+plain message read, dots unstuffed               PASS  
+quoted-printable decoded, soft breaks joined     PASS  1 146 | From:    "Bob Q" <bob@example.com> | Date:    Tue, 2 Jun 2026 | Subject: Café menu - today |  | Soup - tomato, a very long line that is soft broken here. |  | END | MSG bob@example.com|Bob Q|Café menu - today
+multipart: the base64 text/plain part            PASS  1 99 | From:    Renée <renee@example.com> | Subject: Multipart MIME test |  | The plain text part. | Second line. |  | END | MSG renee@example.com|Renée|Multipart MIME test| | RESULT 1 | 
+HTML-only message shown as text                  PASS  1 80 | From:    news@example.com | Subject: Only HTML |  |  | Hello world & friends | Next line |  |  | END | MSG news@example.com|news@example.com|Only HTML| | RESULT 1 | 
+ISO-8859-1 body shown with its accents           PASS  1 70 | From:    old@example.com | Subject: Latin-1 body |  | A naïve café "quote". |  | END | MSG old@example.com|old@example.com|Latin-1 body| | RESULT 1 | 
+untrusted certificate: not connected             PASS  LOG 0 Secure connection failed: NOT trusted: unknown issuer: Halcyon Test Root
+Google sign-in: token fetched, XOAUTH2 accepted  PASS  
+Google sign-in: refresh token sent URL-encoded intact PASS  
+Google sign-in: reading a message reuses the token PASS  1 token request(s)
+recent: refused with a token -> plain address    PASS  
+revoked refresh token: clear message             PASS  LOG 0 Google sign-in has expired or was removed: run the setup page again
+wrong client secret: clear message               PASS  LOG 0 Google doesn't know this client ID / secret: check MAIL.CFG
+Gmail refusing the token: reason shown           PASS  LOG 0 Gmail refused the Google sign-in: [AUTH] Invalid credentials (Failure)
+multipart/mixed: text shown, attachments listed  PASS  1 183 | From:    Pat <pat@example.com> | Subject: Photos |  | Here are the photos. |  |  | --- Attachments (tap one to save it in /Mail and open it) --- | beach.png  (68 KB) [1
+attachment 1 (base64 PNG) exact                  PASS  ['ATT0', '0', 'beach.png', '70000', 'd279f8bfa55748435694fa4503b4caa5e6273034']
+attachment 2 (filename*=utf-8, 8-bit) exact      PASS  ['ATT0', '1', 'café', 'notes.txt', '18', '76dc6ff8d4dfda7fe21e7eb10062bb2d7c6778f5']
+attachments fetched again after the memory was reused PASS  
+for Reply: sender's address, name, Message-ID    PASS  pat@example.com|Pat|Photos|<abc123@example.com>
+new-mail peek: newest id and sender              PASS  PEEK 6 uid-6-of-6|Pat|Photos
+nothing deleted on the server                    PASS  

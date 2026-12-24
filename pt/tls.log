@@ -1,0 +1,27 @@
+RSA chain verified: exact body             PASS  ('TLSv1.2', 'ECDHE-RSA-AES128-GCM-SHA256')
+ECDSA chain verified: exact body           PASS  ('TLSv1.2', 'ECDHE-ECDSA-AES128-GCM-SHA256')
+150 KB over TLS intact (SHA-1)             PASS  0.4s
+150 KB over TLS with 1-in-20 loss          PASS  1.1s
+no common cipher -> clean failure (-1)     PASS  0 TLS handshake failed: handshake failure
+unknown root -> stopped (-2)               PASS  0 NOT trusted: unknown issuer: Halcyon Test Root
+self-signed -> stopped (-2)                PASS  0 NOT trusted: self-signed: secure.halcyon
+self-signed, user allows -> page           PASS  
+wrong hostname -> stopped (-2)             PASS  0 NOT trusted: certificate is for a different site
+optional client certificate: answered with none PASS  ('TLSv1.2', 'ECDHE-RSA-AES128-GCM-SHA256')
+required client certificate: clean failure PASS  
+P-256 key exchange (RSA): exact body       PASS  1 Key exchange P-256 in 1 ms
+P-384 key exchange (ECDSA): exact body     PASS  1 Key exchange P-384 in 3 ms
+1.2 RSA AES-256-GCM: exact body            PASS  ('TLSv1.2', 'ECDHE-RSA-AES256-GCM-SHA384')
+1.2 ECDSA AES-256-GCM: exact body          PASS  ('TLSv1.2', 'ECDHE-ECDSA-AES256-GCM-SHA384')
+1.2 RSA ChaCha20: exact body               PASS  ('TLSv1.2', 'ECDHE-RSA-CHACHA20-POLY1305')
+1.2 ECDSA ChaCha20: exact body             PASS  ('TLSv1.2', 'ECDHE-ECDSA-CHACHA20-POLY1305')
+1.3 RSA (PSS) AES-128-GCM: exact body      PASS  1 TLS 1.3, AES-128-GCM, X25519
+1.3 ECDSA ChaCha20: exact body             PASS  1 TLS 1.3, ChaCha20-Poly1305, X25519
+1.3 AES-256-GCM-SHA384: exact body         PASS  1 TLS 1.3, AES-256-GCM, X25519
+1.3 retry for P-256: exact body            PASS  1 TLS 1.3: the server asked again, for key exchange 0017
+1.3 P-384 + SHA-384: exact body            PASS  1 TLS 1.3: the server asked again, for key exchange 0018
+1.3 client certificate asked: exact body   PASS  1 TLS 1.3, AES-128-GCM, X25519
+1.3: 150 KB with 1-in-20 loss              PASS  1.1s
+1.3: wrong hostname -> stopped, no 1.2 retry PASS  0 NOT trusted: certificate is for a different site
+streamed POST, 300 bytes: whole, and the key not kept PASS  
+streamed POST, 60000 bytes: whole, and the key not kept PASS  

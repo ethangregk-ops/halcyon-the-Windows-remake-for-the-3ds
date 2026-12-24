@@ -1,0 +1,5 @@
+perft 1 at depth 4: 197281 (want 197281) PASS
+perft 2 at depth 3: 97862 (want 97862) PASS
+perft 3 at depth 5: 674624 (want 674624) PASS
+perft 4 at depth 4: 422333 (want 422333) PASS
+perft 5 at depth 3: 62379 (want 62379) PASS

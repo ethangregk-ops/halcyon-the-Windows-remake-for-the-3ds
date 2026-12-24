@@ -1,0 +1,22 @@
+crypto     ./build/sim/cryptotest
+html       ./build/sim/htmltest
+text       ./build/sim/texttest
+pk         python3 tools/test_pk.py build/sim/pktest
+x509       python3 tools/test_x509.py
+inflate    python3 tools/test_inflate.py build/sim/inflatetest
+image      python3 tools/test_image.py build/sim/imagetest
+fat        python3 tools/test_fat.py build/sim/fattest
+aac        python3 tools/test_aac.py build/sim/aactest
+chess      ./build/sim/chesstest
+wpa        python3 tools/test_wpa_ap.py build/sim/wpatest
+net        python3 tools/test_net_router.py build/sim/nettest
+abacus     ./build/sim/abacustest
+js         ./build/sim/jstest tools/js_tests.txt
+webjs      ./build/sim/webjstest
+dom        ./build/sim/domtest
+video      python3 tools/test_video.py build/sim/sparktest
+mp4        python3 tools/test_mp4.py build/sim/mp4test
+youtube    ./build/sim/youtubetest
+tcp        python3 tools/test_tcp_tun.py build/sim/tuntest
+tls        python3 tools/test_tls_tun.py build/sim/tuntest
+pop        python3 tools/test_pop_tun.py build/sim/tuntest
