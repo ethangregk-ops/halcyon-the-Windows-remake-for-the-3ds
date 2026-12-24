@@ -1,5 +1,14 @@
 Halcyon release notes
 
+1.8.0
+Modern web pages look like they should.
+- Web: modern pages have smooth letters of real widths, bold and in five sizes, instead of the pixel ones. More words fit on a line. Setup > Smooth letters turns them off. Old pages keep the pixel letters.
+- Text boxes show what belongs in them inside the box, buttons look like buttons, and lists have round dots.
+- Far fewer pages need scrolling sideways: tables and long words are fitted to the screen.
+- Headings have the size and weight the page asks for, logos aren't blown up, and spacing is closer to a computer's browser.
+- Greys are really grey: they had a pink tint.
+- Store programs: a message such as "Not a whole key" shows at once, not after the program was closed.
+
 1.7.1
 - Pocket Piano is much louder, its quiet passages most of all, and the loudest chords stay clean.
 

@@ -267,6 +267,28 @@ int gfx_textz(int x, int y, const char *s, u16 c, int z) {
     }
     return x;
 }
+/* ---- smooth letters for web pages: system/WEBFONT.BIN (tools/genwebfont.py says how it is laid out). z as for gfx_textz ---- */
+static const u8 *wf[10]; static const u8 *wf_file; u8 wf_lh[5], wf_base[5];
+int wf_ready(const u8 *file, u32 n) {
+    wf_file = 0; if (!file || n < 4 + 10 * (2 + 224 * 8) || mem_cmp(file, "HFN1", 4)) return 0; const u8 *p = file + 4;
+    for (int i = 0; i < 10; i++, p += 2 + 224 * 8) { wf[i] = p + 2; if (!(i & 1)) { wf_lh[i / 2] = p[0]; wf_base[i / 2] = p[1]; } } wf_file = file; return 1;
+}
+#define WF_G(z_, b_, k_) (wf[(z_) * 2 + !!(b_)] + ((k_) < 32 ? '?' - 32 : (k_) - 32) * 8)
+int wf_width(u8 k, int z, int bold) { return WF_G(z, bold, k)[3]; }
+void wf_text(int x, int y, const char *s, int n, u16 c, int z, int bold) {      /* y: the line's top */
+    int base = y + wf_base[z]; u32 cs = (c | (u32)c << 16) & 0x07E0F81F;
+    for (; n > 0; n--, s++) {
+        const u8 *g = WF_G(z, bold, (u8)*s); int gx = x + (s8)g[4], gy = base - (s8)g[5], w = g[6], h = g[7]; x += g[3];
+        if (!w || gx >= clip.x1 || gx + w <= clip.x0 || gy >= clip.y1 || gy + h <= clip.y0) continue; const u8 *b = wf_file + (g[0] | g[1] << 8 | g[2] << 16); u32 at = 0;
+        for (int j = 0; j < h; j++) {
+            if (gy + j < clip.y0 || gy + j >= clip.y1) { at += (u32)w; continue; } u16 *d = gfx_fb + (gy + j) * VW + gx;
+            for (int i = 0; i < w; i++, at++) {
+                u32 a = at & 1 ? b[at >> 1] & 15 : b[at >> 1] >> 4; if (!a || gx + i < clip.x0 || gx + i >= clip.x1) continue; if (a == 15) { d[i] = c; continue; }
+                a = (a * 34) >> 4; u32 v = (d[i] | (u32)d[i] << 16) & 0x07E0F81F; v = ((v * (32 - a) + cs * a) >> 5) & 0x07E0F81F; d[i] = (u16)(v | v >> 16);
+            }
+        }
+    }
+}
 static u32 isqrt(u32 v) { u32 r = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
 static int corner(int i, int j, int rad) { int a = 2 * (rad - i) - 1, b = 2 * (rad - j) - 1, k = (int)(rad * 32 + 16) - (int)isqrt((u32)(a * a + b * b) << 8) ; return k < 0 ? 0 : k > 32 ? 32 : k; }   /* how much of a corner's point is inside: 0..32 */
 void gfx_round(int x, int y, int w, int h, int rad, u16 a, u16 b, int across) {   /* filled, one colour going into another (across, or down) */

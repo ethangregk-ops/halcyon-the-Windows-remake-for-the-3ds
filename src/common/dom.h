@@ -37,7 +37,7 @@ typedef struct {
     s16 pl, pr, pt, pb, mt, mb, h, minh;
     u8 has_color, clip, ovh, zero, span, grow, ownbg, spec_col;
     u8 lvl, rad, autom, nodeco, shadow, across, pill, inlf; /* lvl: text size 0-2; rad: round corners; autom: 1 left, 2 right margin takes what's left; pill: a coloured shape in a line of text */
-    u8 bcover, brep, bcon, bdark, bclip;       /* the picture behind: covers, 1 doesn't repeat, contained, how strong the colour over it is */
+    u8 bcover, brep, bcon, bdark, bclip, side;       /* the picture behind: covers, 1 doesn't repeat, contained, how strong the colour over it is; side: 1 room at its left, 2 at its right */
     u32 bg2, bimg, fill;                /* a gradient's second colour (0xFF...: none); the picture behind (its address in css_text, +1); an <svg>'s fill */
     u32 vars;                           /* top of the custom-property stack inside this element */
 } Style;

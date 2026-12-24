@@ -8,7 +8,9 @@ typedef struct { int w, h; const u16 *px; int spacer; u16 bg; u8 rad; } PagePic;
 void page_load(const char *text, u32 len, const PagePic *(*getpic)(int link), int width);   /* lays out, scrolls to the top */
 void page_set_width(int width);                   /* the window changed size */
 int  page_width(void);
-void page_text_size(int z);                       /* 0 small, 1 normal, 2 large */
+void page_text_size(int z);
+u32  page_colour(u32 rgb);
+void page_smooth(int on);                       /* modern pages in smooth letters (once wf_ready) */                       /* 0 small, 1 normal, 2 large */
 void page_relayout(void);                         /* keep the scroll position (a picture arrived) */
 void page_draw(int x, int y, int w, int h);
 int  page_hit(int x, int y);                      /* point (as drawn) -> link number, 0 if none */

@@ -474,7 +474,7 @@ static int columns(const char *v) {                          /* how many columns
             if (n > 12) return 12;
             continue;
         }
-        if (starts(v, "none") || starts(v, "subgrid")) return 0;
+        if (starts(v, "none") || starts(v, "subgrid")) return 0; if (v[0] == '0' && (ws(v[1]) || starts(v, "0px "))) { while (*v && !ws(*v)) v++; continue; }      /* a column of no width */
         int d = 0; while (*v && (d || !ws(*v))) { if (*v == '(') d++; if (*v == ')') d--; v++; } n++; if (n > 12) return 12;
     }
     return n;
@@ -524,10 +524,10 @@ static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
         case P_bsize: s->bcover = (u8)starts(low, "cover"); s->bcon = (u8)(!s->bcover && !starts(low, "100%") && !ini && !starts(low, "auto")); if (starts(low, "100%")) s->bcover = 1; break;
         case P_brep: s->brep = (u8)(starts(low, "no-") || starts(low, "repeat-")); break;
         case P_mar: { int n = 0, am = 0; const char *q = v; while (n < 4 && *q) { while (ws(*q)) q++; if (!*q) break; int x = 0; num_ok = 1; V = q; int l = num_one(vw, 0); if (num_ok) { x = l / 16; q = V; } else { if (starts(q, "auto")) am |= 1 << n; int d = 0; while (*q && (d || !ws(*q))) { if (*q == '(') d++; if (*q == ')') d--; q++; } } sd[n++] = x; }
-            if (n) { if (n == 1) sd[2] = sd[0], am |= am ? 15 : 0; else if (n == 2) sd[2] = sd[0], am |= (am & 2) << 2; else if (n == 3) am |= (am & 2) << 2; s->mt = cap(sd[0]); s->mb = cap(sd[2]); s->autom = (u8)((am & 8 ? 1 : 0) | (am & 2 ? 2 : 0)); } break; }
+            if (n) { if (n == 1) sd[2] = sd[0], am |= am ? 15 : 0; else if (n == 2) sd[2] = sd[0], am |= (am & 2) << 2; else if (n == 3) am |= (am & 2) << 2; s->mt = cap(sd[0]); s->mb = cap(sd[2]); { int L = n == 1 ? sd[0] : n < 4 ? sd[1] : sd[3], Q = n == 1 ? sd[0] : sd[1]; s->side = (u8)((L >= 3) | (Q >= 3) << 1); } s->autom = (u8)((am & 8 ? 1 : 0) | (am & 2 ? 2 : 0)); } break; }
         case P_mart: if (length(v, vw, &px)) s->mt = cap(px); break; case P_marb: if (length(v, vw, &px)) s->mb = cap(px); break;
         case P_mary: if (sides(v, sd)) { s->mt = cap(sd[0]); s->mb = cap(sd[1]); } break; case P_marx: s->autom = (u8)(starts(low, "auto") ? 3 : 0); break;
-        case P_marl: s->autom = (u8)((s->autom & 2) | starts(low, "auto")); break; case P_marr: s->autom = (u8)((s->autom & 1) | starts(low, "auto") << 1); break;
+        case P_marl: s->side = (u8)((s->side & 2) | (length(v, 0, &px) && px >= 3)); s->autom = (u8)((s->autom & 2) | starts(low, "auto")); break; case P_marr: s->side = (u8)((s->side & 1) | (length(v, 0, &px) && px >= 3) << 1); s->autom = (u8)((s->autom & 1) | starts(low, "auto") << 1); break;
         case P_rad: { const char *q = v; if (length(q, 200, &px)) s->rad = (u8)(px < 0 ? 0 : px > 200 ? 200 : px); break; }
         case P_shadow: s->shadow = (u8)(!same(low, "none") && !ini && !starts(low, "0 0 #") && !starts(low, "inset")); break;
         case P_deco: s->nodeco = (u8)!starts(low, "under"); break;
@@ -540,7 +540,7 @@ static void apply(int i, Style *s, const Style *p, int prop, const char *v) {
         case P_vis: s->hidden = (u8)(same(low, "hidden") || same(low, "collapse")); break;
         case P_align: s->align = (u8)(starts(low, "center") || starts(low, "-webkit-c") ? 'C' : starts(low, "right") || starts(low, "end") ? 'R' : inh ? (p ? p->align : 0) : 'L'); break;
         case P_transform: s->upper = (u8)starts(low, "upper"); break;
-        case P_weight: s->bold = (u8)(inh ? p && p->bold : starts(low, "bold") || (low[0] >= '6' && low[0] <= '9' && low[1] && low[2])); break;
+        case P_weight: s->bold = (u8)(inh ? p && p->bold : starts(low, "bold") || (low[0] >= '6' && low[0] <= '9' && low[1] && low[2]) || (low[0] == '5' && low[1] >= '5' && low[1] <= '9' && low[2])); break;
         case P_font: { if (inh) break; const char *q = v; while (*q) { while (ws(*q)) q++; if (starts(q, "bold") || ((*q >= '6' && *q <= '9') && q[1] == '0' && q[2] == '0' && ws(q[3]))) s->bold = 1; else if (((*q >= '0' && *q <= '9') || *q == '.') && !(q[1] == '0' && q[2] == '0' && ws(q[3]))) { apply(i, s, p, P_size, q); break; } while (*q && !ws(*q)) q++; } break; }
         case P_size: { em_px = p ? p->font : 16; int f = same(low, "small") ? 13 : same(low, "smaller") ? em_px * 5 / 6 : same(low, "x-small") ? 10 : same(low, "medium") || ini ? 16 : same(low, "large") ? 18 : same(low, "larger") ? em_px * 6 / 5 : same(low, "x-large") ? 24 : same(low, "xx-large") ? 32 : 0; if (f) s->font = (s16)f; else if (length(v, em_px, &px)) s->font = cap(px); break; }
         case P_space: s->pre = (u8)starts(low, "pre"); break;

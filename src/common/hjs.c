@@ -23,6 +23,7 @@ static int state, in_run, late, leave; static u32 t_end, t_frame;
 static char g_id[24], g_name[24], g_ver[12], err1[200], logt[66]; static u32 log_ms;
 static u16 *canvas(void) { return (u16 *)(void *)hjs_mem(0); }
 
+static void hnote(const char *m) { logt[0] = 0; cat_(logt, m); log_ms = plat_ms(); }        /* (balloons don't show in full screen) */
 /* ---- its file: kept in memory, written a moment later and when it ends ---- */
 #define SAVE_MAX (64u << 10)
 static char *sv; static u32 sv_n, sv_ms; static int sv_dirty, sv_bad;
@@ -30,7 +31,7 @@ static void save_path(char *p, u32 max) { (void)max; p[0] = 0; cat_n(p, 64, "/ha
 static void save_flush(int now_) {
     if (!sv_dirty || (!now_ && plat_ms() - sv_ms < 3000)) return; sv_dirty = 0; sv_ms = plat_ms(); u16 fd, ft; fat_now(&fd, &ft); FatEnt x; char f[32] = ""; cat_(f, g_id); cat_(f, ".SAV");
     int ok = apps_sd() && (fat_stat("/halcyon", &x) || fat_mkdir("/", "halcyon", fd, ft)) && (fat_stat("/halcyon/appdata", &x) || fat_mkdir("/halcyon", "appdata", fd, ft)) && fat_save("/halcyon/appdata", f, sv, sv_n, fd, ft);
-    if (!ok && !sv_bad) { sv_bad = 1; ui_notify("This program's save couldn't be written to the SD card", 0, 6000); }
+    if (!ok && !sv_bad) { sv_bad = 1; hnote("This program's save couldn't be written to the SD card"); }
 }
 
 /* ---- what programs call ---- */
@@ -287,8 +288,8 @@ static int boot(void) {
     err1[0] = logt[0] = 0; b_held = b_down = b_rep = 0; tch = tch_was = 0; kb_state = 0; kb_fn = JS_UNDEFINED; cl_drop(); cl_fn = JS_UNDEFINED; cl_req = 0; cl_say[0] = 0; cl_no = want_key = 0; hp_hush(); hp_pause(); pn_s = 0; tn_p = 0; leave = 0; hot = -1; sv_bad = 0; memset(canvas(), 0, 400 * 480 * 2);
     state = RUN; arg.s = g_src; arg.n = g_n; arg.ok = 0; enter(do_open); if (!arg.ok) { state = OFF; return 0; } t_frame = plat_ms(); return 1;
 }
-static void got_key(const char *k) { cl_key[0] = 0; cat_(cl_key, k); memset(cl_typed, 0, sizeof cl_typed); if (!cl_store()) ui_notify("The key couldn't be saved on the SD card", 0, 6000); state = RUN; b_held = ~0u; t_frame = plat_ms(); sound_play(SND_DING); ui_dirty(); }
-static void typed_key(int ok) { static char k[200]; if (ok && find_key(cl_typed, k)) got_key(k); else if (ok) { ui_notify("That isn't a whole key: it starts with sk-ant- and is about 100 letters long", 0, 8000); sound_play(SND_ERROR); } ui_dirty(); }
+static void got_key(const char *k) { cl_key[0] = 0; cat_(cl_key, k); memset(cl_typed, 0, sizeof cl_typed); if (!cl_store()) hnote("The key couldn't be saved on the SD card"); state = RUN; b_held = ~0u; t_frame = plat_ms(); sound_play(SND_DING); ui_dirty(); }
+static void typed_key(int ok) { static char k[200]; if (ok && find_key(cl_typed, k)) got_key(k); else if (ok) { hnote("Not a whole key: it starts with sk-ant- and has about 100 letters"); sound_play(SND_ERROR); } ui_dirty(); }
 static void pick(int i) {
     sound_play(SND_CLICK); ui_dirty();
     if (state == KEY) { static char k[200]; if (!i && find_key(copied(), k)) got_key(k); else if (i == 1) { cl_typed[0] = 0; ui_keyboard("Claude key (sk-ant-...)", cl_typed, 190, 0, typed_key); } else if (i == 2) { cl_no = 1; state = RUN; b_held = ~0u; } return; }

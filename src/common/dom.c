@@ -281,6 +281,9 @@ static void put_img(const Node *e, const Style *s) {
     int w = num_attr(e, "width"), h = num_attr(e, "height");
     if ((w && w <= 2) || (h && h <= 2)) return;                                /* counting pixels */
     if (s) { int sw = s->w > 2 && s->w < 480 ? s->w : 0, sh = s->h > 2 && s->h < 1000 ? s->h : 0; if (sw && sh) { w = sw; h = sh; } else if (sw) { h = w ? h * sw / w : 0; w = sw; } else if (sh) { w = h ? w * sh / h : 0; h = sh; } if (s->maxw > 2 && w > s->maxw) { h = h * s->maxw / w; w = s->maxw; } }
+    if (s) for (int k = 0, p = e->parent; p >= 0 && k < 4 && dom_n[p].tlen < 3; k++, p = dom_n[p].parent) {      /* no wider than the little box it is alone in */
+        int m = dom_s[p].w > 8 ? dom_s[p].w : 0; if (dom_s[p].maxw > 8 && (!m || dom_s[p].maxw < m)) m = dom_s[p].maxw; if (m && m < 300 && (!w || w > m)) { h = w && h ? h * m / w : 0; w = m; }
+    }
     put("<img"); put_attr("src", u); put_img_end(e, s, w, h);
     char t[80]; if (dom_attr(e, "alt", t, sizeof t) && t[0]) put_attr("alt", t);
     if (s && s->fl && w && w <= 240) put(s->fl == 1 ? " align=left" : " align=right");
@@ -330,7 +333,7 @@ static void put_style(int i, int block) {
     else {
         if (s->has_color && (!p || !p->has_color || p->color != s->color || (e->tag == T_a && s->spec_col))) { putc_('C'); put6(s->color); }
         int natb = e->tag == T_b || e->tag == T_strong || (e->tag >= T_h1 && e->tag <= T_h6) || e->tag == T_th;
-        if (p && s->bold && !p->bold && !natb) put("b1");
+        if (p && s->bold && !p->bold && !natb) put("b1"); if ((e->tag == T_h1 || e->tag == T_h2) && !s->bold) put("b0");
         int natl = e->tag == T_h1 || e->tag == T_h2 ? 2 : 0; if (natl ? s->lvl != 2 : p && s->lvl != p->lvl) { putc_('s'); putn(s->lvl); }
         if (s->upper && (!p || !p->upper)) put("U1"); else if (!s->upper && p && p->upper) put("U0");
         u32 back = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF; int rad = s->rad ? sc(s->rad) : 0;
@@ -411,10 +414,11 @@ static int small_kid(int k, int depth) {                    /* a short, one-line
     return blocks <= 1;
 }
 static void make_inline(int k) { dom_n[k].flags |= DF_INL; for (int c = dom_n[k].first; c >= 0; c = dom_n[c].next) make_inline(c); }
+static u32 words_in(int i, int depth) { u32 n = dom_n[i].tlen; if (depth < 6) for (int k = dom_n[i].first; k >= 0; k = dom_n[k].next) if (dom_n[k].type == DN_ELEM && dom_n[k].tlen) n -= dom_n[k].tag == T_svg ? dom_n[k].tlen : dom_n[k].tlen - words_in(k, depth + 1); return n; }      /* without the insides of drawings */
 static void tame_text(void) {                               /* long text stays small, however big the page wants it; so do links that are only a mark */
     for (int i = 0; i < dom_count; i++) {
         Node *e = &dom_n[i]; Style *s = &dom_s[i]; if (e->type != DN_ELEM) { s->zero = 0; continue; } s->zero = 0;
-        if (s->lvl == 2 && e->tlen > 70) s->lvl = 1; if (s->lvl == 1 && e->tlen > 220) s->lvl = 0;
+        if (s->lvl && e->tlen > 70) { u32 n = words_in(i, 0); if (s->lvl == 2 && n > 70) s->lvl = 1; if (n > 220) s->lvl = 0; }
         if (e->parent >= 0 && s->font <= dom_s[e->parent].font && s->lvl > dom_s[e->parent].lvl && dom_n[e->parent].tag != T_body) s->lvl = dom_s[e->parent].lvl;
         if (s->pill && e->tag != T_select && e->tag != T_textarea && (e->tlen > 48 || (e->flags & DF_BLOCKS && s->disp == CD_INLINE) || (e->tag != T_button && e->tag != T_input && e->tag != T_select && e->tag != T_textarea && !e->tlen))) {     /* too much for a shape in a line: a box, or just its colour */
             s->pill = 0; if (s->disp == CD_ITEM && e->tlen && e->tag != T_button) s->disp = CD_BLOCK; else if (e->tag != T_button || e->tlen > 48) { u32 back = e->parent >= 0 ? bg_of(e->parent) : 0xFFFFFF; int d = css_luma(s->color) - css_luma(back); if (d < 60 && d > -60) { s->color = css_luma(back) < 128 ? 0xF0F0F0 : 0x202020; s->has_color = 1; s->spec_col = 1; } s->bg = 0xFF000000u; }
@@ -443,6 +447,7 @@ static void enter(int i, int *closes) {                     /* writes the start;
     int cell = e->parent >= 0 && (dom_n[e->parent].flags & DF_ROW) && e->tag != T_br;
     if (cell) { put("<hcell"); if (s->span > 1) { put(" n="); putn(s->span); } if (s->grow) put(" g=1"); putc_('>'); *closes |= 1; }
     else if (e->parent >= 0 && (((e->flags & DF_INL) && (dom_n[e->parent].flags & DF_LINK)) || s->disp == CD_ITEM)) put("<hsp>");
+    if (!cell && (s->side & 1) && ((e->flags & DF_INL) || s->disp == CD_INLINE)) put("<hsp>");
     if (e->flags & DF_BACK) { put_back(i); return; }
     if (e->tag == T_svg) { int far = 0; for (int q = i, k = 0; q >= 0 && k < 4; q = dom_n[q].parent, k++) far |= dom_s[q].abs; if (!far || (s->w > 0 && s->w <= 64) || (dom_n[i].parent >= 0 && dom_n[dom_n[i].parent].tag == T_a)) put_svg(i); return; }      /* (big ones laid over the page are decoration) */
     if (e->tag == T_img) { int box = !(e->flags & DF_INL) && s->disp != CD_INLINE && s->disp != CD_ITEM && (s->mt > 0 || s->mb > 0 || s->autom == 3); if (box) { put("<div"); put_style(i, 1); if (s->autom == 3) put(" align=center"); putc_('>'); } put_img(e, s); if (box) put("</div>"); return; }

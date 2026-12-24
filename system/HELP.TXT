@@ -118,7 +118,7 @@ Anything you copied can be pasted into any keyboard box, like the Web address or
 # Web
 Web shows web pages. Tap the address to type one, or Search to look something up.
 
-The buttons: < goes back. The number next to it is how many tabs are open. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Read shows only the article (see below). Setup chooses the text size (small, normal or large), turns page styles on or off, chooses when scripts run, sets your home page, and sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
+The buttons: < goes back. The number next to it is how many tabs are open. Home is the start page. Marks keeps your bookmarks. Save puts the page on the SD card. Read shows only the article (see below). Setup chooses the text size (small, normal or large), turns the smooth letters of modern pages on or off, turns page styles on or off, chooses when scripts run, sets your home page, and sends old-style pages through a proxy such as Protoweb, which serves the web as it was in the 1990s. Find looks for words on the page.
 
 Drag the page to scroll, or use the C-stick. Tap a link to follow it, a picture to see it big. Secure sites show a green padlock.
 

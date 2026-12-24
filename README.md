@@ -1,4 +1,4 @@
-# Halcyon 1.7.1
+# Halcyon 1.8.0
 
 An original 90s-style desktop operating system for the **Nintendo 3DS**, running
 **bare metal**: no Horizon OS, no homebrew launcher, no emulator. Halcyon is a
@@ -32,7 +32,7 @@ games and more.
 - **Halcyon Update**: finds, verifies and installs the newest Halcyon from GitHub, goes back to the one you had before (even without internet) or to any older release, and lets you know once a day if there is one.
 
 **Internet** (Wi-Fi, WPA2)
-- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP, SVG), four tabs, history, three text sizes, forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.
+- **Web**: modern pages with their style sheets (colours, sizes, boxes, columns), a Reader view that shows just the article, tables, pictures (PNG, JPEG, GIF, WebP, SVG), four tabs, history, smooth letters in three text sizes, forms, cookies, bookmarks, Find, modern JavaScript (New 3DS only; an Old 3DS has a small engine for old pages), and proxies (Protoweb) for old-web sites.
 - Secure connections: TLS 1.3 and 1.2 (X25519, P-256, P-384; AES-GCM and ChaCha20-Poly1305), with certificates checked against Mozilla's root list.
 - **Inbox**: notes, and email over POP3/TLS, including Gmail with Google sign-in (no app password needed). Halcyon reads mail and attachments, and alerts you to new mail; it doesn't send.
 - **Radio**: internet radio (MP3 and AAC); find stations by name; sleep timer; wake to radio.
@@ -160,6 +160,7 @@ Halcyon is under the MIT-style licence in [LICENSE](LICENSE). It also contains:
 - **minimp3** by lieff (public domain, CC0) for MP3.
 - The H.264 decoder is Halcyon's own. The standard's number tables in `src/common/h264_tables.h` were taken from **FFmpeg** (LGPL 2.1 or later).
 - **QuickJS** by Fabrice Bellard and Charlie Gordon (MIT licence) runs modern pages' scripts, with a page model of Halcyon's own (`src/js/page.js`). It runs the Store's programs too. Its mathematics come from newlib's libm.
+- **Inter** by Rasmus Andersson and others ([SIL Open Font License 1.1](docs/OFL-Inter.txt)) is the smooth lettering of modern web pages; a few signs come from **DejaVu Sans**. `tools/genwebfont.py` makes `system/WEBFONT.BIN` from them.
 - libwebp's VP8 tables (BSD licence, Google) for WebP.
 - **libctru** by devkitPro and others (zlib licence), in the demo and the app edition only: the bare-metal edition doesn't use it.
 - The five pieces in Pocket Piano (`store/apps/pocket-piano.js`) are performances from the **MAESTRO dataset v3.0.0** by Google (Hawthorne et al., ICLR 2019), under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): share them with this credit, under the same licence, and not to make money.

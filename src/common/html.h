@@ -18,7 +18,7 @@ extern int  html_main_frame;                     /* link number of the frame to 
 #define HTML_SLOT 18                                 /* width of a text box shown in the page */
 #define HTML_NO_SLOT 0xFFFFFFFFu                /* a field whose place was cut off */
 enum { FLD_TEXT = 1, FLD_PASSWORD, FLD_HIDDEN, FLD_SUBMIT, FLD_CHECK, FLD_RADIO, FLD_SELECT, FLD_TEXTAREA };
-typedef struct { u8 form, type, checked; char name[48], value[200], label[40]; u32 slot; u16 opt0, nopt, cur, onchange, hj; } HtmlField;   /* opt*: a list's choices; hj: its number for the page's scripts (webjs.h), 0: none */
+typedef struct { u8 form, type, checked; char name[48], value[200], label[40]; u32 slot; u16 opt0, nopt, cur, onchange, hj; u8 hint; } HtmlField;   /* opt*: a list's choices; hj: its number for the page's scripts (webjs.h), 0: none */
 #define HTML_MAX_OPTS 600
 typedef struct { u8 field; char value[64], text[40]; } HtmlOpt;
 extern HtmlOpt html_opts[HTML_MAX_OPTS]; extern int html_nopts;   /* slot: offset of the box in the text */

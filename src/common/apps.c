@@ -2603,7 +2603,7 @@ static int web_pic_take(int i, u32 len) {
     if (html_link_pic[i] == 1 && pi->w && !(html_modern && pi->w > mw)) mw = pi->w < PG_PIC_W ? pi->w : PG_PIC_W;   /* a stated width is kept (the page scrolls sideways) */
     if (html_link_pic[i] == 1 && pi->h && pi->h < mh && !html_modern) mh = pi->h;
     if (html_link_pic[i] == 1 && pi->h && html_modern && pi->w && pi->w <= mw && pi->h < mh) mh = pi->h + 1;
-    int a = art_no(html_links[i]); svg_want_w = back ? mw : pi->w; svg_want_h = back ? 0 : pi->h; svg_color = a ? dom_art[a - 1].color : 0; image_set_background(pi->bg);
+    int a = art_no(html_links[i]); svg_want_w = back ? mw : pi->w; svg_want_h = back ? 0 : pi->h; svg_color = a ? dom_art[a - 1].color : 0; image_set_background(page_colour(pi->bg));
     int ok = pg_add(i + 1, web_buf, len, mw, mh); svg_want_w = svg_want_h = 0; svg_color = 0; if (!ok) return 0;
     RdPic *p = &pg_pic[pg_n - 1]; pg_key[pg_n - 1] = web_key(html_links[i]) ^ (pi->bg * 7u + pi->w); p->rad = pi->rad; p->bg = (u16)((pi->bg >> 19 & 31) << 11 | (pi->bg >> 10 & 63) << 5 | (pi->bg >> 3 & 31));
     if (back) { int k = pi->dark / 8; if (k < 10) k = 10; u16 *q = (u16 *)p->px; for (int z = 0; z < p->w * p->h; z++) q[z] = gfx_mix(q[z], p->bg, k); }      /* the words on it stay readable */
@@ -3029,7 +3029,8 @@ static int web_hbar(int pw) { return page_total_width() > pw + 1; }   /* the pag
 static void web_area(int *w, int *h) { int cw, ch; ui_client_size(APP_WEB, &cw, &ch); *w = cw - 16; *h = ch - PG_TOP - 2; if (web_hbar(*w)) *h -= 14; }
 static int web_page_w(void) { int w, h; web_area(&w, &h); return w - 8; }
 static int web_letters_size = 1;                            /* Setup: 0 small, 1 normal, 2 large */
-static void web_look(void) { page_text_size(web_letters_size); }
+static int web_smooth = 1;                                  /* Setup: smooth letters on modern pages */
+static void web_look(void) { static int ok = -1; if (ok < 0) { int k = hsys_find("WEBFONT.BIN"); u32 n = 0; const u8 *d = k >= 0 ? (const u8 *)hsys_data(k, &n) : 0; ok = d && wf_ready(d, n); } page_smooth(ok && web_smooth); page_text_size(web_letters_size); }
 static void br_show(const char *text, u32 len, void (*link)(int), const PagePic *(*gp)(int), int mode) {
     if (mode != 0 && br_mode == 0) br_web_scroll = page_scroll_pos();          /* remember the place in the web page */
     web_look(); page_load(text, len, gp, web_page_w()); br_link = link; br_mode = mode;
@@ -3141,7 +3142,7 @@ static void px_load(void) {
             else if (!mem_cmp(l, "primary=", 8)) copy_n(pxc.primary, l + 8, 100);
             else if (!mem_cmp(l, "secondary=", 10)) copy_n(pxc.secondary, l + 10, 100);
             else if (!mem_cmp(l, "styles=", 7)) web_styles = l[7] != '0'; else if (!mem_cmp(l, "scripts=", 8)) web_scripting = l[8] == '0' ? 0 : l[8] == '2' ? 2 : 1; else if (!mem_cmp(l, "home=", 5)) copy_n(web_home, l + 5, 200);
-            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0';
+            else if (!mem_cmp(l, "text=", 5)) web_letters_size = l[5] >= '0' && l[5] <= '2' ? l[5] - '0' : 1; else if (!mem_cmp(l, "history=", 8)) hi_on = l[8] != '0'; else if (!mem_cmp(l, "begin=", 6)) web_begin = l[6] >= '0' && l[6] <= '2' ? l[6] - '0' : 0; else if (!mem_cmp(l, "keep=", 5)) web_keep = l[5] != '0'; else if (!mem_cmp(l, "smooth=", 7)) web_smooth = l[7] != '0';
             *e = sv; l = *e ? e + 1 : e;
         }
         pxc.primary[99] = pxc.secondary[99] = 0;
@@ -3151,7 +3152,7 @@ static void px_load(void) {
 static void px_save(void) {
     static char t[900]; t[0] = 0;
     cat_(t, "# Halcyon web proxies (address:port). The secondary is used if the primary can't be reached.\n");
-    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep }; for (int i = 0; i < 4; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
+    cat_(t, "on="); cat_(t, pxc.on ? "1" : "0"); cat_(t, "\nprimary="); cat_(t, pxc.primary); cat_(t, "\nsecondary="); cat_(t, pxc.secondary); cat_(t, "\nstyles="); cat_(t, web_styles ? "1" : "0"); cat_(t, "\nscripts="); cat_(t, web_scripting == 0 ? "0" : web_scripting == 2 ? "2" : "1"); cat_(t, "\nhome="); cat_(t, web_home); { char d[2] = "0"; const char *const nm[] = { "\ntext=", "\nhistory=", "\nbegin=", "\nkeep=", "\nsmooth=" }; int v[] = { web_letters_size, hi_on, web_begin, web_keep, web_smooth }; for (int i = 0; i < 5; i++) { cat_(t, nm[i]); d[0] = (char)('0' + v[i]); cat_(t, d); } } cat_(t, "\n");
     RtcTime r; plat_rtc(&r);
     u16 fd = r.ok && r.year >= 1980 ? (u16)((r.year - 1980) << 9 | r.month << 5 | r.day) : 0, ft = r.ok ? (u16)(r.hour << 11 | r.min << 5 | r.sec / 2) : 0;
     if (!nl_sd() || !fat_save(nl_cfg_dir(), "PROXY.CFG", t, (u32)strlen_(t), fd, ft)) web_log(0, "Settings not saved (SD card?)");
@@ -3169,6 +3170,7 @@ static void px_tap(int n) {
     else if (n >= 11 && n <= 13) { web_letters_size = n - 11; px_save(); web_log(1, n == 11 ? "Small text" : n == 13 ? "Large text" : "Normal text"); px_show(); }
     else if (n == 14) { hi_on = !hi_on; px_save(); web_log(1, hi_on ? "History on" : "History off"); px_show(); }
     else if (n >= 15 && n <= 17) { web_begin = n - 15; px_save(); web_log(1, n == 15 ? "Web asks where to begin" : n == 16 ? "Web begins at the home page" : "Web begins at the last page"); px_show(); }
+    else if (n == 20) { web_smooth = !web_smooth; px_save(); web_log(1, web_smooth ? "Smooth letters on modern pages" : "Pixel letters everywhere"); px_show(); }
     else if (n == 18) { web_keep = !web_keep; px_save(); web_log(1, web_keep ? "Pictures and styles are kept" : "Nothing new is kept"); px_show(); }
     else if (n == 19) { FatEnt e; int ok = nl_sd() && (!fat_stat("/halcyon/CACHE", &e) || fat_erase("/halcyon/CACHE", 0)); sc_ready = 0; web_log(ok, ok ? "Kept pictures and styles deleted" : "Couldn't delete them (SD card?)"); px_show(); }
     else if (n == 7) { web_home[0] = 0; px_save(); web_log(1, pxc.on ? "Home is Protoweb's start page" : "Home is Google"); px_show(); }
@@ -3178,7 +3180,7 @@ static void px_secs(u32 ms) { char k[12]; itoa_((int)(ms / 1000), k); cat_(px_pa
 static void px_show(void) {
     px_load(); int keep_at = br_mode == 3 ? page_scroll_pos() : 0;
     px_page[0] = 0;
-    cat_(px_page, "\x01Setup\x02\n\n\x03Text size\x04\n"); px_pick(web_letters_size == 0, "Small", 11); px_pick(web_letters_size == 1, "Normal", 12); px_pick(web_letters_size == 2, "Large", 13);
+    cat_(px_page, "\x01Setup\x02\n\n\x03Text size\x04\n"); px_pick(web_letters_size == 0, "Small", 11); px_pick(web_letters_size == 1, "Normal", 12); px_pick(web_letters_size == 2, "Large", 13); cat_(px_page, "\n\x05"); cat_(px_page, web_smooth ? "[x] Smooth letters on modern pages" : "[ ] Smooth letters on modern pages"); cat_(px_page, "\x06" "20\x06\n");
     cat_(px_page, "\n\n\x03When Web opens\x04\n"); px_pick(web_begin == 0, "Ask", 15); px_pick(web_begin == 1, "Home", 16); px_pick(web_begin == 2, "Last page", 17);
     cat_(px_page, "\n\x05"); cat_(px_page, hi_on ? "[x] Keep a history" : "[ ] Keep a history"); cat_(px_page, "\x06" "14\x06  (Marks > History shows and clears it)\n\n");
     cat_(px_page, "\x03Loading\x04\n\x05"); cat_(px_page, web_keep ? "[x] Keep pictures and styles on the SD card" : "[ ] Keep pictures and styles on the SD card"); cat_(px_page, "\x06" "18\x06\nFor a week, so a site you visit again opens faster. \x05" "Delete them\x06" "19\x06\n");
