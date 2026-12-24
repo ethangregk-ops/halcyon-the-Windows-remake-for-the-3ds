@@ -2392,8 +2392,7 @@ static u32 results_page(u8 *b, u32 n, u32 max) {
 /* pages laid out again for this screen (sites.c) */
 static u32 site_pages(const char *u, u8 *b, u32 n, u32 max) {
     u32 hs, k = 0; char *o = (char *)plat_heap(&hs) + (16u << 20); if (max > (3u << 20)) max = 3u << 20;
-    if (!mem_cmp(u, "https://old.reddit.com/", 23)) k = site_reddit((const char *)b, n, o, max);
-    else if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
+    if (!mem_cmp(u, "https://www.startpage.com/", 26) || !mem_cmp(u, "https://eu.startpage.com/", 25)) {
         static char w[300]; int j = 0; const char *q = u; while (*q && mem_cmp(q, "query=", 6)) q++;      /* what was asked, for the box */
         if (*q) for (q += 6; *q && *q != '&' && *q != '#' && j < 290; q++) { int c = (u8)*q; if (c == '+') c = ' '; else if (c == '%' && q[1] && q[2]) { int v = 0; for (int z = 1; z < 3; z++) { int h = q[z] | 32; v = v * 16 + (h >= 'a' ? h - 'a' + 10 : h - '0'); } c = v & 255; q += 2; }
             if (c == '"' || c == '<' || c == '&') { const char *s = c == '"' ? "&quot;" : c == '<' ? "&lt;" : "&amp;"; while (*s) w[j++] = *s++; } else if (c >= 32) w[j++] = (char)c; }
@@ -2416,7 +2415,6 @@ static int web_open(const char *url_in, int add_history) {
     web_redirects = 0; return r;
 }
 static int web_go_on(const char *u, int hist, const char *why) { web_log(1, why); web_copy(web_next, u); web_next_hist = hist; return 1; }
-static u32 reddit_new;                                       /* when old.reddit.com last had a problem (0: never): the new site is used for five minutes */
 static int web_open1(const char *url_in, int add_history) {
     { const char *p = url_in; while (*p == ' ') p++;              /* javascript: typed in the address bar runs here */
       char low[12]; int k = 0; for (; k < 11 && p[k]; k++) low[k] = (char)(p[k] >= 'A' && p[k] <= 'Z' ? p[k] + 32 : p[k]); low[k] = 0;
@@ -2440,8 +2438,7 @@ static int web_open1(const char *url_in, int add_history) {
     web_frag[0] = 0; web_cut_frag(u); web_cut_frag(url);
     web_cookies_sync(0); px_load();
     { int g = google_search(u); if (g) { web_copy(url, u); web_copy(web_url, u); web_log(1, web_engine == 1 ? "Searching with Startpage..." : "Searching with DuckDuckGo..."); } }
-    if (reddit_new && (s32)(plat_ms() - reddit_new) > 300000) reddit_new = 0;
-    if (!web_post && !reddit_new && site_reddit_url(u, WURL)) { web_copy(url, u); web_copy(web_url, u); }      /* Reddit's older site: its posts don't need big scripts */
+    if (!web_post && site_reddit_url(u)) { web_copy(url, u); web_copy(web_url, u); }
     if (is_book_url(u) && !web_post) { web_log(1, "A book: see the Books window"); return books_download(u); }
     if (is_video_url(u)) { web_log(1, "Video: playing in the Video window"); return video_open_url(u); }
     web_busy = 1; ui_draw_now(); web_time.t0 = plat_ms(); web_time.show = web_time.all = 0; web_time.sd = 0;
@@ -2513,7 +2510,6 @@ fetched:
     if (st == 200 && video_find(web_buf, len, u, web_video, sizeof web_video, &web_video_other)) web_log(1, "This page has a video: tap Video");
     if (st == 202 && len) st = 200;                                   /* "accepted": a page like any other (DuckDuckGo asking whether a person is there, say) */
     if (st == 200 && !mem_cmp(u, "https://html.duckduckgo.com/html", 32)) { len = results_page(web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
-    int reddit_bad = !mem_cmp(u, "https://old.reddit.com/", 23) && (st != 200 || !site_reddit_ok((const char *)web_buf, len));
     if (st == 200) { len = site_pages(u, web_buf, len, sizeof web_buf - 1); web_buf[len] = 0; }
     { u32 was = len; len = sp_puzzle(u, web_buf, len, sizeof web_buf - 1); if (len != was) { web_buf[len] = 0; st = 200; web_log(0, "Startpage wants a bigger browser"); } }
     web_modern = st == 200 && web_is_modern(web_buf, len); html_modern = 0; web_copy(web_base, u);
@@ -2534,8 +2530,6 @@ fetched:
             } else { memcpy(web_buf, keep, klen); web_log(0, "The page's scripts couldn't start"); }
         }
     }
-    if (reddit_bad && !reddit_new && web_redirects < 4) {                                  /* an error instead of a page, and no script that goes on from it: the new site */
-        static char nu[WURL]; nu[0] = 0; cat_(nu, "https://www"); web_copy(nu + 11, u + 11); reddit_new = plat_ms() | 1; webjs_close(); return web_go_on(nu, add_history, "Reddit's old site has a problem: the new"); }
     if (st == 200 && !ran && !(web_modern && len > 60000)) {            /* JavaScript of old pages (big modern pages' scripts are beyond it) */
         len = web_scripts(web_buf, len, sizeof web_buf - 1, u);
         const char *al = js_alerts();
@@ -2729,9 +2723,22 @@ static void web_live_tap(int n) { if (!web_live || !webjs_live() || web_busy) { 
 static void web_live_type(int n, const char *v) { if (!web_live || !webjs_live() || web_busy) return; web_busy = 1; web_log(1, "Telling the page..."); webjs_type(n, v); web_live_after(0); }
 /* ---- forms ---- */
 static int web_field;                                       /* field being typed into */
+static void web_submit(int f);
+/* OK after typing does what Enter does on a computer when the form has one box and no button that is shown: it sends the form */
+static int enter_sends(int f) {
+    const HtmlField *d = &html_fields[f]; if (d->type != FLD_TEXT || !d->value[0] || !d->name[0] || d->form >= html_nforms) return 0; int boxes = 0;
+    for (int i = 0; i < html_nfields; i++) if (html_fields[i].form == d->form) { int y = html_fields[i].type; if (y == FLD_SUBMIT || y == FLD_TEXTAREA) return 0; boxes += y == FLD_TEXT || y == FLD_PASSWORD; }
+    return boxes == 1;
+}
+static int reddit_search(int f) {                            /* Reddit's own box works by scripts: its results page, straight away */
+    const HtmlField *d = &html_fields[f]; if (mem_cmp(web_cur, "https://www.reddit.com/", 23) || d->type != FLD_TEXT || !d->value[0] || !(ci_find((const u8 *)d->label, (u32)strlen_(d->label), "search") || !mem_cmp(d->name, "q", 2))) return 0;
+    static char u[WURL], q[640]; u[0] = 0; cat_(u, "https://www.reddit.com/search/?q="); url_encode(d->value, q, sizeof q); cat_(u, q); web_log(1, "Searching Reddit..."); web_open(u, 1); return 1;
+}
 static void web_field_done(int ok) {
     html_field_show(web_text, web_field); web_touched = 1; ui_dirty();
+    if (ok && reddit_search(web_field)) return;
     if (ok && html_fields[web_field].hj) { static char v[200]; copy_n(v, html_fields[web_field].value, sizeof v); web_live_type(html_fields[web_field].hj, v); }
+    else if (ok && enter_sends(web_field)) web_submit(web_field);
 }
 /* a list (drop-down): its choices as a page of links; picking one returns to the page */
 #define choose_page br_buf
